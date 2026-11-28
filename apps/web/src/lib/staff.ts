@@ -41,7 +41,7 @@ export const DEFAULT_STAFF_DIRECTORY: StaffRecord[] = [
     role: UserRole.SYSTEM_ADMIN,
     branchCode: '2020',
     isActive: true,
-    mustResetPassword: true,
+    mustResetPassword: false,
     createdAt: '2026-01-01'
   }
 ];

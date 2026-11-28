@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { GGYBrandMark } from '../../components/brand-mark';
 import { saveStaffDirectory, getStaffDirectorySync } from '../../lib/staff';
+import { recordAuditLog } from '../../lib/audit';
 
 interface NavTab {
   href: string;
@@ -345,52 +346,39 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (!session) return;
 
     try {
-      const dir = getStaffDirectorySync();
-      const user = dir.find((u: any) => u.username === session.username);
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identifier: session.username,
+          currentPassword,
+          newPassword
+        })
+      });
 
-      if (!user) {
-        setProfileError('User record not found in directory.');
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setProfileError(data.message || 'Current password verification failed.');
         return;
       }
 
-      if (user.password !== currentPassword) {
-        setProfileError('Current password does not match institutional records.');
-        return;
-      }
-
-      // Update password
-      const updatedDir = dir.map((u: any) =>
-        u.username === session.username ? { ...u, password: newPassword, mustResetPassword: false } : u
-      );
-      await saveStaffDirectory(updatedDir);
-
-      // Append immutable audit log
-      const rawAudit = localStorage.getItem('nbfc_audit_trail');
-      const audits = rawAudit ? JSON.parse(rawAudit) : [];
-      const newAudit = {
-        id: `aud-${Date.now()}`,
-        timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      recordAuditLog({
         category: 'INTENDED_ADMIN_UPDATE',
         action: 'PASSWORD_CHANGED',
-        actorStaffNumber: session.staffNumber || '202010',
-        actorUsername: session.username,
-        actorRole: session.role,
         target: session.staffNumber || session.username,
-        details: `Password changed securely by user ${session.username}`,
-        ip: '127.0.0.1'
-      };
-      localStorage.setItem('nbfc_audit_trail', JSON.stringify([newAudit, ...audits]));
+        details: `Password changed securely in cloud directory by staff member @${session.username}`
+      });
 
-      window.dispatchEvent(new Event('nbfc_audit_updated'));
-      setProfileSuccess('Password successfully updated!');
+      setProfileSuccess('Password successfully updated in CBS core!');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       setTimeout(() => {
         setIsProfileModalOpen(false);
+        setProfileSuccess('');
       }, 1500);
     } catch {
-      setProfileError('Failed to change password.');
+      setProfileError('Failed to change password. Please check network connection.');
     }
   };
 

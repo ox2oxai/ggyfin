@@ -72,7 +72,11 @@ export async function POST(request: Request) {
         const uname = String(item.username).trim().toLowerCase();
         let pwdHash = item.passwordHash;
         if (!pwdHash) {
-          pwdHash = existingMap.get(uname) || (item.password ? await bcrypt.hash(item.password, 10) : defaultHash);
+          if (item.password) {
+            pwdHash = await bcrypt.hash(item.password, 10);
+          } else {
+            pwdHash = existingMap.get(uname) || defaultHash;
+          }
         }
 
         recordsToUpsert.push({
@@ -137,7 +141,11 @@ export async function POST(request: Request) {
     const uname = String(staff.username).trim().toLowerCase();
     let pwdHash = staff.passwordHash;
     if (!pwdHash) {
-      pwdHash = existingMap.get(uname) || (staff.password ? await bcrypt.hash(staff.password, 10) : defaultHash);
+      if (staff.password) {
+        pwdHash = await bcrypt.hash(staff.password, 10);
+      } else {
+        pwdHash = existingMap.get(uname) || defaultHash;
+      }
     }
 
     const { data, error } = await supabase
