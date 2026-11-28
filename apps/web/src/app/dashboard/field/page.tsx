@@ -24,7 +24,15 @@ import {
   Lock,
   UserCheck,
   Copy,
-  Check
+  Check,
+  Wifi,
+  WifiOff,
+  Send,
+  Receipt,
+  Database,
+  ArrowRight,
+  X,
+  ExternalLink
 } from 'lucide-react';
 import {
   InstitutionConfig,
@@ -32,9 +40,20 @@ import {
   getInstitutionConfigAsync,
   DEFAULT_INSTITUTION_CONFIG
 } from '../../../lib/institution';
+import {
+  getOfflineQueue,
+  enqueueLoanApplication,
+  enqueueCollectionReceipt,
+  syncPendingQueue,
+  removeOfflineItem,
+  clearSyncedItems,
+  generateOfflineReceiptText,
+  OfflineQueueItem,
+  QueuedCollectionReceipt
+} from '../../../lib/offline-sync';
 
 export default function FieldOfficerPage() {
-  const [activeSubTab, setActiveSubTab] = useState<'ONBOARDING' | 'TRACKER'>('ONBOARDING');
+  const [activeSubTab, setActiveSubTab] = useState<'ONBOARDING' | 'TRACKER' | 'COLLECTIONS'>('ONBOARDING');
   // Form State
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -52,6 +71,24 @@ export default function FieldOfficerPage() {
   // Status
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
+
+  // Connectivity & Offline Sync State
+  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [offlineQueue, setOfflineQueue] = useState<OfflineQueueItem[]>([]);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [syncSummary, setSyncSummary] = useState<string | null>(null);
+  const [showQueueModal, setShowQueueModal] = useState<boolean>(false);
+
+  // Doorstep Collections State
+  const [collAccountNo, setCollAccountNo] = useState<string>('');
+  const [collBorrowerName, setCollBorrowerName] = useState<string>('');
+  const [collAmount, setCollAmount] = useState<number>(4607);
+  const [collMode, setCollMode] = useState<'CASH' | 'UPI'>('CASH');
+  const [collUtr, setCollUtr] = useState<string>('');
+  const [collNotes, setCollNotes] = useState<string>('');
+  const [collSubmitting, setCollSubmitting] = useState<boolean>(false);
+  const [activeReceipt, setActiveReceipt] = useState<QueuedCollectionReceipt | null>(null);
+  const [copiedReceiptText, setCopiedReceiptText] = useState<boolean>(false);
 
   // Live Applications State
   const [liveApplications, setLiveApplications] = useState<any[]>([]);
@@ -80,7 +117,41 @@ export default function FieldOfficerPage() {
   const [instConfig, setInstConfig] = useState<InstitutionConfig>(DEFAULT_INSTITUTION_CONFIG);
   const [copiedFieldUpi, setCopiedFieldUpi] = useState(false);
 
+  const handleSyncQueue = async () => {
+    if (isSyncing) return;
+    try {
+      setIsSyncing(true);
+      setSyncSummary(null);
+      const res = await syncPendingQueue();
+      if (res.syncedCount > 0 || res.failedCount > 0) {
+        setSyncSummary(
+          `Synced ${res.syncedCount} item(s) to CBS cloud.${res.failedCount > 0 ? ` ${res.failedCount} item(s) failed.` : ''}`
+        );
+        fetchOfficerApplications();
+      }
+    } catch (err: any) {
+      console.error('Queue sync failed:', err);
+    } finally {
+      setIsSyncing(false);
+      setOfflineQueue(getOfflineQueue());
+    }
+  };
+
   React.useEffect(() => {
+    setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+    setOfflineQueue(getOfflineQueue());
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      handleSyncQueue();
+    };
+    const handleOffline = () => setIsOnline(false);
+    const handleQueueUpdated = () => setOfflineQueue(getOfflineQueue());
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('nbfc_offline_queue_updated', handleQueueUpdated);
+
     const handleConfigUpdate = () => {
       setInstConfig(getInstitutionConfigSync());
     };
@@ -97,7 +168,12 @@ export default function FieldOfficerPage() {
 
     fetchOfficerApplications();
 
-    return () => window.removeEventListener('nbfc_config_updated', handleConfigUpdate);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('nbfc_offline_queue_updated', handleQueueUpdated);
+      window.removeEventListener('nbfc_config_updated', handleConfigUpdate);
+    };
   }, []);
 
   const currentLoanConfig = LoanPurposeLabels[loanPurpose];
@@ -111,72 +187,168 @@ export default function FieldOfficerPage() {
     }
     setIsSubmitting(true);
 
+    let activeOfficer = '202015';
     try {
-      let activeOfficer = '202015';
-      try {
-        const sess = localStorage.getItem('nbfc_staff_session');
-        if (sess) {
-          const parsed = JSON.parse(sess);
-          if (parsed.staffNumber) activeOfficer = parsed.staffNumber;
-        }
-      } catch {}
+      const sess = localStorage.getItem('nbfc_staff_session');
+      if (sess) {
+        const parsed = JSON.parse(sess);
+        if (parsed.staffNumber) activeOfficer = parsed.staffNumber;
+      }
+    } catch {}
 
+    const payload = {
+      borrowerName: fullName.trim(),
+      phone: phone.trim(),
+      address: `${addressLine}, ${pincode}`,
+      maskedAadhaar: aadhaarLast4 ? `XXXX-XXXX-${aadhaarLast4}` : 'XXXX-XXXX-8421',
+      product: currentLoanConfig.title,
+      principal: principalAmount,
+      interestRate: currentLoanConfig.defaultRate,
+      tenureMonths,
+      branchCode: '2020',
+      makerId: activeOfficer,
+      emiAmount: calculatedEmi
+    };
+
+    // If offline, enqueue directly without network call
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const queued = enqueueLoanApplication(payload);
+      setSubmitSuccess(true);
+      setIsSubmitting(false);
+      setOfflineQueue(getOfflineQueue());
+      alert(`Offline Mode: Application saved to rural offline queue (${queued.id}). It will auto-sync to CBS when network returns.`);
+      return;
+    }
+
+    try {
       const res = await fetch('/api/accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'CREATE_APPLICATION',
-          borrowerName: fullName.trim(),
-          phone: phone.trim(),
-          address: `${addressLine}, ${pincode}`,
-          maskedAadhaar: aadhaarLast4 ? `XXXX-XXXX-${aadhaarLast4}` : 'XXXX-XXXX-8421',
-          product: currentLoanConfig.title,
-          principal: principalAmount,
-          interestRate: currentLoanConfig.defaultRate,
-          tenureMonths,
-          branchCode: '2020',
-          makerId: activeOfficer
+          ...payload
         })
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        alert(data.message || 'Failed to submit application to cloud database. Please retry.');
+        // Enqueue offline as fallback if server returned error or connectivity dropped
+        const queued = enqueueLoanApplication(payload);
+        setSubmitSuccess(true);
         setIsSubmitting(false);
+        setOfflineQueue(getOfflineQueue());
+        alert(`Server communication issue. Application safely stored in offline queue (${queued.id}) and will auto-sync.`);
         return;
       }
-
-      // Also update local cache for instant UI feedback
-      const newApp = {
-        id: data.account?.accountNumber || `APP-${Date.now().toString().slice(-6)}`,
-        cifNumber: data.account?.customerId || `108400${Math.floor(1000 + Math.random() * 9000)}`,
-        customerName: fullName,
-        phone,
-        address: `${addressLine}, ${pincode}`,
-        maskedAadhaar: `XXXX-XXXX-${aadhaarLast4}`,
-        loanPurpose: currentLoanConfig.title,
-        principalAmount,
-        interestRate: currentLoanConfig.defaultRate,
-        tenureMonths,
-        emiAmount: calculatedEmi,
-        makerName: activeOfficer,
-        submittedAt: new Date().toISOString().replace('T', ' ').slice(0, 16)
-      };
-
-      try {
-        const raw = localStorage.getItem('nbfc_pending_applications');
-        const list = raw ? JSON.parse(raw) : [];
-        list.unshift(newApp);
-        localStorage.setItem('nbfc_pending_applications', JSON.stringify(list));
-      } catch (err) {}
 
       setIsSubmitting(false);
       setSubmitSuccess(true);
       fetchOfficerApplications();
     } catch (err) {
-      console.error('Error submitting application:', err);
-      alert('An unexpected network error occurred. Please retry.');
+      console.warn('Network error during application submission, saving offline:', err);
+      const queued = enqueueLoanApplication(payload);
       setIsSubmitting(false);
+      setSubmitSuccess(true);
+      setOfflineQueue(getOfflineQueue());
+      alert(`Network disconnected. Application safely stored in offline queue (${queued.id}) and will auto-sync upon reconnection.`);
+    }
+  };
+
+  const handleSubmitCollection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!collAccountNo.trim()) {
+      alert('Please enter or select a valid 16-digit CBS Account Number.');
+      return;
+    }
+    if (collAmount <= 0) {
+      alert('Please enter a positive collection amount.');
+      return;
+    }
+    // Statutory Section 269ST cap on cash receipts
+    if (collMode === 'CASH' && collAmount > 200000) {
+      alert('Statutory Violation: Cash receipts cannot exceed ₹2,00,000 under Section 269ST of the Income Tax Act.');
+      return;
+    }
+    if (collMode === 'UPI' && (!collUtr || collUtr.trim().length < 12)) {
+      alert('Statutory UPI Verification: Please enter the 12-digit bank UTR number for UPI collection.');
+      return;
+    }
+
+    setCollSubmitting(true);
+    let activeOfficer = officerSession.staffNumber || '202015';
+
+    const payload = {
+      accountNumber: collAccountNo.trim(),
+      borrowerName: collBorrowerName.trim() || 'Rural Borrower',
+      amount: collAmount,
+      mode: collMode,
+      utr: collMode === 'UPI' ? collUtr.trim() : undefined,
+      officerStaffNumber: activeOfficer,
+      notes: collNotes.trim()
+    };
+
+    // If offline, enqueue directly
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const receipt = enqueueCollectionReceipt(payload);
+      setActiveReceipt(receipt);
+      setCollSubmitting(false);
+      setOfflineQueue(getOfflineQueue());
+      setCollAmount(4607);
+      setCollUtr('');
+      setCollNotes('');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountNumber: payload.accountNumber,
+          amount: payload.amount,
+          txnType: 'CREDIT',
+          mode: payload.mode,
+          notes: `Doorstep rural collection by Staff #${payload.officerStaffNumber}. ${payload.notes || ''}`.trim()
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        // Enqueue offline as fallback
+        const receipt = enqueueCollectionReceipt(payload);
+        setActiveReceipt(receipt);
+        setCollSubmitting(false);
+        setOfflineQueue(getOfflineQueue());
+        return;
+      }
+
+      // Online success: build immediate receipt view
+      const receipt: QueuedCollectionReceipt = {
+        id: `TXN-${data.transaction?.id || Date.now()}`,
+        type: 'COLLECTION_RECEIPT',
+        timestamp: new Date().toISOString(),
+        status: 'SYNCED',
+        retryCount: 0,
+        receiptNumber: `REC-${Date.now().toString().slice(-8)}`,
+        payload,
+        syncedResult: {
+          transactionId: data.transaction?.id || '',
+          balanceAfter: data.transaction?.balance_after || 0
+        }
+      };
+
+      setActiveReceipt(receipt);
+      setCollSubmitting(false);
+      setCollAmount(4607);
+      setCollUtr('');
+      setCollNotes('');
+      fetchOfficerApplications();
+    } catch (err) {
+      console.warn('Network error on collection, enqueuing offline:', err);
+      const receipt = enqueueCollectionReceipt(payload);
+      setActiveReceipt(receipt);
+      setCollSubmitting(false);
+      setOfflineQueue(getOfflineQueue());
     }
   };
 
@@ -215,8 +387,53 @@ export default function FieldOfficerPage() {
         </button>
       </div>
 
+      {/* Live Connectivity & Rural PWA Sync Bar */}
+      <div className="bg-sandstone-50 px-5 py-3 rounded-2xl border border-clay flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-3">
+          {isOnline ? (
+            <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <Wifi className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Online • CBS Cloud Active</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 bg-amber-50 px-3 py-1 rounded-full border border-amber-300">
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+              <WifiOff className="w-3.5 h-3.5 text-amber-600" />
+              <span>Offline Mode • Rural Cache Active</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowQueueModal(true)}
+            className="flex items-center gap-1.5 text-xs font-bold text-forest-900 bg-sandstone-200 hover:bg-sandstone-300 px-3 py-1 rounded-full border border-clay transition-all cursor-pointer"
+          >
+            <Database className="w-3.5 h-3.5 text-terracotta-600" />
+            <span>Sync Queue ({offlineQueue.filter((q) => q.status === 'PENDING' || q.status === 'FAILED').length} Pending)</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {syncSummary && (
+            <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200">
+              {syncSummary}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleSyncQueue}
+            disabled={isSyncing || !isOnline || offlineQueue.filter((q) => q.status === 'PENDING' || q.status === 'FAILED').length === 0}
+            className="px-3 py-1.5 bg-forest-800 hover:bg-forest-900 disabled:opacity-40 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-terracotta-400' : ''}`} />
+            <span>{isSyncing ? 'Syncing...' : 'Sync Cloud Now'}</span>
+          </button>
+        </div>
+      </div>
+
       {/* Sub-Tab Navigation */}
-      <div className="flex gap-2 border-b border-clay pb-2">
+      <div className="flex flex-wrap gap-2 border-b border-clay pb-2">
         <button
           type="button"
           onClick={() => setActiveSubTab('ONBOARDING')}
@@ -232,6 +449,19 @@ export default function FieldOfficerPage() {
 
         <button
           type="button"
+          onClick={() => setActiveSubTab('COLLECTIONS')}
+          className={`px-4 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
+            activeSubTab === 'COLLECTIONS'
+              ? 'bg-forest-800 text-white shadow-xs'
+              : 'text-forest-800 hover:bg-sandstone-200'
+          }`}
+        >
+          <Receipt className="w-3.5 h-3.5 text-terracotta-400" />
+          <span>Doorstep Collections &amp; Offline Ledger</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveSubTab('TRACKER')}
           className={`px-4 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
             activeSubTab === 'TRACKER'
@@ -240,11 +470,11 @@ export default function FieldOfficerPage() {
           }`}
         >
           <Clock className="w-3.5 h-3.5 text-terracotta-400" />
-          <span>My Submissions & 4-Eyes Status Tracker</span>
+          <span>My Submissions &amp; 4-Eyes Status Tracker</span>
         </button>
       </div>
 
-      {activeSubTab === 'TRACKER' ? (
+      {activeSubTab === 'TRACKER' && (
         <div className="space-y-4">
           <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay flex items-center justify-between text-xs text-forest-800">
             <div className="flex items-center gap-2">
@@ -311,7 +541,247 @@ export default function FieldOfficerPage() {
             </div>
           </div>
         </div>
-      ) : (
+      )}
+
+      {activeSubTab === 'COLLECTIONS' && (
+        <div className="space-y-6">
+          <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs space-y-4">
+            <div className="border-b border-clay/60 pb-3 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+              <div>
+                <h3 className="font-bold text-base text-forest-900 flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-terracotta-500" />
+                  <span>Doorstep Loan Repayment Collection (Offline Ledger)</span>
+                </h3>
+                <p className="text-xs text-forest-800/70">
+                  Record field cash or UPI collections in rural clusters with zero cellular connectivity. Issues immediate statutory digital receipts.
+                </p>
+              </div>
+              <span className="text-[11px] font-bold text-forest-800 bg-sandstone-200 px-3 py-1 rounded-full border border-clay">
+                Staff #{officerSession.staffNumber || '202015'} • Branch 2020
+              </span>
+            </div>
+
+            <form onSubmit={handleSubmitCollection} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                {/* Account Number */}
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-forest-900 mb-1">
+                    16-Digit CBS Account Number *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={collAccountNo}
+                    onChange={(e) => setCollAccountNo(e.target.value.replace(/\D/g, ''))}
+                    placeholder="e.g. 2020520000000010"
+                    maxLength={16}
+                    className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 font-mono font-bold focus:ring-2 focus:ring-terracotta-500 outline-hidden"
+                  />
+                  {liveApplications.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] text-forest-800/60 font-semibold">Active Loans:</span>
+                      {liveApplications.slice(0, 3).map((acc) => (
+                        <button
+                          key={acc.id}
+                          type="button"
+                          onClick={() => {
+                            setCollAccountNo(acc.accountNumber);
+                            setCollBorrowerName(acc.borrowerName || acc.customerName || 'Rural Borrower');
+                          }}
+                          className="text-[10px] bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 px-2 py-0.5 rounded-md font-mono border border-clay transition-all cursor-pointer"
+                        >
+                          {acc.accountNumber} ({acc.borrowerName || acc.customerName || 'Borrower'})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Borrower Name */}
+                <div>
+                  <label className="block font-bold text-forest-900 mb-1">
+                    Borrower Full Name
+                  </label>
+                  <input
+                    type="text"
+                    value={collBorrowerName}
+                    onChange={(e) => setCollBorrowerName(e.target.value)}
+                    placeholder="e.g. Anandi Devi Gowda"
+                    className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 focus:ring-2 focus:ring-terracotta-500 outline-hidden"
+                  />
+                </div>
+
+                {/* Amount */}
+                <div>
+                  <label className="block font-bold text-forest-900 mb-1">
+                    Collection Amount (INR) *
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-2.5 text-forest-800/60 font-bold">₹</span>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      max={200000}
+                      value={collAmount}
+                      onChange={(e) => setCollAmount(Number(e.target.value))}
+                      className="w-full pl-7 pr-3 p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 font-mono font-bold focus:ring-2 focus:ring-terracotta-500 outline-hidden"
+                    />
+                  </div>
+                  <div className="flex gap-1.5 mt-1.5">
+                    {[4607, 5018, 5448].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setCollAmount(amt)}
+                        className="text-[10px] bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 px-2 py-0.5 rounded-md font-mono border border-clay cursor-pointer"
+                      >
+                        ₹{amt.toLocaleString('en-IN')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Payment Mode */}
+                <div>
+                  <label className="block font-bold text-forest-900 mb-1">
+                    Payment Mode *
+                  </label>
+                  <select
+                    value={collMode}
+                    onChange={(e) => setCollMode(e.target.value as 'CASH' | 'UPI')}
+                    className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 font-bold focus:ring-2 focus:ring-terracotta-500 outline-hidden"
+                  >
+                    <option value="CASH">Cash Collection (Doorstep)</option>
+                    <option value="UPI">UPI Transfer / Static QR</option>
+                  </select>
+                </div>
+
+                {/* UPI UTR if UPI */}
+                {collMode === 'UPI' && (
+                  <div>
+                    <label className="block font-bold text-forest-900 mb-1">
+                      12-Digit Bank UPI Reference / UTR *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={12}
+                      value={collUtr}
+                      onChange={(e) => setCollUtr(e.target.value.replace(/\D/g, ''))}
+                      placeholder="e.g. 431289123456"
+                      className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 font-mono font-bold focus:ring-2 focus:ring-terracotta-500 outline-hidden"
+                    />
+                  </div>
+                )}
+
+                {/* Notes */}
+                <div className="sm:col-span-2">
+                  <label className="block font-bold text-forest-900 mb-1">
+                    Field Notes (Cluster / Village Landmark)
+                  </label>
+                  <input
+                    type="text"
+                    value={collNotes}
+                    onChange={(e) => setCollNotes(e.target.value)}
+                    placeholder="e.g. Collected at Maddur milk cooperative society"
+                    className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 focus:ring-2 focus:ring-terracotta-500 outline-hidden"
+                  />
+                </div>
+              </div>
+
+              {/* Statutory Note */}
+              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
+                <Shield className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  <strong>Income Tax Act Sec 269ST &amp; RBI Compliance:</strong> Cash receipts are strictly limited to ₹2,00,000 per borrower per day. Receipts recorded offline are cryptographically tagged and queued for reconciliation.
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                disabled={collSubmitting}
+                className="w-full py-3 bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 text-xs cursor-pointer disabled:opacity-50"
+              >
+                {collSubmitting ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin text-terracotta-400" />
+                    <span>Recording Doorstep Repayment...</span>
+                  </>
+                ) : (
+                  <>
+                    <Receipt className="w-4 h-4 text-terracotta-400" />
+                    <span>Record Doorstep Collection &amp; Issue Receipt</span>
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
+
+          {/* Offline & Queued Collections Table */}
+          <div className="bg-sandstone-50 rounded-3xl border border-clay shadow-xs overflow-hidden">
+            <div className="p-4 border-b border-clay bg-sandstone-200/60 font-bold text-xs text-forest-900 flex justify-between items-center">
+              <span className="flex items-center gap-1.5">
+                <Database className="w-3.5 h-3.5 text-terracotta-600" />
+                <span>Recent Field Collections on this Device</span>
+              </span>
+              <span className="text-[11px] font-mono text-forest-800/70">
+                {offlineQueue.filter((q) => q.type === 'COLLECTION_RECEIPT').length} Collections Logged
+              </span>
+            </div>
+
+            <div className="divide-y divide-clay/40 text-xs">
+              {offlineQueue.filter((q) => q.type === 'COLLECTION_RECEIPT').length === 0 ? (
+                <div className="p-6 text-center text-forest-800/60">
+                  <p className="font-bold text-forest-900">No Offline Collections Stored</p>
+                  <p className="mt-1">Doorstep repayments logged while offline will appear here and sync to CBS automatically.</p>
+                </div>
+              ) : (
+                offlineQueue
+                  .filter((q): q is QueuedCollectionReceipt => q.type === 'COLLECTION_RECEIPT')
+                  .map((item) => (
+                    <div key={item.id} className="p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 hover:bg-sandstone-100/50">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-bold text-forest-900">{item.receiptNumber}</span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            item.status === 'SYNCED'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : item.status === 'SYNCING'
+                              ? 'bg-blue-100 text-blue-800 animate-pulse'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}>
+                            {item.status}
+                          </span>
+                          <span className="text-[10px] font-bold uppercase bg-sandstone-200 px-2 py-0.5 rounded text-forest-800">
+                            {item.payload.mode}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-forest-800/70 mt-1">
+                          Account: <span className="font-mono font-bold">{item.payload.accountNumber}</span> • Borrower: <strong>{item.payload.borrowerName}</strong>
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-sm font-black text-terracotta-600">
+                          ₹{item.payload.amount.toLocaleString('en-IN')}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveReceipt(item)}
+                          className="mt-1 text-[11px] text-forest-800 underline font-semibold hover:text-forest-900 cursor-pointer"
+                        >
+                          View Receipt
+                        </button>
+                      </div>
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeSubTab === 'ONBOARDING' && (
         <>
       {submitSuccess && (
         <div className="bg-emerald-50 border border-emerald-200 p-5 rounded-2xl flex items-start gap-3 text-xs text-emerald-900">
@@ -657,6 +1127,222 @@ export default function FieldOfficerPage() {
             >
               Done / Close Repayment Screen
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Statutory Digital Receipt Modal */}
+      {activeReceipt && (
+        <div className="fixed inset-0 bg-forest-950/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
+          <div className="bg-sandstone-50 max-w-md w-full rounded-3xl p-6 border border-clay shadow-2xl space-y-4 text-center">
+            <div className="flex justify-between items-center border-b border-clay/60 pb-3">
+              <span className="text-xs font-bold uppercase tracking-wider text-forest-800 flex items-center gap-1.5">
+                <Receipt className="w-3.5 h-3.5 text-terracotta-600" />
+                <span>Statutory Repayment Receipt</span>
+              </span>
+              <button
+                onClick={() => setActiveReceipt(null)}
+                className="text-forest-800 hover:text-terracotta-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="w-12 h-12 bg-emerald-100 rounded-full flex items-center justify-center mx-auto text-emerald-700">
+              <CheckCircle className="w-6 h-6" />
+            </div>
+
+            <div>
+              <span className="text-xs text-forest-800/70 block">Amount Collected</span>
+              <div className="text-3xl font-black text-forest-900 mt-0.5">
+                ₹{activeReceipt.payload.amount.toLocaleString('en-IN')}
+              </div>
+              <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-clay bg-sandstone-200">
+                <span className={`w-2 h-2 rounded-full ${activeReceipt.status === 'SYNCED' ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
+                <span>{activeReceipt.status === 'SYNCED' ? 'Live Settled to CBS Ledger' : 'Stored in Rural Offline Queue'}</span>
+              </div>
+            </div>
+
+            <div className="bg-sandstone-100 p-4 rounded-2xl border border-clay text-left space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-forest-800/60 font-semibold">Receipt Number:</span>
+                <span className="font-mono font-bold text-forest-900">{activeReceipt.receiptNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-forest-800/60 font-semibold">Account Number:</span>
+                <span className="font-mono font-bold text-forest-900">{activeReceipt.payload.accountNumber}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-forest-800/60 font-semibold">Borrower Name:</span>
+                <span className="font-bold text-forest-900">{activeReceipt.payload.borrowerName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-forest-800/60 font-semibold">Payment Mode:</span>
+                <span className="font-bold uppercase text-forest-900">
+                  {activeReceipt.payload.mode} {activeReceipt.payload.utr ? `(UTR: ${activeReceipt.payload.utr})` : ''}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-forest-800/60 font-semibold">Field Officer:</span>
+                <span className="font-bold text-forest-900">Staff #{activeReceipt.payload.officerStaffNumber}</span>
+              </div>
+            </div>
+
+            {/* DLT SMS Copy Box */}
+            <div className="p-3 bg-white rounded-xl border border-clay text-left">
+              <span className="text-[10px] font-bold uppercase text-forest-800/60 block mb-1">
+                TRAI DLT Notice Transcript (GGYFIN)
+              </span>
+              <p className="text-[11px] font-mono text-forest-900 bg-sandstone-50 p-2 rounded-lg select-all border border-clay/60">
+                {generateOfflineReceiptText(activeReceipt)}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                    navigator.clipboard.writeText(generateOfflineReceiptText(activeReceipt));
+                    setCopiedReceiptText(true);
+                    setTimeout(() => setCopiedReceiptText(false), 2500);
+                  }
+                }}
+                className="mt-2 w-full py-1.5 bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-clay"
+              >
+                {copiedReceiptText ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedReceiptText ? 'Receipt Text Copied!' : 'Copy Receipt SMS / WhatsApp Text'}</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveReceipt(null)}
+              className="w-full py-2.5 bg-forest-800 text-white rounded-xl text-xs font-bold hover:bg-forest-900 cursor-pointer shadow-sm"
+            >
+              Close Receipt
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Rural Offline Sync Queue Review Modal */}
+      {showQueueModal && (
+        <div className="fixed inset-0 bg-forest-950/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
+          <div className="bg-sandstone-50 max-w-xl w-full rounded-3xl p-6 border border-clay shadow-2xl space-y-4">
+            <div className="flex justify-between items-start border-b border-clay/60 pb-3">
+              <div>
+                <h3 className="font-extrabold text-base text-forest-900 flex items-center gap-2">
+                  <Database className="w-4 h-4 text-terracotta-600" />
+                  <span>Rural Field Offline Sync Queue</span>
+                </h3>
+                <p className="text-xs text-forest-800/70 mt-0.5">
+                  Items stored in device storage while offline. Auto-synchronizes with CBS cloud upon reconnection.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowQueueModal(false)}
+                className="p-1.5 rounded-full hover:bg-sandstone-200 text-forest-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Queue Counter Cards */}
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="p-2.5 bg-sandstone-100 rounded-xl border border-clay">
+                <span className="text-[10px] text-forest-800/60 font-semibold uppercase block">Total Items</span>
+                <span className="text-base font-black text-forest-900">{offlineQueue.length}</span>
+              </div>
+              <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200">
+                <span className="text-[10px] text-amber-800/60 font-semibold uppercase block">Pending</span>
+                <span className="text-base font-black text-amber-800">
+                  {offlineQueue.filter((q) => q.status === 'PENDING' || q.status === 'FAILED').length}
+                </span>
+              </div>
+              <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200">
+                <span className="text-[10px] text-emerald-800/60 font-semibold uppercase block">Synced</span>
+                <span className="text-base font-black text-emerald-800">
+                  {offlineQueue.filter((q) => q.status === 'SYNCED').length}
+                </span>
+              </div>
+            </div>
+
+            {/* Queue Items List */}
+            <div className="max-h-60 overflow-y-auto divide-y divide-clay/40 bg-sandstone-100/50 rounded-2xl border border-clay">
+              {offlineQueue.length === 0 ? (
+                <div className="p-8 text-center text-forest-800/60 text-xs">
+                  <p className="font-bold text-forest-900">Offline Queue is Clean</p>
+                  <p className="mt-1">Zero pending items. All field applications and collections are synchronized with the cloud CBS.</p>
+                </div>
+              ) : (
+                offlineQueue.map((item) => (
+                  <div key={item.id} className="p-3 text-xs flex justify-between items-center hover:bg-sandstone-100">
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono font-bold text-forest-900">{item.id}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          item.status === 'SYNCED'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : item.status === 'SYNCING'
+                            ? 'bg-blue-100 text-blue-800 animate-pulse'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {item.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-forest-800/70 mt-0.5">
+                        {item.type === 'LOAN_APPLICATION'
+                          ? `Loan: ${item.payload.borrowerName} • ₹${item.payload.principal.toLocaleString('en-IN')}`
+                          : `Collection: ${item.payload.accountNumber} • ₹${item.payload.amount.toLocaleString('en-IN')} (${item.payload.mode})`}
+                      </p>
+                      {item.lastError && (
+                        <p className="text-[10px] text-red-600 font-medium mt-0.5">Error: {item.lastError}</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        removeOfflineItem(item.id);
+                        setOfflineQueue(getOfflineQueue());
+                      }}
+                      className="text-[10px] text-terracotta-600 hover:text-terracotta-800 underline font-semibold cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="flex justify-between items-center pt-2 border-t border-clay">
+              <button
+                type="button"
+                onClick={() => {
+                  clearSyncedItems();
+                  setOfflineQueue(getOfflineQueue());
+                }}
+                className="text-xs text-forest-800/70 hover:text-forest-900 underline font-semibold cursor-pointer"
+              >
+                Clear Synced Records
+              </button>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowQueueModal(false)}
+                  className="px-4 py-2 bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSyncQueue}
+                  disabled={isSyncing || !isOnline || offlineQueue.filter((q) => q.status === 'PENDING' || q.status === 'FAILED').length === 0}
+                  className="px-4 py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-40"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-terracotta-400' : ''}`} />
+                  <span>{isSyncing ? 'Syncing...' : 'Sync Pending Items'}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

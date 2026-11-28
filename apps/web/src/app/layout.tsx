@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { LanguageProvider } from '../components/language-context';
@@ -18,6 +18,11 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: 'GGY Finance | National Micro Money Lending Platform',
   description: 'National Micro Money Lending Platform providing transparent credit, dual-control core banking, and doorstep financial services for micro-enterprises, dairy farmers, and rural livelihoods.',
+  manifest: '/manifest.json',
+};
+
+export const viewport: Viewport = {
+  themeColor: '#2C402E',
 };
 
 export default function RootLayout({

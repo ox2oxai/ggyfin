@@ -15,7 +15,10 @@ import {
   isValidLegalName,
   isValidUsername,
   sanitizePhoneInput,
-  sanitizeLegalName
+  sanitizeLegalName,
+  isValidCashCollectionAmount,
+  isValidUpiCollectionAmount,
+  isValidUtr
 } from './validation.js';
 
 describe('Pure-Numeric Employee Numbering & Validation Engine', () => {
@@ -72,6 +75,26 @@ describe('Pure-Numeric Employee Numbering & Validation Engine', () => {
     // Sanitizer removes malicious tags
     assert.equal(sanitizeLegalName('<script>alert(1)</script>Praveen'), 'alertPraveen');
     assert.equal(sanitizePhoneInput('+91-9845-012-345'), '9198450123');
+  });
+
+  it('validates doorstep collections and Section 269ST statutory thresholds', () => {
+    // Cash collection under ₹2,00,000
+    assert.equal(isValidCashCollectionAmount(4607), true);
+    assert.equal(isValidCashCollectionAmount(200000), true);
+    assert.equal(isValidCashCollectionAmount(200001), false); // statutory breach
+    assert.equal(isValidCashCollectionAmount(0), false);
+    assert.equal(isValidCashCollectionAmount(-500), false);
+
+    // UPI collection amount
+    assert.equal(isValidUpiCollectionAmount(5000), true);
+    assert.equal(isValidUpiCollectionAmount(100000), true);
+    assert.equal(isValidUpiCollectionAmount(100001), false);
+
+    // 12-digit UTR
+    assert.equal(isValidUtr('431289123456'), true);
+    assert.equal(isValidUtr('43128912345'), false); // 11 digits
+    assert.equal(isValidUtr('4312891234567'), false); // 13 digits
+    assert.equal(isValidUtr('ABC431289123'), false); // non-digits
   });
 });
 

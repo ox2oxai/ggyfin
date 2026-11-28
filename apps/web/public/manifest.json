@@ -1,0 +1,17 @@
+{
+  "name": "GGY Finance - Core Banking & Rural Field PWA",
+  "short_name": "GGY Field",
+  "description": "Offline-First Core Banking, Doorstep Loan Onboarding, and Rural Repayment Collection Console",
+  "start_url": "/dashboard/field",
+  "display": "standalone",
+  "background_color": "#FBF7EE",
+  "theme_color": "#2C402E",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}

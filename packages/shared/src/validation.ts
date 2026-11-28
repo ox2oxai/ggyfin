@@ -61,6 +61,29 @@ export function isValidAadhaarInput(val: string): boolean {
 }
 
 /**
+ * Statutory Section 269ST Income Tax Act Validator
+ * Cash collections cannot exceed ₹2,00,000 per borrower per day.
+ */
+export function isValidCashCollectionAmount(amount: number): boolean {
+  return typeof amount === 'number' && !isNaN(amount) && amount > 0 && amount <= 200000;
+}
+
+/**
+ * NPCI UPI Collection Amount Validator
+ * Standard UPI micro-repayment ceiling of ₹1,00,000 per transaction.
+ */
+export function isValidUpiCollectionAmount(amount: number): boolean {
+  return typeof amount === 'number' && !isNaN(amount) && amount > 0 && amount <= 100000;
+}
+
+/**
+ * Bank UPI 12-Digit Unique Transaction Reference (UTR) Validator
+ */
+export function isValidUtr(utr: string): boolean {
+  return /^\d{12}$/.test((utr || '').trim());
+}
+
+/**
  * Pure-Numeric Employee Numbering Engine
  * Branch code: 2020
  * First 10 numbers reserved (202000 to 202009)
