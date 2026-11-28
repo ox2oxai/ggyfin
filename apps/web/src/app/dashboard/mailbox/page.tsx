@@ -55,6 +55,34 @@ export default function StaffMailboxPage() {
   const [referenceId, setReferenceId] = useState('');
   const [body, setBody] = useState('');
   const [replyText, setReplyText] = useState('');
+  const [isSending, setIsSending] = useState(false);
+
+  const fetchMessages = async () => {
+    try {
+      const res = await fetch('/api/mailbox');
+      const data = await res.json();
+      if (data.success && Array.isArray(data.messages) && data.messages.length > 0) {
+        setMessages(data.messages);
+        setSelectedMessage((prev) => (data.messages.some((m: StaffMessage) => m.id === prev?.id) ? prev : data.messages[0]));
+        return;
+      }
+    } catch (err) {
+      console.error('Failed to fetch mailbox messages:', err);
+    }
+
+    const rawMsgs = localStorage.getItem('nbfc_staff_messages');
+    if (rawMsgs) {
+      try {
+        const parsed = JSON.parse(rawMsgs);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMessages(parsed);
+          setSelectedMessage(parsed[0]);
+        }
+      } catch (e) {
+        // fallback
+      }
+    }
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -73,18 +101,7 @@ export default function StaffMailboxPage() {
     const dir = getStaffDirectorySync();
     setStaffDirectory(dir);
 
-    const rawMsgs = localStorage.getItem('nbfc_staff_messages');
-    if (rawMsgs) {
-      try {
-        const parsed = JSON.parse(rawMsgs);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setMessages(parsed);
-          setSelectedMessage(parsed[0]);
-        }
-      } catch (e) {
-        // fallback
-      }
-    }
+    fetchMessages();
   }, []);
 
   const currentUsername = session?.username || 'Staff User';
@@ -145,9 +162,9 @@ export default function StaffMailboxPage() {
 
   const unreadCount = messages.filter((m) => !m.isRead).length;
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!subject.trim() || !body.trim()) return;
+    if (!subject.trim() || !body.trim() || isSending) return;
 
     const targetStaff = staffDirectory.find((s) => s.username === recipient);
     const resolvedRecipientName =
@@ -157,60 +174,83 @@ export default function StaffMailboxPage() {
         ? `${targetStaff.fullName} (${targetStaff.role})`
         : recipient;
 
-    const newMsgId = `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    const newMsg: StaffMessage = {
-      id: newMsgId,
-      sender: currentUsername,
-      senderRole: session?.role || UserRole.FIELD_OFFICER,
-      senderName: `${currentUsername} (${session?.role || 'Staff'})`,
-      recipient,
-      recipientName: resolvedRecipientName,
-      subject,
-      body,
-      timestamp: 'Just now',
-      category,
-      isRead: true,
-      referenceId: referenceId.trim() || undefined
-    };
+    setIsSending(true);
+    try {
+      const res = await fetch('/api/mailbox', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sender: currentUsername,
+          senderRole: session?.role || UserRole.FIELD_OFFICER,
+          senderName: `${currentUsername} (${session?.role || 'Staff'})`,
+          recipient,
+          recipientName: resolvedRecipientName,
+          subject: subject.trim(),
+          body: body.trim(),
+          category,
+          referenceId: referenceId.trim() || undefined
+        })
+      });
 
-    const updated = [newMsg, ...messages];
-    updateMessagesAndSync(updated);
-    setSelectedMessage(newMsg);
-    setIsComposeOpen(false);
-    setSubject('');
-    setBody('');
-    setReferenceId('');
+      const data = await res.json();
+      if (data.success) {
+        await fetchMessages();
+        setIsComposeOpen(false);
+        setSubject('');
+        setBody('');
+        setReferenceId('');
+      } else {
+        alert(data.message || 'Failed to dispatch message.');
+      }
+    } catch (err) {
+      console.error('Failed to send message:', err);
+      alert('Network error sending communication.');
+    } finally {
+      setIsSending(false);
+    }
   };
 
-  const handleSendReply = () => {
-    if (!replyText.trim() || !selectedMessage) return;
+  const handleSendReply = async () => {
+    if (!replyText.trim() || !selectedMessage || isSending) return;
 
     // Edge case fix: If replying to a message authored by current user (in Sent folder),
     // send to the original recipient, NOT to oneself!
     const isAuthoredByMe = selectedMessage.sender === currentUsername;
     const replyRecipient = isAuthoredByMe ? selectedMessage.recipient : selectedMessage.sender;
     const replyRecipientName = isAuthoredByMe ? selectedMessage.recipientName : selectedMessage.senderName;
+    const replySubject = selectedMessage.subject.startsWith('RE:') ? selectedMessage.subject : `RE: ${selectedMessage.subject}`;
 
-    const replyMsgId = `msg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    const replyMsg: StaffMessage = {
-      id: replyMsgId,
-      sender: currentUsername,
-      senderRole: session?.role || UserRole.FIELD_OFFICER,
-      senderName: `${currentUsername} (${session?.role || 'Staff'})`,
-      recipient: replyRecipient,
-      recipientName: replyRecipientName,
-      subject: selectedMessage.subject.startsWith('RE:') ? selectedMessage.subject : `RE: ${selectedMessage.subject}`,
-      body: replyText,
-      timestamp: 'Just now',
-      category: selectedMessage.category,
-      isRead: true,
-      referenceId: selectedMessage.referenceId
-    };
+    setIsSending(true);
+    try {
+      const res = await fetch('/api/mailbox', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sender: currentUsername,
+          senderRole: session?.role || UserRole.FIELD_OFFICER,
+          senderName: `${currentUsername} (${session?.role || 'Staff'})`,
+          recipient: replyRecipient,
+          recipientName: replyRecipientName,
+          subject: replySubject,
+          body: replyText.trim(),
+          category: selectedMessage.category,
+          referenceId: selectedMessage.referenceId
+        })
+      });
 
-    const updated = [replyMsg, ...messages];
-    updateMessagesAndSync(updated);
-    setSelectedMessage(replyMsg);
-    setReplyText('');
+      const data = await res.json();
+      if (data.success) {
+        await fetchMessages();
+        setReplyText('');
+      } else {
+        alert(data.message || 'Failed to send reply.');
+      }
+    } catch (err) {
+      console.error('Failed to send reply:', err);
+      alert('Network error sending reply.');
+    } finally {
+      setIsSending(false);
+    }
   };
 
   const getCategoryBadge = (cat: StaffMessage['category']) => {
@@ -443,11 +483,11 @@ export default function StaffMailboxPage() {
                   <div className="flex justify-end">
                     <button
                       onClick={handleSendReply}
-                      disabled={!replyText.trim()}
-                      className="inline-flex items-center gap-2 bg-forest-900 hover:bg-forest-800 disabled:opacity-50 text-white font-bold text-xs py-2 px-4 rounded-xl transition-all"
+                      disabled={!replyText.trim() || isSending}
+                      className="inline-flex items-center gap-2 bg-forest-900 hover:bg-forest-800 disabled:opacity-50 text-white font-bold text-xs py-2 px-4 rounded-xl transition-all cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5 text-saffron-400" />
-                      <span>Post Reply</span>
+                      <span>{isSending ? 'Posting...' : 'Post Reply'}</span>
                     </button>
                   </div>
                 </div>
@@ -557,9 +597,10 @@ export default function StaffMailboxPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-saffron-500 hover:bg-saffron-600 text-white rounded-xl font-bold transition-all shadow-xs"
+                  disabled={isSending}
+                  className="px-5 py-2 bg-saffron-500 hover:bg-saffron-600 disabled:opacity-50 text-white rounded-xl font-bold transition-all shadow-xs cursor-pointer"
                 >
-                  Send Message
+                  {isSending ? 'Sending...' : 'Send Message'}
                 </button>
               </div>
             </form>
