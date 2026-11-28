@@ -24,7 +24,9 @@ import {
   Bell,
   MessageSquare,
   Radio,
-  Clock
+  Clock,
+  Building2,
+  Sliders
 } from 'lucide-react';
 import { generateUpiUri } from '@nbfc/shared';
 import {
@@ -94,6 +96,30 @@ export default function BorrowerPortalPage() {
   const [isSubmittingRepay, setIsSubmittingRepay] = useState(false);
   const [repaySuccessMsg, setRepaySuccessMsg] = useState('');
   const [repayErrorMsg, setRepayErrorMsg] = useState('');
+
+  // e-NACH Mandate State
+  const [mandates, setMandates] = useState<any[]>([]);
+  const [showMandateModal, setShowMandateModal] = useState(false);
+  const [mandateForm, setMandateForm] = useState({
+    bankName: 'State Bank of India',
+    accountNumberRaw: '',
+    ifsc: 'SBIN0002020',
+    maxCeiling: 25000
+  });
+  const [isSavingMandate, setIsSavingMandate] = useState(false);
+  const [mandateFeedback, setMandateFeedback] = useState<{ type: 'SUCCESS' | 'ERROR'; message: string } | null>(null);
+
+  const fetchMandates = async (cif: string, accNo: string) => {
+    try {
+      const res = await fetch(`/api/mandates?customerId=${cif}&accountNumber=${accNo}`);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.mandates)) {
+        setMandates(data.mandates);
+      }
+    } catch (err) {
+      console.error('Failed to load mandates:', err);
+    }
+  };
 
   React.useEffect(() => {
     const handleConfigUpdate = () => {
@@ -193,6 +219,7 @@ export default function BorrowerPortalPage() {
           transactions: p.recentTransactions || [],
           notifications: p.notifications || []
         });
+        fetchMandates(p.cifNumber, p.activeAccount?.accountNumber || (p.accounts?.[0]?.accountNumber || ''));
         setIsLoggedIn(true);
         return;
       } else {
@@ -332,6 +359,81 @@ export default function BorrowerPortalPage() {
     transactionRef: `EMI-${activeLoan.accountNumber.slice(-6)}`,
     accountNumber: activeLoan.accountNumber
   }) : '';
+
+  const activeMandate = mandates.find((m) => m.accountNumber === activeLoan?.accountNumber) || (mandates.length > 0 ? mandates[0] : null);
+
+  const handleRegisterMandate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeLoan) return;
+
+    const rawAcc = mandateForm.accountNumberRaw.replace(/\D/g, '');
+    if (!rawAcc || rawAcc.length < 9) {
+      setMandateFeedback({ type: 'ERROR', message: 'Please enter a valid bank account number (at least 9 digits).' });
+      return;
+    }
+
+    const cleanIfsc = mandateForm.ifsc.trim().toUpperCase();
+    if (!cleanIfsc || cleanIfsc.length !== 11) {
+      setMandateFeedback({ type: 'ERROR', message: 'IFSC code must be exactly 11 characters (e.g. SBIN0002020).' });
+      return;
+    }
+
+    try {
+      setIsSavingMandate(true);
+      setMandateFeedback(null);
+      const res = await fetch('/api/mandates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'REGISTER_MANDATE',
+          customerId: currentBorrower.customerId,
+          accountNumber: activeLoan.accountNumber,
+          bankName: mandateForm.bankName,
+          accountNumberRaw: rawAcc,
+          ifsc: cleanIfsc,
+          maxCeiling: Number(mandateForm.maxCeiling)
+        })
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        setMandateFeedback({ type: 'SUCCESS', message: data.message });
+        await fetchMandates(currentBorrower.customerId, activeLoan.accountNumber);
+        setTimeout(() => {
+          setShowMandateModal(false);
+          setMandateFeedback(null);
+        }, 1800);
+      } else {
+        setMandateFeedback({ type: 'ERROR', message: data.message || 'Failed to register mandate' });
+      }
+    } catch {
+      setMandateFeedback({ type: 'ERROR', message: 'Network error registering mandate. Please retry.' });
+    } finally {
+      setIsSavingMandate(false);
+    }
+  };
+
+  const handleToggleMandate = async (mandate: any) => {
+    try {
+      const nextStatus = mandate.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
+      const res = await fetch('/api/mandates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'TOGGLE_MANDATE',
+          umrn: mandate.umrn,
+          accountNumber: mandate.accountNumber,
+          status: nextStatus
+        })
+      });
+      const data = await res.json();
+      if (data.success && activeLoan) {
+        await fetchMandates(currentBorrower.customerId, activeLoan.accountNumber);
+      }
+    } catch (err) {
+      console.error('Failed to toggle mandate:', err);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-sandstone-100 flex flex-col justify-between">
@@ -557,6 +659,89 @@ export default function BorrowerPortalPage() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+
+            {/* NPCI e-NACH Auto-Debit Mandate Card */}
+            <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs space-y-4">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Building2 className="w-5 h-5 text-terracotta-600" />
+                    <h3 className="font-black text-base text-forest-900">NPCI e-NACH Auto-Debit Mandate</h3>
+                  </div>
+                  <p className="text-xs text-forest-800/70 mt-0.5">
+                    Automated monthly EMI auto-clearance from your bank account via the NPCI Clearing Network.
+                  </p>
+                </div>
+                {activeLoan && activeLoan.status === 'ACTIVE' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMandateFeedback(null);
+                      setShowMandateModal(true);
+                    }}
+                    className="px-3.5 py-1.5 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Sliders className="w-3.5 h-3.5 text-terracotta-400" />
+                    <span>{activeMandate ? 'Update Mandate' : 'Setup e-Mandate'}</span>
+                  </button>
+                )}
+              </div>
+
+              {activeMandate ? (
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-white p-4 rounded-2xl border border-clay/60 text-xs font-medium">
+                  <div>
+                    <p className="text-[10px] text-forest-800/60 uppercase font-bold">Bank &amp; Destination</p>
+                    <p className="font-bold text-forest-900">{activeMandate.bankName}</p>
+                    <p className="text-[11px] font-mono text-forest-800/70">{activeMandate.maskedAccountNumber}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-forest-800/60 uppercase font-bold">IFSC Code</p>
+                    <p className="font-mono font-bold text-forest-900">{activeMandate.ifsc}</p>
+                    <p className="text-[10px] text-emerald-700 font-bold">RTGS/NEFT/NACH</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-forest-800/60 uppercase font-bold">Mandate UMRN</p>
+                    <p className="font-mono font-bold text-forest-900">{activeMandate.umrn}</p>
+                    <p className="text-[10px] text-forest-800/60">Max Ceiling: ₹{activeMandate.maxCeiling.toLocaleString('en-IN')}</p>
+                  </div>
+                  <div className="flex flex-col justify-between items-start sm:items-end">
+                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
+                      activeMandate.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                    }`}>
+                      {activeMandate.status === 'ACTIVE' ? '● Auto-Debit Active' : '⏸ Auto-Debit Paused'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleMandate(activeMandate)}
+                      className="text-[11px] font-bold text-forest-800 hover:text-forest-900 underline mt-2 cursor-pointer"
+                    >
+                      {activeMandate.status === 'ACTIVE' ? 'Pause Auto-Debit' : 'Resume Auto-Debit'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <div>
+                    <p className="font-bold">No Active e-NACH Mandate Registered</p>
+                    <p className="text-[11px] text-amber-800 mt-0.5">
+                      Setup an e-Mandate to ensure hassle-free, on-time repayments without manual UPI transfers or cash collections.
+                    </p>
+                  </div>
+                  {activeLoan && activeLoan.status === 'ACTIVE' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMandateFeedback(null);
+                        setShowMandateModal(true);
+                      }}
+                      className="px-3.5 py-1.5 bg-amber-800 hover:bg-amber-900 text-white rounded-xl text-xs font-bold shrink-0 cursor-pointer shadow-xs"
+                    >
+                      Register e-Mandate
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -870,6 +1055,132 @@ export default function BorrowerPortalPage() {
                 <span>Print Official Certificate</span>
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* e-NACH REGISTRATION MODAL */}
+      {showMandateModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-sandstone-50 max-w-md w-full rounded-3xl p-6 sm:p-8 border-2 border-forest-900 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center border-b border-clay pb-3">
+              <div>
+                <h4 className="font-black text-base text-forest-900 flex items-center gap-2">
+                  <Building2 className="w-5 h-5 text-terracotta-600" />
+                  <span>Setup e-NACH Auto-Debit Mandate</span>
+                </h4>
+                <p className="text-[11px] text-forest-800/70 mt-0.5">
+                  Link your savings bank account for automated monthly recurring clearing.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMandateModal(false)}
+                className="p-1 hover:bg-sandstone-200 rounded-lg text-forest-800"
+              >
+                ✕
+              </button>
+            </div>
+
+            {mandateFeedback && (
+              <div
+                className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                  mandateFeedback.type === 'SUCCESS'
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    : 'bg-red-50 text-red-800 border border-red-200'
+                }`}
+              >
+                {mandateFeedback.type === 'SUCCESS' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                )}
+                <span>{mandateFeedback.message}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleRegisterMandate} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-forest-900 mb-1">Destination Bank Name</label>
+                <select
+                  value={mandateForm.bankName}
+                  onChange={(e) => setMandateForm({ ...mandateForm, bankName: e.target.value })}
+                  className="w-full px-3 py-2 bg-white border border-clay rounded-xl text-forest-900 font-semibold outline-hidden focus:ring-2 focus:ring-terracotta-500"
+                >
+                  <option value="State Bank of India">State Bank of India (SBI)</option>
+                  <option value="Canara Bank">Canara Bank</option>
+                  <option value="HDFC Bank">HDFC Bank</option>
+                  <option value="ICICI Bank">ICICI Bank</option>
+                  <option value="Karnataka Bank">Karnataka Bank</option>
+                  <option value="Bank of Baroda">Bank of Baroda</option>
+                  <option value="Union Bank of India">Union Bank of India</option>
+                  <option value="Punjab National Bank">Punjab National Bank</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-bold text-forest-900 mb-1">Savings Account Number</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Enter 9 to 18-digit account number"
+                  value={mandateForm.accountNumberRaw}
+                  onChange={(e) => setMandateForm({ ...mandateForm, accountNumberRaw: e.target.value.replace(/\D/g, '') })}
+                  className="w-full px-3 py-2 bg-white border border-clay rounded-xl font-mono text-forest-900 outline-hidden focus:ring-2 focus:ring-terracotta-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-forest-900 mb-1">IFSC Code (11 Chars)</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={11}
+                    placeholder="e.g. SBIN0002020"
+                    value={mandateForm.ifsc}
+                    onChange={(e) => setMandateForm({ ...mandateForm, ifsc: e.target.value.toUpperCase() })}
+                    className="w-full px-3 py-2 bg-white border border-clay rounded-xl font-mono text-forest-900 uppercase font-bold outline-hidden focus:ring-2 focus:ring-terracotta-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-forest-900 mb-1">Max Ceiling (₹)</label>
+                  <input
+                    type="number"
+                    min={5000}
+                    max={100000}
+                    step={1000}
+                    value={mandateForm.maxCeiling}
+                    onChange={(e) => setMandateForm({ ...mandateForm, maxCeiling: Number(e.target.value) })}
+                    className="w-full px-3 py-2 bg-white border border-clay rounded-xl font-mono text-forest-900 font-bold outline-hidden focus:ring-2 focus:ring-terracotta-500"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 bg-sandstone-100 rounded-xl border border-clay/60 text-[11px] text-forest-800/80 leading-relaxed">
+                <p>
+                  <strong>Statutory NPCI Disclosure:</strong> By registering this e-Mandate, you authorize GGY Finance Limited to initiate monthly recurring debit requests up to ₹{Number(mandateForm.maxCeiling).toLocaleString('en-IN')} towards your loan installment.
+                </p>
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowMandateModal(false)}
+                  className="flex-1 py-2.5 bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 font-bold rounded-xl text-xs cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingMandate}
+                  className="flex-1 py-2.5 bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl text-xs transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Building2 className="w-3.5 h-3.5 text-terracotta-400" />
+                  <span>{isSavingMandate ? 'Registering with NPCI...' : 'Register e-Mandate'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

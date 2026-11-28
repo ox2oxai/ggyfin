@@ -12,7 +12,12 @@ import {
   Download,
   ShieldCheck,
   Search,
-  X
+  X,
+  Building2,
+  RefreshCw,
+  Play,
+  Check,
+  AlertCircle
 } from 'lucide-react';
 
 interface LedgerEntry {
@@ -39,9 +44,56 @@ export default function TransactionsPage() {
   const [liveAccounts, setLiveAccounts] = useState<Array<{ accountNumber: string; borrowerName: string; customerId: string; balance: number }>>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const [activeTab, setActiveTab] = useState<'LEDGER' | 'UPI_SIM' | 'CASH_ENTRY'>('LEDGER');
+  const [activeTab, setActiveTab] = useState<'LEDGER' | 'UPI_SIM' | 'CASH_ENTRY' | 'NACH_CLEARING'>('LEDGER');
   const [searchTerm, setSearchTerm] = useState('');
   const [toastMsg, setToastMsg] = useState('');
+
+  // e-NACH Batch Clearing State
+  const [isRunningNach, setIsRunningNach] = useState(false);
+  const [nachBatchResult, setNachBatchResult] = useState<any | null>(null);
+
+  const handleExecuteNachBatch = async () => {
+    setIsRunningNach(true);
+    try {
+      let staffId = '202012';
+      try {
+        const sess = localStorage.getItem('nbfc_staff_session');
+        if (sess) {
+          const p = JSON.parse(sess);
+          if (p.staffNumber) staffId = p.staffNumber;
+        }
+      } catch {}
+
+      const res = await fetch('/api/mandates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'EXECUTE_BATCH_AUTODEBIT',
+          staffId
+        })
+      });
+
+      const data = await res.json();
+      if (data.success && data.summary) {
+        setNachBatchResult(data.summary);
+        await fetchData();
+        recordAuditLog({
+          category: 'OPERATIONAL_BANKING_EVENT',
+          action: 'NACH_BATCH_CLEARED',
+          target: data.summary.batchRef,
+          details: `Monthly NPCI e-NACH clearing batch ${data.summary.batchRef} executed. Cleared ${data.summary.processedCount} accounts totaling ₹${data.summary.totalDebited.toLocaleString('en-IN')}`
+        });
+        setToastMsg(`NPCI e-NACH Clearing Run Succeeded! Cleared ₹${data.summary.totalDebited.toLocaleString('en-IN')} across ${data.summary.processedCount} accounts.`);
+      } else {
+        setToastMsg(data.message || 'NACH batch clearing failed.');
+      }
+    } catch (err) {
+      console.error('Failed to run NACH batch:', err);
+      setToastMsg('Network error executing NACH batch clearing.');
+    } finally {
+      setIsRunningNach(false);
+    }
+  };
 
   const fetchData = async () => {
     try {
@@ -436,6 +488,17 @@ export default function TransactionsPage() {
           <Banknote className="w-3.5 h-3.5 text-emerald-600" />
           <span>{t.tabCash}</span>
         </button>
+        <button
+          onClick={() => setActiveTab('NACH_CLEARING')}
+          className={`px-4 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
+            activeTab === 'NACH_CLEARING'
+              ? 'bg-forest-800 text-white shadow-xs'
+              : 'text-forest-800 hover:bg-sandstone-200'
+          }`}
+        >
+          <Building2 className="w-3.5 h-3.5 text-terracotta-400" />
+          <span>NPCI e-NACH Clearing Run</span>
+        </button>
       </div>
 
       {/* TAB 1: LEDGER VIEW */}
@@ -777,6 +840,129 @@ export default function TransactionsPage() {
               <span>{t.submitCashEntry}</span>
             </button>
           </form>
+        </div>
+      )}
+
+      {/* TAB 4: NPCI e-NACH CLEARING CONSOLE */}
+      {activeTab === 'NACH_CLEARING' && (
+        <div className="space-y-6">
+          <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-terracotta-600 bg-terracotta-50 px-2.5 py-1 rounded-full border border-terracotta-100 w-fit">
+              <Building2 className="w-3.5 h-3.5" />
+              <span>National Automated Clearing House (NACH) • Recurring Direct Debit</span>
+            </div>
+            <h3 className="text-xl font-black text-forest-900 tracking-tight">
+              NPCI e-NACH Auto-Debit Batch Clearing Run
+            </h3>
+            <p className="text-xs text-forest-800/80 max-w-3xl leading-relaxed">
+              Executes the scheduled electronic clearing cycle for active micro-lending facilities. 
+              The clearing engine checks borrower mandates registered under <strong>Unique Mandate Reference Numbers (UMRN)</strong>, 
+              simulates the inter-bank NACH presentation file, records double-entry ledger credits, and dispatches statutory TRAI DLT alerts.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-sandstone-50 p-5 rounded-2xl border border-clay">
+              <span className="text-[10px] font-bold text-forest-800/60 uppercase">Active Accounts with Balance</span>
+              <p className="text-2xl font-black text-forest-900 mt-1">
+                {liveAccounts.filter((a) => a.balance > 0).length} Loans
+              </p>
+              <p className="text-[10px] text-forest-800/60 mt-1">Eligible for monthly recurring clearing.</p>
+            </div>
+
+            <div className="bg-emerald-50/70 p-5 rounded-2xl border border-emerald-200">
+              <span className="text-[10px] font-bold text-emerald-800 uppercase">Estimated Monthly Clearing Volume</span>
+              <p className="text-2xl font-black text-emerald-700 mt-1">
+                ₹{liveAccounts.reduce((sum, a) => sum + (a.balance > 0 ? Math.min(5000, a.balance) : 0), 0).toLocaleString('en-IN')}
+              </p>
+              <p className="text-[10px] text-emerald-800/70 mt-1">Aggregated installment demand across live accounts.</p>
+            </div>
+
+            <div className="bg-sandstone-200/50 p-5 rounded-2xl border border-clay">
+              <span className="text-[10px] font-bold text-forest-800/60 uppercase">Clearing Frequency &amp; Protocol</span>
+              <p className="text-sm font-bold text-forest-900 mt-1">NPCI ACH-DR / ISO 20022</p>
+              <p className="text-[10px] text-forest-800/60 mt-1">Automated retry logic &amp; TRAI DLT confirmation.</p>
+            </div>
+          </div>
+
+          <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+              <div>
+                <h4 className="font-bold text-sm text-forest-900">Trigger Scheduled Clearing Cycle</h4>
+                <p className="text-xs text-forest-800/70 mt-0.5">
+                  Click below to execute the live clearing run across all eligible accounts.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExecuteNachBatch}
+                disabled={isRunningNach}
+                className="px-5 py-3 bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl text-xs shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {isRunningNach ? (
+                  <RefreshCw className="w-4 h-4 animate-spin text-terracotta-400" />
+                ) : (
+                  <Play className="w-4 h-4 text-terracotta-400" />
+                )}
+                <span>{isRunningNach ? 'Processing Inter-Bank Clearing...' : 'Execute Monthly e-NACH Clearing Run'}</span>
+              </button>
+            </div>
+
+            {nachBatchResult && (
+              <div className="mt-4 p-5 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-4 animate-in fade-in">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-emerald-200 pb-3">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <div>
+                      <p className="font-black text-sm text-emerald-950">
+                        Clearing Batch Complete: {nachBatchResult.batchRef}
+                      </p>
+                      <p className="text-xs text-emerald-800">
+                        Successfully debited <strong>{nachBatchResult.processedCount}</strong> accounts totaling <strong>₹{nachBatchResult.totalDebited.toLocaleString('en-IN')}</strong>.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono font-bold bg-emerald-200/80 text-emerald-900 px-2.5 py-1 rounded-full">
+                    STATUS: SETTLED IN CORE LEDGER
+                  </span>
+                </div>
+
+                {Array.isArray(nachBatchResult.settlements) && nachBatchResult.settlements.length > 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="text-[10px] uppercase font-bold text-emerald-900/70 border-b border-emerald-200">
+                        <tr>
+                          <th className="py-2 px-3">Account Number</th>
+                          <th className="py-2 px-3">Borrower</th>
+                          <th className="py-2 px-3">UMRN</th>
+                          <th className="py-2 px-3 text-right">Cleared Amount</th>
+                          <th className="py-2 px-3 text-right">Remaining Balance</th>
+                          <th className="py-2 px-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-emerald-200/60 font-mono text-[11px] text-emerald-950">
+                        {nachBatchResult.settlements.map((s: any, idx: number) => (
+                          <tr key={idx} className="hover:bg-emerald-100/50">
+                            <td className="py-2 px-3 font-bold">{s.accountNumber}</td>
+                            <td className="py-2 px-3 font-sans font-semibold">{s.borrowerName}</td>
+                            <td className="py-2 px-3 text-[10px] text-emerald-800">{s.umrn}</td>
+                            <td className="py-2 px-3 text-right font-bold text-emerald-800">₹{s.amount.toLocaleString('en-IN')}</td>
+                            <td className="py-2 px-3 text-right">₹{s.balanceAfter.toLocaleString('en-IN')}</td>
+                            <td className="py-2 px-3">
+                              <span className="bg-emerald-200 text-emerald-900 font-sans font-bold text-[10px] px-2 py-0.5 rounded-full">
+                                {s.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
