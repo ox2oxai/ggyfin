@@ -53,6 +53,26 @@ export default function FieldOfficerPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
 
+  // Live Applications State
+  const [liveApplications, setLiveApplications] = useState<any[]>([]);
+  const [isLoadingApps, setIsLoadingApps] = useState(false);
+  const [officerSession, setOfficerSession] = useState<{ staffNumber?: string; username?: string }>({});
+
+  const fetchOfficerApplications = async () => {
+    try {
+      setIsLoadingApps(true);
+      const res = await fetch('/api/accounts', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.accounts)) {
+        setLiveApplications(data.accounts);
+      }
+    } catch (err) {
+      console.error('Failed to fetch officer applications:', err);
+    } finally {
+      setIsLoadingApps(false);
+    }
+  };
+
   // Dynamic UPI Repayment QR Modal State
   const [showQrModal, setShowQrModal] = useState(false);
   const [qrAmount, setQrAmount] = useState<number>(4650);
@@ -66,6 +86,17 @@ export default function FieldOfficerPage() {
     };
     window.addEventListener('nbfc_config_updated', handleConfigUpdate);
     getInstitutionConfigAsync().then(setInstConfig).catch(() => {});
+
+    try {
+      const sess = localStorage.getItem('nbfc_staff_session');
+      if (sess) {
+        const parsed = JSON.parse(sess);
+        setOfficerSession(parsed);
+      }
+    } catch {}
+
+    fetchOfficerApplications();
+
     return () => window.removeEventListener('nbfc_config_updated', handleConfigUpdate);
   }, []);
 
@@ -141,6 +172,7 @@ export default function FieldOfficerPage() {
 
       setIsSubmitting(false);
       setSubmitSuccess(true);
+      fetchOfficerApplications();
     } catch (err) {
       console.error('Error submitting application:', err);
       alert('An unexpected network error occurred. Please retry.');
@@ -223,67 +255,59 @@ export default function FieldOfficerPage() {
 
           <div className="bg-sandstone-50 rounded-3xl border border-clay shadow-xs overflow-hidden">
             <div className="p-4 border-b border-clay bg-sandstone-200/60 font-bold text-xs text-forest-900 flex justify-between items-center">
-              <span>My Field Applications (Logged by field_officer_ramesh)</span>
-              <span className="text-[11px] font-mono text-forest-800/70">3 Applications Logged</span>
+              <span>My Field Applications (Logged by {officerSession.username || 'Field Officer'})</span>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-mono text-forest-800/70">{liveApplications.length} Applications</span>
+                <button
+                  type="button"
+                  onClick={fetchOfficerApplications}
+                  disabled={isLoadingApps}
+                  className="p-1 hover:bg-sandstone-300/50 rounded-md transition-colors cursor-pointer"
+                  title="Refresh Tracker"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-forest-800 ${isLoadingApps ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
             </div>
 
             <div className="divide-y divide-clay/40 text-xs">
-              <div className="p-4 hover:bg-sandstone-100/50 transition-colors flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-forest-900">APP-2026-0042</span>
-                    <span className="text-[11px] bg-sandstone-200 px-2 py-0.5 rounded-md font-mono text-forest-800">CIF: 1084000042</span>
-                    <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 font-bold text-[10px] px-2 py-0.5 rounded-full">
-                      <Clock className="w-3 h-3" />
-                      <span>Pending Checker Approval</span>
-                    </span>
+              {liveApplications.length === 0 ? (
+                <div className="p-8 text-center text-forest-800/60">
+                  <p className="font-bold text-forest-900 text-sm">No Applications Submitted Yet</p>
+                  <p className="mt-1">Applications you submit via the Onboarding form will immediately reflect here with live 4-Eyes sanction tracking.</p>
+                </div>
+              ) : (
+                liveApplications.map((app) => (
+                  <div key={app.id} className="p-4 hover:bg-sandstone-100/50 transition-colors flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-forest-900">{app.accountNumber}</span>
+                        <span className="text-[11px] bg-sandstone-200 px-2 py-0.5 rounded-md font-mono text-forest-800">CIF: {app.customerId}</span>
+                        <span className={`inline-flex items-center gap-1 font-bold text-[10px] px-2 py-0.5 rounded-full ${
+                          app.status === 'ACTIVE'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : (app.status === 'PENDING_APPROVAL' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-800')
+                        }`}>
+                          {app.status === 'ACTIVE' ? <CheckCircle className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                          <span>{app.status === 'ACTIVE' ? 'Approved & Active' : (app.status === 'PENDING_APPROVAL' ? 'Pending Authorizer Review' : app.status)}</span>
+                        </span>
+                      </div>
+                      <p className="font-bold text-forest-900 mt-1">{app.borrowerName} • {app.product}</p>
+                      <p className="text-[11px] text-forest-800/70">
+                        Sanction: ₹{app.principal.toLocaleString('en-IN')} • Submitted: {app.createdAt ? new Date(app.createdAt).toISOString().slice(0, 16).replace('T', ' ') : 'Today'}
+                      </p>
+                      <p className={`text-[11px] mt-0.5 ${app.status === 'ACTIVE' ? 'text-emerald-800' : 'text-amber-800'}`}>
+                        {app.status === 'ACTIVE'
+                          ? `Sanctioned by Authorizer: ${app.checkerName || 'Branch Manager'} (Disbursed via Core Banking Transfer)`
+                          : `Authorizer Queue: ${app.checkerName || 'Branch Authorizer'} (Awaiting 4-Eyes KYC & Aadhaar audit)`}
+                      </p>
+                    </div>
+                    <div className="text-right text-[11px] text-forest-800/60 font-medium">
+                      KYC: <strong>{app.maskedAadhaar || 'Verified'}</strong>
+                    </div>
                   </div>
-                  <p className="font-bold text-forest-900 mt-1">Smt. Kavitha Revanna • Powerloom Artisan Working Capital</p>
-                  <p className="text-[11px] text-forest-800/70">Sanction: ₹80,000 • Submitted on 2026-11-14 11:30</p>
-                  <p className="text-[11px] text-amber-800 mt-0.5">Remarks: Awaiting Checker audit of masked Aadhaar and electricity bill</p>
-                </div>
-                <div className="text-right text-[11px] text-forest-800/60 font-medium">
-                  Authorizer Queue: <strong>checker_sharma</strong>
-                </div>
-              </div>
-
-              <div className="p-4 hover:bg-sandstone-100/50 transition-colors flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-forest-900">APP-2026-0039</span>
-                    <span className="text-[11px] bg-sandstone-200 px-2 py-0.5 rounded-md font-mono text-forest-800">CIF: 1084000039</span>
-                    <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 font-bold text-[10px] px-2 py-0.5 rounded-full">
-                      <CheckCircle className="w-3 h-3" />
-                      <span>Approved & Active</span>
-                    </span>
-                  </div>
-                  <p className="font-bold text-forest-900 mt-1">Smt. Lakshmi Gowda • Dairy Development Term Loan</p>
-                  <p className="text-[11px] text-forest-800/70">Sanction: ₹60,000 • CBS A/C: <strong className="font-mono text-forest-900">1084-0101-702-0039-4</strong></p>
-                  <p className="text-[11px] text-emerald-800 mt-0.5">Approved by: checker_sharma (Sanctioned under State Micro-Lending guidelines)</p>
-                </div>
-                <div className="text-right text-[11px] text-forest-800/60 font-medium">
-                  Disbursed via IMPS
-                </div>
-              </div>
-
-              <div className="p-4 hover:bg-sandstone-100/50 transition-colors flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-forest-900">APP-2026-0031</span>
-                    <span className="text-[11px] bg-sandstone-200 px-2 py-0.5 rounded-md font-mono text-forest-800">CIF: 1084000031</span>
-                    <span className="inline-flex items-center gap-1 bg-red-100 text-red-800 font-bold text-[10px] px-2 py-0.5 rounded-full">
-                      <AlertTriangle className="w-3 h-3" />
-                      <span>Rejected by Checker</span>
-                    </span>
-                  </div>
-                  <p className="font-bold text-forest-900 mt-1">Sri Praveen Kumar • Petty Shop Working Capital</p>
-                  <p className="text-[11px] text-forest-800/70">Sanction: ₹35,000 • Submitted on 2026-11-08</p>
-                  <p className="text-[11px] text-red-700 mt-0.5">Checker Rejection Reason: Address proof outside authorized branch operational taluk</p>
-                </div>
-                <div className="text-right text-[11px] text-forest-800/60 font-medium">
-                  Audited by: <strong>checker_sharma</strong>
-                </div>
-              </div>
+                ))
+              )}
             </div>
           </div>
         </div>

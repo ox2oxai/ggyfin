@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   generateCustomerId,
   generateCBSAccountNumber,
@@ -8,6 +8,12 @@ import {
   CBS_DEFAULT_BRANCHES,
   CBS_DEFAULT_SCHEMES
 } from '@nbfc/shared';
+import {
+  getBranchesAsync,
+  getBranchesSync,
+  getCreditSchemesAsync,
+  getCreditSchemesSync
+} from '../../../lib/institution';
 import {
   Settings,
   Building2,
@@ -26,10 +32,61 @@ import {
 
 export default function CBSSettingsPage() {
   const [bankCode, setBankCode] = useState('1084');
-  const [selectedBranch, setSelectedBranch] = useState('0101');
-  const [selectedScheme, setSelectedScheme] = useState('702');
+  const [selectedBranch, setSelectedBranch] = useState('2020');
+  const [selectedScheme, setSelectedScheme] = useState('701');
   const [sequenceNumber, setSequenceNumber] = useState(42);
   const [isCopied, setIsCopied] = useState(false);
+
+  // Dynamic Master Data State
+  const [branches, setBranches] = useState<Array<{ solId: string; name: string; district?: string }>>(() => {
+    const dyn = getBranchesSync();
+    if (dyn && dyn.length > 0) {
+      return dyn.map((b) => ({
+        solId: b.solId || b.branchCode,
+        name: b.name,
+        district: b.type || b.address
+      }));
+    }
+    return CBS_DEFAULT_BRANCHES;
+  });
+
+  const [schemes, setSchemes] = useState<Array<{ schemeCode: string; name: string }>>(() => {
+    const dyn = getCreditSchemesSync();
+    if (dyn && dyn.length > 0) {
+      return dyn.map((s) => ({
+        schemeCode: s.schemeCode.replace(/\D/g, '').slice(-3) || '701',
+        name: s.name
+      }));
+    }
+    return CBS_DEFAULT_SCHEMES;
+  });
+
+  useEffect(() => {
+    const loadDynamicMasters = async () => {
+      try {
+        const [dynBranches, dynSchemes] = await Promise.all([
+          getBranchesAsync(),
+          getCreditSchemesAsync()
+        ]);
+        if (dynBranches && dynBranches.length > 0) {
+          setBranches(dynBranches.map((b) => ({
+            solId: b.solId || b.branchCode,
+            name: b.name,
+            district: b.type || b.address
+          })));
+        }
+        if (dynSchemes && dynSchemes.length > 0) {
+          setSchemes(dynSchemes.map((s) => ({
+            schemeCode: s.schemeCode.replace(/\D/g, '').slice(-3) || '701',
+            name: s.name
+          })));
+        }
+      } catch (err) {
+        console.error('Failed to load dynamic CBS masters:', err);
+      }
+    };
+    loadDynamicMasters();
+  }, []);
 
   // Computed live values
   const generatedCIF = generateCustomerId(bankCode, sequenceNumber);
@@ -37,8 +94,8 @@ export default function CBSSettingsPage() {
   const generatedNumericAcc = generateCBSAccountNumber(bankCode, selectedBranch, selectedScheme, sequenceNumber, false);
   const isValidChecksum = verifyCBSAccountNumber(generatedFormattedAcc);
 
-  const selectedBranchObj = CBS_DEFAULT_BRANCHES.find((b) => b.solId === selectedBranch);
-  const selectedSchemeObj = CBS_DEFAULT_SCHEMES.find((s) => s.schemeCode === selectedScheme);
+  const selectedBranchObj = branches.find((b) => b.solId === selectedBranch) || branches[0];
+  const selectedSchemeObj = schemes.find((s) => s.schemeCode === selectedScheme) || schemes[0];
 
   const handleCopyAcc = () => {
     navigator.clipboard.writeText(generatedFormattedAcc);
@@ -113,9 +170,9 @@ export default function CBSSettingsPage() {
                   onChange={(e) => setSelectedBranch(e.target.value)}
                   className="w-full px-3 py-2 bg-sandstone-100 border border-clay rounded-xl text-forest-900 font-semibold focus:ring-2 focus:ring-terracotta-500 outline-hidden"
                 >
-                  {CBS_DEFAULT_BRANCHES.map((b) => (
+                  {branches.map((b) => (
                     <option key={b.solId} value={b.solId}>
-                      {b.solId} - {b.name} ({b.district})
+                      {b.solId} - {b.name} {b.district ? `(${b.district})` : ''}
                     </option>
                   ))}
                 </select>
@@ -130,7 +187,7 @@ export default function CBSSettingsPage() {
                   onChange={(e) => setSelectedScheme(e.target.value)}
                   className="w-full px-3 py-2 bg-sandstone-100 border border-clay rounded-xl text-forest-900 font-semibold focus:ring-2 focus:ring-terracotta-500 outline-hidden"
                 >
-                  {CBS_DEFAULT_SCHEMES.map((s) => (
+                  {schemes.map((s) => (
                     <option key={s.schemeCode} value={s.schemeCode}>
                       {s.schemeCode} - {s.name}
                     </option>
