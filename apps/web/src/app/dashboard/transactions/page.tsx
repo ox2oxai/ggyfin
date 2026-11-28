@@ -254,6 +254,8 @@ export default function TransactionsPage() {
           accountNumber: cashForm.accountNumber,
           amount: cashAmount,
           mode: 'CASH',
+          isPendingCash: true,
+          makerId: cashForm.fieldOfficer,
           utrNumber: cashForm.receiptNumber,
           remarks: `Doorstep cash collection by ${cashForm.fieldOfficer}. Receipt: ${cashForm.receiptNumber}`
         })
@@ -269,7 +271,7 @@ export default function TransactionsPage() {
           details: `Field Officer recorded doorstep cash receipt ${cashForm.receiptNumber} for ₹${cashAmount.toLocaleString('en-IN')}`
         });
         setActiveTab('LEDGER');
-        setToastMsg(`Cash entry of ₹${cashAmount.toLocaleString('en-IN')} recorded for ${cashForm.borrowerName}!`);
+        setToastMsg(`Cash entry of ₹${cashAmount.toLocaleString('en-IN')} recorded for ${cashForm.borrowerName} (Pending Counter Verification)!`);
         setCashForm({
           ...cashForm,
           receiptNumber: 'RCPT-KA-' + Math.floor(10000 + Math.random() * 90000)
@@ -284,46 +286,46 @@ export default function TransactionsPage() {
     }
   };
 
-  const handleVerifyCash = (item: LedgerEntry) => {
-    let finalBalance = item.balanceAfter;
-    const updated = ledger.map((l) => {
-      if (l.id === item.id) {
-        const priorSettled = ledger.find(
-          (other) => other.accountNumber === item.accountNumber && other.status === 'SETTLED' && other.id !== item.id
-        );
-        const baseBalance = priorSettled ? priorSettled.balanceAfter : item.balanceAfter;
-        finalBalance = Math.max(0, baseBalance - l.credit);
-        return {
-          ...l,
-          status: 'SETTLED' as const,
-          checkerId: 'branch_manager',
-          balanceAfter: finalBalance
-        };
-      }
-      return l;
-    });
-    setLedger(updated);
+  const handleVerifyCash = async (item: LedgerEntry) => {
+    let activeChecker = '202012';
     try {
-      localStorage.setItem('nbfc_ledger_transactions', JSON.stringify(updated));
-
-      // Synchronize outstanding balance into nbfc_live_accounts
-      const updatedAccounts = liveAccounts.map((acc) =>
-        acc.accountNumber === item.accountNumber
-          ? { ...acc, balance: finalBalance }
-          : acc
-      );
-      setLiveAccounts(updatedAccounts);
-      localStorage.setItem('nbfc_live_accounts', JSON.stringify(updatedAccounts));
-
-      recordAuditLog({
-        category: 'OPERATIONAL_BANKING_EVENT',
-        action: 'CASH_RECEIPT_VERIFIED',
-        target: item.accountNumber,
-        details: `Branch Manager verified cash collection ${item.referenceId}. ₹${item.credit.toLocaleString('en-IN')} credited to ledger for ${item.borrowerName}`
-      });
+      const rawSession = localStorage.getItem('nbfc_staff_session');
+      if (rawSession) {
+        const s = JSON.parse(rawSession);
+        if (s.staffNumber) activeChecker = s.staffNumber;
+      }
     } catch {}
-    setToastMsg(`Manager verified cash collection ${item.referenceId}. ₹${item.credit} credited to ledger!`);
-    setTimeout(() => setToastMsg(''), 5000);
+
+    try {
+      const res = await fetch('/api/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'VERIFY_CASH',
+          transactionId: item.id,
+          accountNumber: item.accountNumber,
+          receiptNumber: item.referenceId,
+          checkerId: activeChecker
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        await fetchData();
+        recordAuditLog({
+          category: 'OPERATIONAL_BANKING_EVENT',
+          action: 'CASH_RECEIPT_VERIFIED',
+          target: item.accountNumber,
+          details: `Branch Manager (${activeChecker}) verified and deposited field cash ${item.referenceId}. ₹${item.credit.toLocaleString('en-IN')} confirmed into branch SOL cash vault for ${item.borrowerName}`
+        });
+        setToastMsg(`Manager verified cash collection ${item.referenceId}. ₹${item.credit} confirmed into branch SOL cash vault!`);
+        setTimeout(() => setToastMsg(''), 5000);
+      } else {
+        setToastMsg(data.message || 'Failed to verify cash collection');
+      }
+    } catch (err) {
+      console.error(err);
+      setToastMsg('Network error during cash verification');
+    }
   };
 
   const handleExportCsv = () => {

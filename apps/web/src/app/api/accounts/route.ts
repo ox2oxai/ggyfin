@@ -34,7 +34,8 @@ export async function GET(request: Request) {
           phone,
           address_line,
           pincode,
-          state
+          state,
+          created_by_user_id
         ),
         loan_details (
           loan_purpose,
@@ -52,16 +53,29 @@ export async function GET(request: Request) {
       query = query.eq('status', statusFilter);
     }
 
-    const { data, error } = await query;
+    const [{ data, error }, { data: staffList }] = await Promise.all([
+      query,
+      supabase.from('users').select('id, staff_number, full_name, username')
+    ]);
 
     if (error) {
       console.error('[API /api/accounts GET] Supabase query error:', error);
       return NextResponse.json({ success: false, message: error.message }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
+    const staffMap = new Map((staffList || []).map((s: any) => [s.id, s]));
+
     const accounts = (data || []).map((acc: any) => {
       const cust = Array.isArray(acc.customers) ? acc.customers[0] : acc.customers;
       const loan = Array.isArray(acc.loan_details) ? acc.loan_details[0] : acc.loan_details;
+
+      const makerStaff = cust?.created_by_user_id ? staffMap.get(cust.created_by_user_id) : null;
+      const makerId = makerStaff?.staff_number || makerStaff?.username || '202015';
+      const makerName = makerStaff?.full_name || makerStaff?.username || 'Field Officer';
+
+      const checkerStaff = acc.approved_by_user_id ? staffMap.get(acc.approved_by_user_id) : null;
+      const checkerId = checkerStaff?.staff_number || checkerStaff?.username || null;
+      const checkerName = checkerStaff?.full_name || checkerStaff?.username || null;
 
       return {
         id: acc.id,
@@ -79,7 +93,11 @@ export async function GET(request: Request) {
         tenureMonths: Number(loan?.tenure_months || 12),
         emiAmount: Number(loan?.emi_amount || 0),
         status: acc.status,
+        makerId,
+        makerName,
         approvedByUserId: acc.approved_by_user_id,
+        checkerId,
+        checkerName,
         approvedAt: acc.approved_at,
         disbursedAt: loan?.disbursed_at,
         createdAt: acc.created_at
@@ -99,6 +117,9 @@ export async function POST(request: Request) {
     const action = body.action || 'CREATE_APPLICATION';
     const supabase = getSupabaseAdminClient();
 
+    // -----------------------------------------------------------------
+    // ACTION: CREATE_APPLICATION (Field Officer Maker Initiation)
+    // -----------------------------------------------------------------
     if (action === 'CREATE_APPLICATION') {
       const {
         borrowerName,
@@ -117,6 +138,23 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'Missing required applicant details' }, { status: 400 });
       }
 
+      // Resolve Maker User UUID from staff number, username, or id
+      let creatorUuid: string | null = null;
+      if (makerId) {
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(makerId);
+        if (isUuid) {
+          creatorUuid = makerId;
+        } else {
+          const { data: u } = await supabase
+            .from('users')
+            .select('id')
+            .or(`staff_number.eq.${makerId},username.ilike.${makerId}`)
+            .limit(1)
+            .maybeSingle();
+          if (u) creatorUuid = u.id;
+        }
+      }
+
       const cifNumber = generateCustomerId();
       const { data: newCust, error: custErr } = await supabase.from('customers').insert({
         cif_number: cifNumber,
@@ -127,7 +165,8 @@ export async function POST(request: Request) {
         address_line: address || (taluk ? `${taluk}, Karnataka` : 'Karnataka Rural Operational Zone'),
         pincode: '571428',
         state: 'Karnataka',
-        consent_granted: true
+        consent_granted: true,
+        created_by_user_id: creatorUuid
       }).select().single();
 
       if (custErr || !newCust) {
@@ -148,11 +187,13 @@ export async function POST(request: Request) {
       }).select().single();
 
       if (accErr || !newAcc) {
+        // Compensating Rollback: Clean up customer record to prevent partial write orphans
+        await supabase.from('customers').delete().eq('id', newCust.id);
         return NextResponse.json({ success: false, message: accErr?.message || 'CBS account creation failed' }, { status: 500 });
       }
 
       const emi = Math.round((principal * (1 + (interestRate || 12.0) / 100)) / (tenureMonths || 12));
-      await supabase.from('loan_details').insert({
+      const { error: loanErr } = await supabase.from('loan_details').insert({
         account_id: newAcc.id,
         loan_purpose: product || 'Kirana & Retail Working Capital',
         principal_amount: String(principal),
@@ -161,6 +202,13 @@ export async function POST(request: Request) {
         emi_amount: String(emi),
         disbursed_amount: '0.00'
       });
+
+      if (loanErr) {
+        // Compensating Rollback: Clean up both account and customer
+        await supabase.from('accounts').delete().eq('id', newAcc.id);
+        await supabase.from('customers').delete().eq('id', newCust.id);
+        return NextResponse.json({ success: false, message: loanErr?.message || 'Loan details creation failed' }, { status: 500 });
+      }
 
       return NextResponse.json({
         success: true,
@@ -175,57 +223,136 @@ export async function POST(request: Request) {
       });
     }
 
+    // -----------------------------------------------------------------
+    // ACTION: DECIDE_APPROVAL (RBI Four-Eyes Checker Sanction)
+    // -----------------------------------------------------------------
     if (action === 'DECIDE_APPROVAL') {
       const { accountId, decision, checkerId, remarks } = body;
       if (!accountId || !decision) {
         return NextResponse.json({ success: false, message: 'Missing accountId or decision' }, { status: 400 });
       }
 
+      // Fetch target account and applicant creator
+      const { data: targetAcc, error: fetchErr } = await supabase
+        .from('accounts')
+        .select(`
+          id,
+          status,
+          account_number,
+          current_balance,
+          customers (
+            id,
+            created_by_user_id
+          )
+        `)
+        .eq('id', accountId)
+        .maybeSingle();
+
+      if (fetchErr || !targetAcc) {
+        return NextResponse.json({ success: false, message: 'Target loan account not found' }, { status: 404 });
+      }
+
+      if (targetAcc.status !== 'PENDING_APPROVAL') {
+        return NextResponse.json({
+          success: false,
+          message: `Application is already in ${targetAcc.status} status and cannot be re-adjudicated.`
+        }, { status: 409 });
+      }
+
+      // Resolve Checker User UUID
+      let checkerUuid: string | null = null;
+      let checkerStaffNumber: string = String(checkerId || '202012');
+      if (checkerId) {
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(checkerId);
+        if (isUuid) {
+          checkerUuid = checkerId;
+          const { data: u } = await supabase.from('users').select('staff_number').eq('id', checkerId).maybeSingle();
+          if (u?.staff_number) checkerStaffNumber = u.staff_number;
+        } else {
+          const { data: u } = await supabase
+            .from('users')
+            .select('id, staff_number')
+            .or(`staff_number.eq.${checkerId},username.ilike.${checkerId}`)
+            .limit(1)
+            .maybeSingle();
+          if (u) {
+            checkerUuid = u.id;
+            checkerStaffNumber = u.staff_number;
+          }
+        }
+      }
+
+      // RBI Four-Eyes Principle Enforcement: Maker cannot act as Checker
+      const custObj = Array.isArray(targetAcc.customers) ? targetAcc.customers[0] : targetAcc.customers;
+      if (custObj?.created_by_user_id && checkerUuid && custObj.created_by_user_id === checkerUuid) {
+        return NextResponse.json({
+          success: false,
+          message: 'Maker-Checker Governance (Four-Eyes Principle): You cannot approve or reject an application submitted by yourself.'
+        }, { status: 403 });
+      }
+
       const nextStatus = decision === 'APPROVED' ? 'ACTIVE' : 'CLOSED';
       const nowIso = new Date().toISOString();
 
+      // State Guard: Only mutate if still PENDING_APPROVAL
       const { data: updated, error: updErr } = await supabase
         .from('accounts')
         .update({
           status: nextStatus,
-          approved_by_user_id: checkerId || null,
+          approved_by_user_id: checkerUuid || null,
           approved_at: nowIso
         })
         .eq('id', accountId)
+        .eq('status', 'PENDING_APPROVAL')
         .select()
-        .single();
+        .maybeSingle();
 
-      if (updErr) {
-        return NextResponse.json({ success: false, message: updErr.message }, { status: 500 });
+      if (updErr || !updated) {
+        return NextResponse.json({
+          success: false,
+          message: updErr?.message || 'Application was concurrently updated or is no longer pending.'
+        }, { status: 409 });
       }
 
       if (decision === 'APPROVED') {
-        // Disburse loan
+        // Disburse loan details
         const { data: loan } = await supabase
           .from('loan_details')
           .select('principal_amount')
           .eq('account_id', accountId)
           .single();
 
+        const sanctionAmt = loan?.principal_amount || targetAcc.current_balance || '50000.00';
+
         await supabase
           .from('loan_details')
           .update({
-            disbursed_amount: loan?.principal_amount || '50000.00',
+            disbursed_amount: sanctionAmt,
             disbursed_at: nowIso
           })
           .eq('account_id', accountId);
 
-        // Record initial ledger transaction for disbursement
-        const disburseRef = `DISB-${Date.now().toString().slice(-8)}`;
-        await supabase.from('transactions').insert({
-          account_id: accountId,
-          txn_ref_number: disburseRef,
-          txn_type: 'DEBIT',
-          mode: 'BANK_TRANSFER',
-          amount: String(loan?.principal_amount || '50000.00'),
-          balance_after: String(loan?.principal_amount || '50000.00'),
-          notes: `Loan sanctioned and disbursed by Authorizer. Ref: ${disburseRef}`
-        });
+        // Idempotent disbursement check: prevent duplicate DEBIT entry if retried
+        const { data: existingDisb } = await supabase
+          .from('transactions')
+          .select('id')
+          .eq('account_id', accountId)
+          .eq('txn_type', 'DEBIT')
+          .limit(1)
+          .maybeSingle();
+
+        if (!existingDisb) {
+          const disburseRef = `DISB-${Date.now().toString().slice(-8)}`;
+          await supabase.from('transactions').insert({
+            account_id: accountId,
+            txn_ref_number: disburseRef,
+            txn_type: 'DEBIT',
+            mode: 'BANK_TRANSFER',
+            amount: String(sanctionAmt),
+            balance_after: String(sanctionAmt),
+            notes: `Loan sanctioned and disbursed by Authorizer (${checkerStaffNumber}). Ref: ${disburseRef}`
+          });
+        }
       }
 
       return NextResponse.json({
@@ -235,20 +362,40 @@ export async function POST(request: Request) {
       });
     }
 
+    // -----------------------------------------------------------------
+    // ACTION: UPDATE_STATUS (Account Lifecycle with Zero-Balance Rule)
+    // -----------------------------------------------------------------
     if (action === 'UPDATE_STATUS') {
       const { accountId, status, reason } = body;
       if (!accountId || !status) {
         return NextResponse.json({ success: false, message: 'Missing accountId or status' }, { status: 400 });
       }
 
-      const updateData: any = { status };
+      // Fetch account first to inspect current balance
+      const { data: currentAcc, error: accFetchErr } = await supabase
+        .from('accounts')
+        .select('id, current_balance, status')
+        .eq('id', accountId)
+        .maybeSingle();
+
+      if (accFetchErr || !currentAcc) {
+        return NextResponse.json({ success: false, message: 'Account not found' }, { status: 404 });
+      }
+
+      // Statutory Zero-Balance Rule Enforcement
       if (status === 'CLOSED') {
-        updateData.current_balance = '0.00';
+        const outstanding = Number(currentAcc.current_balance || 0);
+        if (outstanding > 0) {
+          return NextResponse.json({
+            success: false,
+            message: `Zero-Balance Rule Violation: Cannot close loan account with an outstanding balance of ₹${outstanding.toLocaleString('en-IN')}. Full repayment or write-off settlement is required before closure.`
+          }, { status: 400 });
+        }
       }
 
       const { data: updated, error: updErr } = await supabase
         .from('accounts')
-        .update(updateData)
+        .update({ status })
         .eq('id', accountId)
         .select()
         .single();
@@ -264,6 +411,9 @@ export async function POST(request: Request) {
       });
     }
 
+    // -----------------------------------------------------------------
+    // ACTION: DELETE_APPLICATION
+    // -----------------------------------------------------------------
     if (action === 'DELETE_APPLICATION') {
       const { accountId } = body;
       if (!accountId) {

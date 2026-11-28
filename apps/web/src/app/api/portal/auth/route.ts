@@ -6,19 +6,30 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const identifier = String(body.identifier || '').trim();
+    const rawIdentifier = String(body.identifier || '').trim();
 
-    if (!identifier) {
-      return NextResponse.json({ success: false, message: 'Please provide Customer ID (CIF) or Account Number' }, { status: 400 });
+    if (!rawIdentifier) {
+      return NextResponse.json({ success: false, message: 'Please provide Customer ID (CIF), Account Number, or registered mobile.' }, { status: 400 });
+    }
+
+    // Input Sanitization: Block SQL/Wildcard/Script injection characters
+    if (/[%<>'";\\]/.test(rawIdentifier)) {
+      return NextResponse.json({ success: false, message: 'Invalid characters in identifier.' }, { status: 400 });
+    }
+
+    const cleanIdentifier = rawIdentifier.replace(/[^A-Za-z0-9_-]/g, '');
+    if (cleanIdentifier.length < 3 || cleanIdentifier.length > 30) {
+      return NextResponse.json({ success: false, message: 'Identifier length must be between 3 and 30 characters.' }, { status: 400 });
     }
 
     const supabase = getSupabaseAdminClient();
 
-    // Look up customer by CIF, or look up account by account number
+    // Look up customer by CIF, Phone, or Account Number
     let customer: any = null;
 
-    // 1. Try match by CIF or Phone
-    const { data: custData } = await supabase
+    // 1. Try match by CIF or registered mobile
+    const isMobile = /^[6-9]\d{9}$/.test(cleanIdentifier);
+    let custQuery = supabase
       .from('customers')
       .select(`
         id,
@@ -44,10 +55,15 @@ export async function POST(request: Request) {
             disbursed_at
           )
         )
-      `)
-      .or(`cif_number.ilike.%${identifier}%,phone.eq.${identifier}`)
-      .limit(1)
-      .maybeSingle();
+      `);
+
+    if (isMobile) {
+      custQuery = custQuery.eq('phone', cleanIdentifier);
+    } else {
+      custQuery = custQuery.eq('cif_number', cleanIdentifier);
+    }
+
+    const { data: custData } = await custQuery.limit(1).maybeSingle();
 
     if (custData) {
       customer = custData;
@@ -84,7 +100,7 @@ export async function POST(request: Request) {
             )
           )
         `)
-        .eq('account_number', identifier)
+        .eq('account_number', cleanIdentifier)
         .limit(1)
         .maybeSingle();
 
