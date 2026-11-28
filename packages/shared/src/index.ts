@@ -10,3 +10,6 @@ export * from './notification.dto.js';
 export * from './cbs-account.js';
 export * from './validation.js';
 export * from './mutual-fund.js';
+export * from './credit-bureau.dto.js';
+export * from './credit-bureau.js';
+

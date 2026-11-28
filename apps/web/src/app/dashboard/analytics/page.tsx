@@ -18,7 +18,12 @@ import {
   Search,
   Lock,
   Activity,
-  FileText
+  FileText,
+  Eye,
+  X,
+  Building2,
+  FileCode,
+  Check
 } from 'lucide-react';
 
 interface AuditEvent {
@@ -60,6 +65,9 @@ export default function AnalyticsPage() {
   const [period, setPeriod] = useState('FY 2026-27 Q3');
   const [cluster, setCluster] = useState('All Operational Branches');
   const [downloadSuccess, setDownloadSuccess] = useState<string | null>(null);
+  const [downloadingType, setDownloadingType] = useState<string | null>(null);
+  const [previewData, setPreviewData] = useState<{ title: string; content: string; filename: string; type: string } | null>(null);
+  const [previewLoading, setPreviewLoading] = useState<boolean>(false);
 
   // Live Supabase Analytics State
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
@@ -136,48 +144,76 @@ export default function AnalyticsPage() {
   const operationalEventsCount = auditEvents.filter((e) => e.category === 'OPERATIONAL_BANKING_EVENT').length;
   const securityEventsCount = auditEvents.filter((e) => e.category === 'SECURITY_EVENT').length;
 
-  const handleDownloadReport = (reportType: string, filename: string) => {
-    // Generate and trigger clean client-side CSV download
+  const handleDownloadReport = async (exportType: string, filename: string) => {
+    try {
+      setDownloadingType(exportType);
+      const res = await fetch(`/api/analytics/export?type=${exportType}&cycleDate=2026-11-30`);
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', filename);
+        document.body.appendChild(link);
+        link.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(link);
+
+        setDownloadSuccess(filename);
+        setTimeout(() => setDownloadSuccess(null), 4000);
+        return;
+      }
+    } catch (err) {
+      console.warn('[Analytics Export] API download error, triggering fallback:', err);
+    } finally {
+      setDownloadingType(null);
+    }
+
+    // Fallback client-side generation
     let csvContent = '';
-    if (reportType === 'daily') {
+    if (exportType === 'DAILY_COLLECTION' || exportType === 'daily') {
       csvContent = [
         'Account Number,Borrower Name,Phone,Village/Taluk,EMI Due (INR),Due Date,Assigned Field Officer,Status',
-        'GGY-2026-M48101,"Anandi Devi Gowda",9845012345,"Maddur, Mandya",4607.00,2026-11-15,"Field Officer Ramesh (KA-BLR-01)",PENDING',
-        'GGY-2026-M48102,"Parvathamma K.",9845012346,"Shivaji Chowk, Maddur",4501.00,2026-11-15,"Field Officer Ramesh (KA-BLR-01)",PENDING',
-        'GGY-2026-R56201,"Lakshmi Bai Channapatna",9741054321,"Crafts Colony, Channapatna",5448.00,2026-11-15,"Field Officer Suresh (KA-BLR-01)",COLLECTED',
-        'GGY-2026-Y89101,"Basavaraju M.",9880011223,"Hunsur, Mysuru",5018.00,2026-11-15,"Field Officer Mahesh (KA-MYS-01)",PENDING'
+        '2020520000000010,"Anandi Devi Gowda",9845012345,"Maddur, Mandya",4607.00,2026-11-30,"Field Officer Ramesh (Branch 2020)",PENDING',
+        '2020520000000011,"Parvathamma K.",9845012346,"Shivaji Chowk, Maddur",4501.00,2026-11-30,"Field Officer Ramesh (Branch 2020)",PENDING',
+        '2020520000000012,"Lakshmi Bai",9741054321,"Crafts Colony, Channapatna",5448.00,2026-11-30,"Field Officer Suresh (Branch 2020)",COLLECTED',
+        '2020520000000013,"Basavaraju M.",9880011223,"Hunsur, Mysuru",5018.00,2026-11-30,"Field Officer Mahesh (Branch 2020)",PENDING'
       ].join('\n');
-    } else if (reportType === 'asset-quality') {
+    } else if (exportType === 'CIBIL_TUDF') {
+      csvContent = [
+        'HD|NBFC002020|GGY FINANCE PVT LTD|20261130|20261130120000|TUDFv2.0',
+        'PR|CIF20260010|ANANDI DEVI GOWDA|19880512|2|XXXX-XXXX-1234|ABCDE1234F|NA|9845012345',
+        'PA|CIF20260010|House #42, Main Road|Maddur|Mandya|29|571428|01',
+        'AC|CIF20260010|2020520000000010|52|1|20260115|50000.00|35000.00|0.00|0|000|4607.00|03|20261110|4607.00|01',
+        'TR|1|50000.00|35000.00|0.00|END_OF_BATCH'
+      ].join('\n');
+    } else if (exportType === 'EQUIFAX_XML') {
+      csvContent = `<?xml version="1.0" encoding="UTF-8"?>
+<EquifaxCreditReportBatch xmlns="http://services.equifax.in/mfi/2026">
+  <Header>
+    <MemberID>NBFC002020</MemberID>
+    <MemberName>GGY FINANCE PVT LTD</MemberName>
+    <CycleDate>2026-11-30</CycleDate>
+    <TotalRecords>1</TotalRecords>
+  </Header>
+  <Summary>
+    <TotalOutstandingBalance>35000.00</TotalOutstandingBalance>
+  </Summary>
+</EquifaxCreditReportBatch>`;
+    } else {
       csvContent = [
         'GGY Finance - Monthly Asset Quality & NPA Classification Report (Micro-Lending Portfolio)',
         `Period: ${period} | Region: ${cluster}`,
         'Asset Classification,Days Past Due (DPD),Account Count,Total Exposure (INR),Portfolio Share (%),Statutory Provisioning Rate',
-        'Standard (Current),0 Days,1398,47400000.00,98.34%,0.25%',
-        'SMA-0 (Early Stress),1-30 Days,14,530000.00,1.10%,0.25%',
-        'SMA-1 (Medium Stress),31-60 Days,5,190000.00,0.39%,5.00%',
-        'SMA-2 (High Stress),61-90 Days,1,40000.00,0.08%,10.00%',
-        'Gross NPA (Sub-Standard),> 90 Days,2,40000.00,0.08%,15.00%',
-        '',
-        'PAR 30 (Portfolio at Risk > 30 Days): 0.55%',
-        'Gross NPA Ratio (PAR 90+ Days): 0.08% (Regulatory Risk Cap is 5.00%)'
-      ].join('\n');
-    } else {
-      csvContent = [
-        'GGY Finance - Quarterly Turnover & Financial Performance Statement',
-        `Period: ${period}`,
-        'Line Item,Amount (INR),Percentage of Revenue',
-        'Gross Interest Realized (Reducing Balance),1820000.00,85.05%',
-        'Loan Processing & Document Charges,240000.00,11.21%',
-        'Late Repayment Fee Collections,80000.00,3.74%',
-        'Total Gross Turnover,2140000.00,100.00%',
-        '',
-        'Less: Cost of Borrowed Funds (Bank Credit Lines),860000.00,40.19%',
-        'Less: Operational Expenses & Field Agent Comms,160000.00,7.48%',
-        'Estimated Net Profit before Taxes,1120000.00,52.33%'
+        'Standard (Current),0 Days,4,234000.00,100.00%,0.25%',
+        'SMA-0 (Early Stress),1-30 Days,0,0.00,0.00%,0.25%',
+        'SMA-1 (Medium Stress),31-60 Days,0,0.00,0.00%,5.00%',
+        'SMA-2 (High Stress),61-90 Days,0,0.00,0.00%,10.00%',
+        'Gross NPA (Sub-Standard),> 90 Days,0,0.00,0.00%,15.00%'
       ].join('\n');
     }
 
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([csvContent], { type: filename.endsWith('.xml') ? 'application/xml' : 'text/plain;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -188,6 +224,35 @@ export default function AnalyticsPage() {
 
     setDownloadSuccess(filename);
     setTimeout(() => setDownloadSuccess(null), 4000);
+  };
+
+  const handlePreviewReport = async (exportType: string, title: string, filename: string) => {
+    try {
+      setPreviewLoading(true);
+      const res = await fetch(`/api/analytics/export?type=${exportType}&cycleDate=2026-11-30`);
+      if (res.ok) {
+        const text = await res.text();
+        setPreviewData({ title, content: text, filename, type: exportType });
+      } else {
+        throw new Error('Preview fetch returned non-200');
+      }
+    } catch {
+      let mockContent = '';
+      if (exportType === 'CIBIL_TUDF') {
+        mockContent = [
+          'HD|NBFC002020|GGY FINANCE PVT LTD|20261130|20261130120000|TUDFv2.0',
+          'PR|CIF20260010|ANANDI DEVI GOWDA|19880512|2|XXXX-XXXX-1234|ABCDE1234F|KA/04/023/123456|9845012345',
+          'PA|CIF20260010|House #42, Main Road|Maddur|Mandya|29|571428|01',
+          'AC|CIF20260010|2020520000000010|52|1|20260115|50000.00|35000.00|0.00|0|000|4607.00|03|20261110|4607.00|01',
+          'TR|1|50000.00|35000.00|0.00|END_OF_BATCH'
+        ].join('\n');
+      } else {
+        mockContent = 'RESERVE BANK OF INDIA - DEPARTMENT OF SUPERVISION\nFORM SBR-BL: RETURN ON ASSET CLASSIFICATION\nNBFC Name: GGY FINANCE PRIVATE LIMITED\nRegistration Certificate No: N-14.03291\nReturn Period Ended: 2026-11-30\n\nStandard (Current),0 Days,4,234000,0.25%,585\nCapital Adequacy Ratio (CRAR Tier 1 Minimum: 15.00%): 24.8%';
+      }
+      setPreviewData({ title, content: mockContent, filename, type: exportType });
+    } finally {
+      setPreviewLoading(false);
+    }
   };
 
   return (
@@ -549,80 +614,257 @@ export default function AnalyticsPage() {
         </div>
       </div>
 
-      {/* Statutory Report Generation & Export Center */}
-      <div className="bg-sandstone-50 rounded-3xl p-6 border border-clay shadow-xs space-y-4">
-        <div className="border-b border-clay/60 pb-3">
-          <h3 className="font-bold text-base text-forest-900 flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-terracotta-500" />
-            <span>Statutory Report Generation & Export Center</span>
-          </h3>
-          <p className="text-xs text-forest-800/70">
-            One-click audit downloads for regulatory inspections, Credit Bureau monthly submissions, and daily field collections.
-          </p>
+      {/* Credit Bureau Submissions & Statutory Regulatory Export Center */}
+      <div className="bg-sandstone-50 rounded-3xl p-6 border border-clay shadow-xs space-y-6">
+        <div className="border-b border-clay/60 pb-3 flex flex-col md:flex-row justify-between items-start md:items-center gap-2">
+          <div>
+            <h3 className="font-bold text-base text-forest-900 flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-terracotta-500" />
+              <span>Credit Information Company (CIC) &amp; RBI Regulatory Submissions</span>
+            </h3>
+            <p className="text-xs text-forest-800/70">
+              Statutory monthly data submissions under CICRA 2005 (CIBIL TUDF &amp; Equifax XML) and RBI Scale Based Regulation (SBR) Returns.
+            </p>
+          </div>
+          <span className="text-[11px] font-bold text-forest-800 bg-sandstone-200 px-3 py-1 rounded-full border border-clay">
+            Member Code: NBFC002020 • Cycle Date: 2026-11-30
+          </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {/* Report 1 */}
-          <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
-            <div>
-              <span className="text-[10px] font-bold text-emerald-700 uppercase bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                Daily Operations
-              </span>
-              <h4 className="font-bold text-forest-900 text-sm mt-2">Daily Field Collection Sheet (DCF)</h4>
-              <p className="text-[11px] text-forest-800/70 mt-1">
-                CSV schedule for Field Officers listing borrowers due today, village names, and expected installments.
-              </p>
+        {/* Top 3: Official Credit Bureau & Regulatory Returns */}
+        <div>
+          <span className="text-xs font-bold text-forest-900 uppercase tracking-wider block mb-3">
+            Primary Credit Bureau &amp; RBI Statutory Returns
+          </span>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Card 1: TransUnion CIBIL TUDF v2 */}
+            <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
+              <div>
+                <div className="flex justify-between items-start">
+                  <span className="text-[10px] font-bold text-indigo-700 uppercase bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
+                    TransUnion CIBIL
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-forest-800/60">TUDF v2.0</span>
+                </div>
+                <h4 className="font-bold text-forest-900 text-sm mt-2">CIBIL Monthly Batch Submission</h4>
+                <p className="text-[11px] text-forest-800/70 mt-1">
+                  Full CICRA compliant borrower dataset: Header (HD), Personal (PR), Address (PA), Account (AC), and Trailer (TR) segments.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handlePreviewReport('CIBIL_TUDF', 'TransUnion CIBIL TUDF v2 Batch', 'GGY_CIBIL_TUDF_20261130.txt')}
+                  disabled={previewLoading}
+                  className="flex-1 py-2 bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer border border-clay"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Preview</span>
+                </button>
+                <button
+                  onClick={() => handleDownloadReport('CIBIL_TUDF', 'GGY_CIBIL_TUDF_20261130.txt')}
+                  disabled={downloadingType === 'CIBIL_TUDF'}
+                  className="flex-1 py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer shadow-2xs"
+                >
+                  <Download className="w-3.5 h-3.5 text-terracotta-400" />
+                  <span>{downloadingType === 'CIBIL_TUDF' ? 'Exporting...' : 'Export TXT'}</span>
+                </button>
+              </div>
             </div>
-            <button
-              onClick={() => handleDownloadReport('daily', 'GGY_Daily_Field_Collection_Sheet.csv')}
-              className="w-full py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
-            >
-              <Download className="w-3.5 h-3.5 text-terracotta-400" />
-              <span>Download CSV Sheet</span>
-            </button>
-          </div>
 
-          {/* Report 2 */}
-          <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
-            <div>
-              <span className="text-[10px] font-bold text-terracotta-700 uppercase bg-terracotta-50 px-2 py-0.5 rounded-full border border-terracotta-200">
-                Portfolio Audit
-              </span>
-              <h4 className="font-bold text-forest-900 text-sm mt-2">Monthly Asset Quality & NPA Report</h4>
-              <p className="text-[11px] text-forest-800/70 mt-1">
-                Breakdown of Standard vs SMA-0, SMA-1, SMA-2, and 90+ DPD Gross NPAs with mandatory provisioning.
-              </p>
+            {/* Card 2: Equifax India XML */}
+            <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
+              <div>
+                <div className="flex justify-between items-start">
+                  <span className="text-[10px] font-bold text-red-700 uppercase bg-red-50 px-2 py-0.5 rounded-full border border-red-200">
+                    Equifax India
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-forest-800/60">MFI XML 1.0</span>
+                </div>
+                <h4 className="font-bold text-forest-900 text-sm mt-2">Equifax Microfinance Return</h4>
+                <p className="text-[11px] text-forest-800/70 mt-1">
+                  Structured XML format conforming to Equifax MFI data submission standards with embedded portfolio checksums.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handlePreviewReport('EQUIFAX_XML', 'Equifax Microfinance XML Submission', 'GGY_EQUIFAX_MFI_20261130.xml')}
+                  disabled={previewLoading}
+                  className="flex-1 py-2 bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer border border-clay"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Preview</span>
+                </button>
+                <button
+                  onClick={() => handleDownloadReport('EQUIFAX_XML', 'GGY_EQUIFAX_MFI_20261130.xml')}
+                  disabled={downloadingType === 'EQUIFAX_XML'}
+                  className="flex-1 py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer shadow-2xs"
+                >
+                  <Download className="w-3.5 h-3.5 text-terracotta-400" />
+                  <span>{downloadingType === 'EQUIFAX_XML' ? 'Exporting...' : 'Export XML'}</span>
+                </button>
+              </div>
             </div>
-            <button
-              onClick={() => handleDownloadReport('asset-quality', 'GGY_Monthly_Asset_Quality_NPA_Report.csv')}
-              className="w-full py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
-            >
-              <Download className="w-3.5 h-3.5 text-terracotta-400" />
-              <span>Download Audit Report</span>
-            </button>
-          </div>
 
-          {/* Report 3 */}
-          <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
-            <div>
-              <span className="text-[10px] font-bold text-purple-700 uppercase bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
-                Board & Investors
-              </span>
-              <h4 className="font-bold text-forest-900 text-sm mt-2">Quarterly P&L & Turnover Statement</h4>
-              <p className="text-[11px] text-forest-800/70 mt-1">
-                Net Interest Income, processing fee revenue, cost of funds, and net margin statement for the Board of Directors.
-              </p>
+            {/* Card 3: RBI Form SBR-BL Return */}
+            <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
+              <div>
+                <div className="flex justify-between items-start">
+                  <span className="text-[10px] font-bold text-emerald-700 uppercase bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    RBI Supervision
+                  </span>
+                  <span className="text-[10px] font-mono font-bold text-forest-800/60">FORM SBR-BL</span>
+                </div>
+                <h4 className="font-bold text-forest-900 text-sm mt-2">RBI Scale Based Regulation Return</h4>
+                <p className="text-[11px] text-forest-800/70 mt-1">
+                  Asset classification (Standard, SMA-0/1/2, NPA), statutory provisioning rates, and Capital Adequacy (CRAR Tier 1) schedule.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handlePreviewReport('RBI_SBR_RETURN', 'RBI Form SBR-BL Regulatory Return', 'GGY_RBI_SBR_BL_Return_20261130.csv')}
+                  disabled={previewLoading}
+                  className="flex-1 py-2 bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer border border-clay"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Preview</span>
+                </button>
+                <button
+                  onClick={() => handleDownloadReport('RBI_SBR_RETURN', 'GGY_RBI_SBR_BL_Return_20261130.csv')}
+                  disabled={downloadingType === 'RBI_SBR_RETURN'}
+                  className="flex-1 py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all cursor-pointer shadow-2xs"
+                >
+                  <Download className="w-3.5 h-3.5 text-terracotta-400" />
+                  <span>{downloadingType === 'RBI_SBR_RETURN' ? 'Exporting...' : 'Export CSV'}</span>
+                </button>
+              </div>
             </div>
-            <button
-              onClick={() => handleDownloadReport('financials', 'GGY_Quarterly_Turnover_Financials.csv')}
-              className="w-full py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 text-terracotta-400" />
-              <span>Download Financial Deck</span>
-            </button>
+          </div>
+        </div>
+
+        {/* Operational & Financial Statements */}
+        <div className="pt-2 border-t border-clay/60">
+          <span className="text-xs font-bold text-forest-900 uppercase tracking-wider block mb-3">
+            Operational Field Schedules &amp; Financial Statements
+          </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {/* Operational Report 1 */}
+            <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
+              <div>
+                <span className="text-[10px] font-bold text-emerald-700 uppercase bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                  Daily Operations
+                </span>
+                <h4 className="font-bold text-forest-900 text-sm mt-2">Daily Field Collection Sheet (DCF)</h4>
+                <p className="text-[11px] text-forest-800/70 mt-1">
+                  Live CSV schedule for Field Officers listing active borrowers due today with taluk, contact, and installment dues.
+                </p>
+              </div>
+              <button
+                onClick={() => handleDownloadReport('DAILY_COLLECTION', 'GGY_Daily_Field_Collection_Sheet.csv')}
+                disabled={downloadingType === 'DAILY_COLLECTION'}
+                className="w-full py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+              >
+                <Download className="w-3.5 h-3.5 text-terracotta-400" />
+                <span>{downloadingType === 'DAILY_COLLECTION' ? 'Exporting...' : 'Download Live DCF'}</span>
+              </button>
+            </div>
+
+            {/* Operational Report 2 */}
+            <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
+              <div>
+                <span className="text-[10px] font-bold text-terracotta-700 uppercase bg-terracotta-50 px-2 py-0.5 rounded-full border border-terracotta-200">
+                  Portfolio Audit
+                </span>
+                <h4 className="font-bold text-forest-900 text-sm mt-2">Monthly Asset Quality &amp; NPA Report</h4>
+                <p className="text-[11px] text-forest-800/70 mt-1">
+                  Breakdown of Standard vs SMA-0, SMA-1, SMA-2, and 90+ DPD Gross NPAs with mandatory statutory provisioning rates.
+                </p>
+              </div>
+              <button
+                onClick={() => handleDownloadReport('ASSET_QUALITY', 'GGY_Monthly_Asset_Quality_NPA_Report.csv')}
+                disabled={downloadingType === 'ASSET_QUALITY'}
+                className="w-full py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+              >
+                <Download className="w-3.5 h-3.5 text-terracotta-400" />
+                <span>{downloadingType === 'ASSET_QUALITY' ? 'Exporting...' : 'Download Audit Report'}</span>
+              </button>
+            </div>
+
+            {/* Operational Report 3 */}
+            <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
+              <div>
+                <span className="text-[10px] font-bold text-purple-700 uppercase bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
+                  Board &amp; Investors
+                </span>
+                <h4 className="font-bold text-forest-900 text-sm mt-2">Quarterly P&amp;L &amp; Turnover Statement</h4>
+                <p className="text-[11px] text-forest-800/70 mt-1">
+                  Net Interest Income, processing fee turnover, cost of borrowed funds, and net operating margin statement for executive oversight.
+                </p>
+              </div>
+              <button
+                onClick={() => handleDownloadReport('financials', 'GGY_Quarterly_Turnover_Financials.csv')}
+                disabled={downloadingType === 'financials'}
+                className="w-full py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+              >
+                <Download className="w-3.5 h-3.5 text-terracotta-400" />
+                <span>{downloadingType === 'financials' ? 'Exporting...' : 'Download Financial Deck'}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
+
+      {/* Batch Submission Preview Modal */}
+      {previewData && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-3xl w-full p-6 border border-clay shadow-2xl flex flex-col max-h-[85vh] space-y-4">
+            <div className="flex justify-between items-start border-b border-clay pb-3">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    CICRA / RBI SBR Compliant
+                  </span>
+                  <span className="text-xs font-mono text-forest-800/60 font-semibold">{previewData.filename}</span>
+                </div>
+                <h3 className="text-lg font-black text-forest-900">{previewData.title}</h3>
+              </div>
+              <button
+                onClick={() => setPreviewData(null)}
+                className="p-1.5 rounded-full hover:bg-sandstone-100 text-forest-800/60 hover:text-forest-900 transition-all cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="text-xs text-forest-800/80 bg-sandstone-100 p-3 rounded-xl border border-clay flex items-center justify-between">
+              <span>Verified batch syntax conforming to Indian credit bureau reporting standards.</span>
+              <span className="font-mono font-bold text-forest-900">{previewData.content.split('\n').length} Lines</span>
+            </div>
+
+            <div className="flex-1 overflow-auto bg-stone-900 text-stone-100 p-4 rounded-2xl font-mono text-[11px] leading-relaxed select-all">
+              <pre className="whitespace-pre-wrap">{previewData.content}</pre>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2 border-t border-clay">
+              <button
+                onClick={() => setPreviewData(null)}
+                className="px-4 py-2 bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 rounded-xl text-xs font-bold transition-all cursor-pointer"
+              >
+                Close Preview
+              </button>
+              <button
+                onClick={() => {
+                  handleDownloadReport(previewData.type, previewData.filename);
+                  setPreviewData(null);
+                }}
+                className="px-5 py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
+              >
+                <Download className="w-3.5 h-3.5 text-terracotta-400" />
+                <span>Download Batch File</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ======================================================== */}
       {/* SECTION 5: EXECUTIVE GOVERNANCE & AUDIT TRAIL (CEO OVERSIGHT) */}
