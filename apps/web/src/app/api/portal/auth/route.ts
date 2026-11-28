@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { getBorrowerNotificationHistory } from '../../../../lib/notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -177,6 +178,9 @@ export async function POST(request: Request) {
     const primaryKyc = Array.isArray(kycDocs) ? kycDocs[0] : kycDocs;
     const maskedAadhaar = primaryKyc?.masked_identifier || 'XXXX-XXXX-8421';
 
+    // Fetch statutory alerts & TRAI DLT SMS history for this borrower
+    const notifications = await getBorrowerNotificationHistory(customer.cif_number || customer.phone || '');
+
     return NextResponse.json({
       success: true,
       profile: {
@@ -216,7 +220,8 @@ export async function POST(request: Request) {
             status: a.status === 'CLOSED' ? 'CLOSED' : 'ACTIVE'
           };
         }),
-        recentTransactions
+        recentTransactions,
+        notifications
       }
     });
   } catch (err: any) {

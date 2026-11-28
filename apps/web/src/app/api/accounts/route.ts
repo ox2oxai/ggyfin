@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
-import { generateCBSAccountNumber, generateCustomerId } from '@nbfc/shared';
+import { generateCBSAccountNumber, generateCustomerId, NotificationEventType } from '@nbfc/shared';
+import { dispatchBorrowerNotification } from '../../../lib/notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -431,7 +432,7 @@ export async function POST(request: Request) {
         // Disburse loan details
         const { data: loan } = await supabase
           .from('loan_details')
-          .select('principal_amount')
+          .select('principal_amount, emi_amount')
           .eq('account_id', accountId)
           .single();
 
@@ -465,6 +466,37 @@ export async function POST(request: Request) {
             balance_after: String(sanctionAmt),
             notes: `Loan sanctioned and disbursed by Authorizer (${checkerStaffNumber}). Ref: ${disburseRef}`
           });
+        }
+
+        // Trigger Statutory TRAI DLT & WhatsApp Alert
+        try {
+          const targetCustId = custObj?.id;
+          if (targetCustId) {
+            const { data: cData } = await supabase
+              .from('customers')
+              .select('id, cif_number, phone, full_name')
+              .eq('id', targetCustId)
+              .maybeSingle();
+
+            if (cData?.phone) {
+              const pAmtNum = Number(sanctionAmt);
+              const emiNum = Number(loan?.emi_amount || Math.round(pAmtNum / 12));
+              dispatchBorrowerNotification({
+                recipientPhone: cData.phone,
+                eventType: NotificationEventType.LOAN_APPROVED,
+                customerId: cData.cif_number,
+                accountNumber: targetAcc.account_number,
+                variables: {
+                  var1: targetAcc.account_number,
+                  var2: pAmtNum,
+                  var3: emiNum,
+                  var4: '5'
+                }
+              }).catch(() => {});
+            }
+          }
+        } catch (notifErr) {
+          console.warn('[Accounts API] Failed to dispatch sanction notification:', notifErr);
         }
       }
 
@@ -510,11 +542,55 @@ export async function POST(request: Request) {
         .from('accounts')
         .update({ status })
         .eq('id', accountId)
-        .select()
+        .select(`
+          id,
+          account_number,
+          status,
+          current_balance,
+          customers (
+            id,
+            cif_number,
+            phone,
+            full_name
+          )
+        `)
         .single();
 
       if (updErr) {
         return NextResponse.json({ success: false, message: updErr.message }, { status: 500 });
+      }
+
+      // Trigger Notification for Account Closure / Suspension
+      try {
+        const custRecord = Array.isArray(updated.customers) ? updated.customers[0] : updated.customers;
+        if (custRecord?.phone) {
+          if (status === 'CLOSED') {
+            dispatchBorrowerNotification({
+              recipientPhone: custRecord.phone,
+              eventType: NotificationEventType.ACCOUNT_CLOSED,
+              customerId: custRecord.cif_number,
+              accountNumber: updated.account_number,
+              variables: {
+                var1: updated.account_number,
+                var2: `NOC-2026-${updated.id.slice(-6).toUpperCase()}`
+              }
+            }).catch(() => {});
+          } else if (status === 'SUSPENDED') {
+            dispatchBorrowerNotification({
+              recipientPhone: custRecord.phone,
+              eventType: NotificationEventType.ACCOUNT_SUSPENDED,
+              customerId: custRecord.cif_number,
+              accountNumber: updated.account_number,
+              variables: {
+                var1: updated.account_number,
+                var2: reason || 'Audit review hold',
+                var3: '2020'
+              }
+            }).catch(() => {});
+          }
+        }
+      } catch (e) {
+        console.warn('[Accounts API] Status notification dispatch error:', e);
       }
 
       return NextResponse.json({

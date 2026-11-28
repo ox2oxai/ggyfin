@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
+import { NotificationEventType } from '@nbfc/shared';
+import { dispatchBorrowerNotification } from '../../../lib/notifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -161,7 +163,7 @@ export async function POST(request: Request) {
     // 2. Fetch target account
     const { data: acc, error: accErr } = await supabase
       .from('accounts')
-      .select('id, current_balance, status')
+      .select('id, account_number, current_balance, status')
       .eq('account_number', accountNumber.trim())
       .single();
 
@@ -248,6 +250,56 @@ export async function POST(request: Request) {
       },
       ip_address: '127.0.0.1'
     });
+
+    // 7. Dispatch Statutory Multi-Channel Repayment Notification
+    try {
+      const { data: accWithCust } = await supabase
+        .from('accounts')
+        .select(`
+          account_number,
+          customers (
+            id,
+            cif_number,
+            phone,
+            full_name
+          )
+        `)
+        .eq('id', acc.id)
+        .maybeSingle();
+
+      const custData = accWithCust?.customers ? (Array.isArray(accWithCust.customers) ? accWithCust.customers[0] : accWithCust.customers) : null;
+      const targetAccNum = acc.account_number || accountNumber;
+      if (custData?.phone) {
+        if (isCashPending) {
+          dispatchBorrowerNotification({
+            recipientPhone: custData.phone,
+            eventType: NotificationEventType.CASH_RECEIPT_ISSUED,
+            customerId: custData.cif_number,
+            accountNumber: targetAccNum,
+            variables: {
+              var1: txnRef,
+              var2: payAmt,
+              var3: makerId || 'Field Officer'
+            }
+          }).catch(() => {});
+        } else {
+          dispatchBorrowerNotification({
+            recipientPhone: custData.phone,
+            eventType: NotificationEventType.REPAYMENT_RECEIVED,
+            customerId: custData.cif_number,
+            accountNumber: targetAccNum,
+            variables: {
+              var1: payAmt,
+              var2: targetAccNum,
+              var3: computedBal,
+              var4: txnRef
+            }
+          }).catch(() => {});
+        }
+      }
+    } catch (notifErr) {
+      console.warn('[Transactions API] Failed to dispatch repayment notification:', notifErr);
+    }
 
     return NextResponse.json({
       success: true,
