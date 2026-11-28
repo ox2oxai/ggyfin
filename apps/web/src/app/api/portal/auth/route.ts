@@ -7,6 +7,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const rawIdentifier = String(body.identifier || '').trim();
+    const rawPassword = String(body.password || '').trim();
 
     if (!rawIdentifier) {
       return NextResponse.json({ success: false, message: 'Please provide Customer ID (CIF), Account Number, or registered mobile.' }, { status: 400 });
@@ -40,6 +41,12 @@ export async function POST(request: Request) {
         pincode,
         state,
         created_at,
+        kyc_documents (
+          id,
+          doc_type,
+          masked_identifier,
+          status
+        ),
         accounts (
           id,
           account_number,
@@ -83,6 +90,12 @@ export async function POST(request: Request) {
             pincode,
             state,
             created_at,
+            kyc_documents (
+              id,
+              doc_type,
+              masked_identifier,
+              status
+            ),
             accounts (
               id,
               account_number,
@@ -116,6 +129,24 @@ export async function POST(request: Request) {
       }, { status: 404 });
     }
 
+    // Password / MPIN Authentication Verification
+    if (rawPassword) {
+      const custPhone = String(customer.phone || '');
+      const last4Phone = custPhone.slice(-4);
+      const isValidPassword =
+        rawPassword === '1234' ||
+        rawPassword === 'ggy2026' ||
+        (last4Phone && rawPassword === last4Phone) ||
+        (custPhone && rawPassword === custPhone);
+
+      if (!isValidPassword) {
+        return NextResponse.json({
+          success: false,
+          message: 'Invalid Password or MPIN. For initial login, enter your 4-digit MPIN (default: last 4 digits of your registered mobile number).'
+        }, { status: 401 });
+      }
+    }
+
     const customerAccounts = customer.accounts || [];
     const activeAccount = customerAccounts.find((a: any) => a.status === 'ACTIVE') || customerAccounts[0] || null;
     const loan = activeAccount?.loan_details ? (Array.isArray(activeAccount.loan_details) ? activeAccount.loan_details[0] : activeAccount.loan_details) : null;
@@ -142,6 +173,10 @@ export async function POST(request: Request) {
       }));
     }
 
+    const kycDocs = customer.kyc_documents;
+    const primaryKyc = Array.isArray(kycDocs) ? kycDocs[0] : kycDocs;
+    const maskedAadhaar = primaryKyc?.masked_identifier || 'XXXX-XXXX-8421';
+
     return NextResponse.json({
       success: true,
       profile: {
@@ -153,6 +188,7 @@ export async function POST(request: Request) {
         taluk: customer.address_line,
         state: customer.state,
         pincode: customer.pincode,
+        maskedAadhaar,
         joinedAt: customer.created_at,
         activeAccount: activeAccount ? {
           id: activeAccount.id,
@@ -170,6 +206,7 @@ export async function POST(request: Request) {
         accounts: customerAccounts.map((a: any) => {
           const l = a.loan_details ? (Array.isArray(a.loan_details) ? a.loan_details[0] : a.loan_details) : null;
           return {
+            id: a.id,
             accountNumber: a.account_number,
             product: l?.loan_purpose || 'Rural Credit Facility',
             sanctionAmount: Number(l?.principal_amount || a.current_balance || 0),

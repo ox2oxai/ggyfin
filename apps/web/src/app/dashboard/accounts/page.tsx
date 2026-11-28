@@ -239,6 +239,7 @@ export default function AccountsPage() {
           action: 'CREATE_APPLICATION',
           borrowerName: newBorrower.name.trim(),
           phone: newBorrower.phone.trim(),
+          maskedAadhaar: newBorrower.aadhaarMasked ? newBorrower.aadhaarMasked.trim() : 'XXXX-XXXX-8421',
           taluk: newBorrower.taluk,
           product: newBorrower.product,
           principal: principalNum,

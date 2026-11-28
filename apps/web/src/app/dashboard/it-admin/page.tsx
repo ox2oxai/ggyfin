@@ -77,8 +77,44 @@ import {
   FileText,
   QrCode,
   Smartphone,
-  TrendingUp
+  TrendingUp,
+  CreditCard
 } from 'lucide-react';
+
+export interface BorrowerRecord {
+  id: string;
+  cifNumber: string;
+  fullName: string;
+  phone: string;
+  email?: string;
+  address: string;
+  maskedAadhaar: string;
+  kycStatus: string;
+  portalEnabled: boolean;
+  riskCategory: string;
+  creditCeiling: number;
+  totalSanctioned: number;
+  totalBalance: number;
+  activeLoansCount: number;
+  closedLoansCount: number;
+  totalAccounts: number;
+  createdByStaff: string;
+  createdAt: string;
+  accounts: Array<{
+    id: string;
+    accountNumber: string;
+    type: string;
+    status: string;
+    principal: number;
+    balance: number;
+    purpose: string;
+    interestRate: number;
+    tenureMonths: number;
+    emiAmount: number;
+    disbursedAt?: string;
+    createdAt: string;
+  }>;
+}
 
 interface StaffUser {
   id: string;
@@ -138,7 +174,20 @@ interface AuditEvent {
 const DEFAULT_SUPER_ADMIN_STAFF: StaffUser[] = DEFAULT_STAFF_DIRECTORY as StaffUser[];
 
 export default function SuperAdminItDashboard() {
-  const [activeTab, setActiveTab] = useState<'staff' | 'institution' | 'schemes' | 'branches' | 'gateways' | 'telemetry' | 'mutual-funds'>('institution');
+  const [activeTab, setActiveTab] = useState<'staff' | 'institution' | 'schemes' | 'branches' | 'gateways' | 'telemetry' | 'mutual-funds' | 'borrowers'>('institution');
+  const [borrowersList, setBorrowersList] = useState<BorrowerRecord[]>([]);
+  const [borrowerSearch, setBorrowerSearch] = useState('');
+  const [isLoadingBorrowers, setIsLoadingBorrowers] = useState(false);
+  const [selectedBorrower, setSelectedBorrower] = useState<BorrowerRecord | null>(null);
+  const [isPrescribeModalOpen, setIsPrescribeModalOpen] = useState(false);
+  const [isFacilitiesModalOpen, setIsFacilitiesModalOpen] = useState(false);
+  const [prescribeCif, setPrescribeCif] = useState('');
+  const [prescribeName, setPrescribeName] = useState('');
+  const [prescribePhone, setPrescribePhone] = useState('');
+  const [prescribeAadhaar, setPrescribeAadhaar] = useState('');
+  const [prescribeRisk, setPrescribeRisk] = useState('TIER_1_PRIME');
+  const [prescribePortal, setPrescribePortal] = useState(true);
+  const [isSavingBorrower, setIsSavingBorrower] = useState(false);
   const [mfSyncData, setMfSyncData] = useState<{
     lastSyncTimestamp?: string;
     source?: string;
@@ -250,6 +299,7 @@ export default function SuperAdminItDashboard() {
   useEffect(() => {
     syncStaffDirectory();
     syncInstitutionData();
+    fetchBorrowers();
     window.addEventListener('storage', syncStaffDirectory);
     window.addEventListener('storage', syncInstitutionData);
     window.addEventListener('nbfc_session_updated', syncStaffDirectory);
@@ -299,6 +349,110 @@ export default function SuperAdminItDashboard() {
       notifyError('Network error during AMFI synchronization');
     } finally {
       setIsSyncingMf(false);
+    }
+  };
+
+  const fetchBorrowers = async () => {
+    try {
+      setIsLoadingBorrowers(true);
+      const res = await fetch('/api/admin/borrowers');
+      const data = await res.json();
+      if (data.success && Array.isArray(data.borrowers)) {
+        setBorrowersList(data.borrowers);
+      }
+    } catch (e) {
+      console.error('Failed to fetch borrowers:', e);
+    } finally {
+      setIsLoadingBorrowers(false);
+    }
+  };
+
+  const handleOpenPrescribe = (b: BorrowerRecord) => {
+    setSelectedBorrower(b);
+    setPrescribeCif(b.cifNumber);
+    setPrescribeName(b.fullName);
+    setPrescribePhone(b.phone);
+    setPrescribeAadhaar(b.maskedAadhaar);
+    setPrescribeRisk(b.riskCategory);
+    setPrescribePortal(b.portalEnabled);
+    setIsPrescribeModalOpen(true);
+  };
+
+  const handleSavePrescribe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedBorrower) return;
+    setIsSavingBorrower(true);
+
+    try {
+      let activeAdmin = '202010';
+      try {
+        const s = localStorage.getItem('nbfc_staff_session');
+        if (s) {
+          const parsed = JSON.parse(s);
+          if (parsed.staffNumber) activeAdmin = parsed.staffNumber;
+        }
+      } catch {}
+
+      const res = await fetch('/api/admin/borrowers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'PRESCRIBE_PROFILE',
+          customerId: selectedBorrower.id,
+          prescribedCifNumber: prescribeCif.trim(),
+          fullName: prescribeName.trim(),
+          phone: prescribePhone.trim(),
+          maskedAadhaar: prescribeAadhaar.trim(),
+          riskCategory: prescribeRisk,
+          portalEnabled: prescribePortal,
+          adminStaffId: activeAdmin
+        })
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        recordAuditLog({
+          category: 'INTENDED_ADMIN_UPDATE',
+          action: 'BORROWER_PROFILE_PRESCRIBED',
+          target: prescribeCif.trim() || selectedBorrower.cifNumber,
+          details: `Admin (${activeAdmin}) prescribed unique profile for ${prescribeName.trim()} (CIF: ${prescribeCif.trim()}, Risk: ${prescribeRisk}, Portal: ${prescribePortal ? 'ENABLED' : 'RESTRICTED'})`
+        });
+        notifySuccess(`Borrower Profile for ${prescribeName.trim()} successfully prescribed and updated in Core Banking System.`);
+        setIsPrescribeModalOpen(false);
+        fetchBorrowers();
+      } else {
+        notifyError(data.message || 'Failed to prescribe borrower profile');
+      }
+    } catch (err) {
+      console.error(err);
+      notifyError('Network error while prescribing borrower profile');
+    } finally {
+      setIsSavingBorrower(false);
+    }
+  };
+
+  const handleTogglePortal = async (b: BorrowerRecord) => {
+    const nextState = !b.portalEnabled;
+    try {
+      const res = await fetch('/api/admin/borrowers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'TOGGLE_PORTAL_ACCESS',
+          customerId: b.id,
+          enabled: nextState
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        notifySuccess(`Borrower Portal access ${nextState ? 'ACTIVATED' : 'RESTRICTED'} for ${b.fullName} (${b.cifNumber}).`);
+        fetchBorrowers();
+      } else {
+        notifyError(data.message || 'Failed to update portal access');
+      }
+    } catch (err) {
+      console.error(err);
+      notifyError('Network error toggling portal access');
     }
   };
 
@@ -1180,6 +1334,21 @@ export default function SuperAdminItDashboard() {
         >
           <TrendingUp className="w-4 h-4" />
           <span>Mutual Funds (AMFI)</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab('borrowers');
+            fetchBorrowers();
+          }}
+          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
+            activeTab === 'borrowers'
+              ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-xs font-black'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <BadgeCheck className="w-4 h-4" />
+          <span>Borrower Provisioning ({borrowersList.length})</span>
         </button>
       </div>
 
@@ -2489,6 +2658,187 @@ export default function SuperAdminItDashboard() {
       )}
 
       {/* ======================================================== */}
+      {/* TAB 8: MASTER BORROWER DIRECTORY & CBS PROVISIONING */}
+      {/* ======================================================== */}
+      {activeTab === 'borrowers' && (
+        <section className="space-y-6">
+          <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-xs space-y-6">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-slate-100">
+              <div>
+                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <BadgeCheck className="w-5 h-5 text-orange-600" />
+                  <span>Central Master Borrower Directory &amp; CBS Provisioning</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Institutional Master Customer Information File (CIF) profiles, regulatory KYC identity documents, risk ratings, and self-service portal entitlements.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={fetchBorrowers}
+                disabled={isLoadingBorrowers}
+                className="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingBorrowers ? 'animate-spin' : ''}`} />
+                <span>{isLoadingBorrowers ? 'Refreshing...' : 'Refresh Directory'}</span>
+              </button>
+            </div>
+
+            {/* Ingestion & Portfolio KPI Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
+                <span className="text-[10px] text-slate-400 font-bold uppercase block">Master CIF Profiles</span>
+                <span className="font-extrabold font-mono text-slate-900 text-lg">{borrowersList.length}</span>
+                <span className="text-[10px] text-emerald-700 font-bold block">100% Core Banking Registered</span>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
+                <span className="text-[10px] text-slate-400 font-bold uppercase block">Total Capital Sanctioned</span>
+                <span className="font-extrabold font-mono text-slate-900 text-lg">
+                  ₹{borrowersList.reduce((acc, b) => acc + b.totalSanctioned, 0).toLocaleString('en-IN')}
+                </span>
+                <span className="text-[10px] text-slate-500 font-bold block">Across all facilities</span>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
+                <span className="text-[10px] text-slate-400 font-bold uppercase block">Outstanding AUM Exposure</span>
+                <span className="font-extrabold font-mono text-orange-600 text-lg">
+                  ₹{borrowersList.reduce((acc, b) => acc + b.totalBalance, 0).toLocaleString('en-IN')}
+                </span>
+                <span className="text-[10px] text-orange-800/80 font-bold block">Active credit ledgers</span>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
+                <span className="text-[10px] text-slate-400 font-bold uppercase block">Borrower Portal Entitlements</span>
+                <span className="font-extrabold font-mono text-slate-900 text-lg">
+                  {borrowersList.filter(b => b.portalEnabled).length} / {borrowersList.length}
+                </span>
+                <span className="text-[10px] text-emerald-700 font-bold block">Self-service digital access active</span>
+              </div>
+            </div>
+
+            {/* Filter and Search Bar */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pt-2">
+              <div className="relative w-full sm:w-80">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+                <input
+                  type="text"
+                  placeholder="Search by CIF, borrower name, or mobile..."
+                  value={borrowerSearch}
+                  onChange={(e) => setBorrowerSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-orange-500 outline-hidden font-medium"
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Showing {borrowersList.filter(b => !borrowerSearch || b.fullName.toLowerCase().includes(borrowerSearch.toLowerCase()) || b.cifNumber.toLowerCase().includes(borrowerSearch.toLowerCase()) || b.phone.includes(borrowerSearch)).length} of {borrowersList.length} profiles
+              </p>
+            </div>
+
+            {/* Master Table */}
+            <div className="overflow-x-auto border border-slate-200/80 rounded-2xl">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-black tracking-wider">
+                  <tr>
+                    <th className="py-3 px-4">Borrower &amp; CIF Number</th>
+                    <th className="py-3 px-4">KYC Identity (NIC/Aadhaar)</th>
+                    <th className="py-3 px-4">Location &amp; Phone</th>
+                    <th className="py-3 px-4">Exposure &amp; Balance</th>
+                    <th className="py-3 px-4">Risk Rating</th>
+                    <th className="py-3 px-4">Portal Entitlement</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                  {borrowersList
+                    .filter(b => !borrowerSearch || b.fullName.toLowerCase().includes(borrowerSearch.toLowerCase()) || b.cifNumber.toLowerCase().includes(borrowerSearch.toLowerCase()) || b.phone.includes(borrowerSearch))
+                    .map((b) => (
+                      <tr key={b.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded text-[11px] border border-slate-200">
+                              {b.cifNumber}
+                            </span>
+                          </div>
+                          <span className="font-black text-slate-900 block text-xs mt-0.5">{b.fullName}</span>
+                          <span className="text-[10px] text-slate-400">Created: {b.createdAt ? new Date(b.createdAt).toISOString().slice(0, 10) : '2026-11-15'}</span>
+                        </td>
+
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-1.5">
+                            <Shield className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span className="font-mono font-bold text-slate-900">{b.maskedAadhaar}</span>
+                          </div>
+                          <span className="text-[10px] text-emerald-700 font-bold block mt-0.5">UIDAI Masked • Verified</span>
+                        </td>
+
+                        <td className="py-3 px-4">
+                          <span className="font-bold text-slate-900 block">+91 {b.phone}</span>
+                          <span className="text-[11px] text-slate-500 block truncate max-w-[160px]">{b.address}</span>
+                        </td>
+
+                        <td className="py-3 px-4">
+                          <span className="font-mono font-bold text-slate-900 block">
+                            ₹{b.totalBalance.toLocaleString('en-IN')}
+                          </span>
+                          <span className="text-[10px] text-slate-500">
+                            Sanctioned: ₹{b.totalSanctioned.toLocaleString('en-IN')} ({b.activeLoansCount} Active)
+                          </span>
+                        </td>
+
+                        <td className="py-3 px-4">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            b.riskCategory === 'HIGH_EXPOSURE'
+                              ? 'bg-red-100 text-red-800'
+                              : (b.riskCategory === 'TIER_2_STANDARD' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800')
+                          }`}>
+                            {b.riskCategory.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+
+                        <td className="py-3 px-4">
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePortal(b)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all cursor-pointer border ${
+                              b.portalEnabled
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                                : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                            }`}
+                          >
+                            {b.portalEnabled ? '✓ Enabled' : '✕ Restricted'}
+                          </button>
+                        </td>
+
+                        <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedBorrower(b);
+                              setIsFacilitiesModalOpen(true);
+                            }}
+                            className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            Facilities ({b.totalAccounts})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPrescribe(b)}
+                            className="px-2.5 py-1 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            Prescribe Profile
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ======================================================== */}
       {/* PROVISION NEW STAFF MODAL */}
       {/* ======================================================== */}
       {isProvisionModalOpen && (
@@ -3067,6 +3417,217 @@ export default function SuperAdminItDashboard() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* PRESCRIBE BORROWER UNIQUE PROFILE MODAL */}
+      {/* ======================================================== */}
+      {isPrescribeModalOpen && selectedBorrower && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95">
+            <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <BadgeCheck className="w-5 h-5 text-orange-600" />
+                <h3 className="text-lg font-black text-slate-950">Prescribe Unique Borrower Profile</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPrescribeModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePrescribe} className="space-y-4 text-xs font-bold">
+              <div className="p-3 bg-orange-50 rounded-xl border border-orange-200 space-y-1">
+                <span className="text-[10px] text-orange-800 font-bold uppercase block">Core Banking ID Prescription</span>
+                <p className="text-[11px] text-orange-950 font-medium">
+                  Administrative prescription establishes institutional master CIF authority and statutory DPDP compliance.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-slate-800 mb-1">Prescribed Customer ID (CIF)</label>
+                <input
+                  type="text"
+                  required
+                  value={prescribeCif}
+                  onChange={(e) => setPrescribeCif(e.target.value)}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-900 font-black text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-800 mb-1">Full Legal Name (as per KYC)</label>
+                <input
+                  type="text"
+                  required
+                  value={prescribeName}
+                  onChange={(e) => setPrescribeName(e.target.value)}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-800 mb-1">Registered Phone (+91)</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={10}
+                    value={prescribePhone}
+                    onChange={(e) => setPrescribePhone(e.target.value.replace(/\D/g, ''))}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-800 mb-1">Masked Aadhaar / NIC</label>
+                  <input
+                    type="text"
+                    required
+                    value={prescribeAadhaar}
+                    onChange={(e) => setPrescribeAadhaar(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-800 mb-1">Prescribed Risk Category</label>
+                  <select
+                    value={prescribeRisk}
+                    onChange={(e) => setPrescribeRisk(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold"
+                  >
+                    <option value="TIER_1_PRIME">Tier-1 Prime (Low Risk)</option>
+                    <option value="TIER_2_STANDARD">Tier-2 Standard Rural</option>
+                    <option value="HIGH_EXPOSURE">High Exposure / Monitored</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-800 mb-1">Credit Limit Ceiling</label>
+                  <input
+                    type="text"
+                    disabled
+                    value="₹2,00,000 (Statutory Cap)"
+                    className="w-full p-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 font-bold"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="portalCheck"
+                  checked={prescribePortal}
+                  onChange={(e) => setPrescribePortal(e.target.checked)}
+                  className="rounded text-orange-600 focus:ring-orange-500 w-4 h-4 cursor-pointer"
+                />
+                <label htmlFor="portalCheck" className="text-xs text-slate-800 font-bold cursor-pointer">
+                  Enable Borrower Self-Service Portal Access (/portal)
+                </label>
+              </div>
+
+              <div className="pt-2 flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsPrescribeModalOpen(false)}
+                  className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingBorrower}
+                  className="flex-1 py-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {isSavingBorrower ? 'Prescribing...' : 'Prescribe & Save Profile'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* VIEW LINKED FACILITIES MODAL */}
+      {/* ======================================================== */}
+      {isFacilitiesModalOpen && selectedBorrower && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95">
+            <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <CreditCard className="w-5 h-5 text-orange-600" />
+                <div>
+                  <h3 className="text-lg font-black text-slate-950">Linked Loan Facilities</h3>
+                  <p className="text-xs text-slate-500">CIF: {selectedBorrower.cifNumber} • {selectedBorrower.fullName}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsFacilitiesModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {selectedBorrower.accounts.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl border border-slate-200">
+                  No loan accounts currently linked to this borrower CIF.
+                </div>
+              ) : (
+                selectedBorrower.accounts.map((acc) => (
+                  <div key={acc.id} className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2">
+                    <div className="flex justify-between items-start gap-2">
+                      <div>
+                        <span className="font-mono font-black text-slate-900 text-sm">{acc.accountNumber}</span>
+                        <p className="text-xs text-slate-600 font-bold mt-0.5">{acc.purpose}</p>
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        acc.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-800'
+                      }`}>
+                        {acc.status}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs pt-1">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Sanction Principal</span>
+                        <span className="font-mono font-bold text-slate-900">₹{acc.principal.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Current Balance</span>
+                        <span className="font-mono font-bold text-orange-600">₹{acc.balance.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Monthly Installment</span>
+                        <span className="font-mono font-bold text-slate-900">₹{acc.emiAmount.toLocaleString('en-IN')}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">Tenure / Rate</span>
+                        <span className="font-bold text-slate-900">{acc.tenureMonths}M @ {acc.interestRate}%</span>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setIsFacilitiesModalOpen(false)}
+                className="px-6 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

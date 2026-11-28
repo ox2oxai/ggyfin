@@ -31,6 +31,7 @@ import {
 } from '../../lib/institution';
 
 interface BorrowerAccountSummary {
+  id?: string;
   accountNumber: string;
   product: string;
   sanctionAmount: number;
@@ -38,6 +39,17 @@ interface BorrowerAccountSummary {
   monthlyEmi: number;
   nextDueDate: string;
   status: 'ACTIVE' | 'CLOSED';
+}
+
+interface BorrowerTransaction {
+  id: string;
+  date: string;
+  type: string;
+  mode: string;
+  amount: number;
+  balanceAfter: number;
+  utr: string;
+  remarks: string;
 }
 
 export default function BorrowerPortalPage() {
@@ -54,12 +66,20 @@ export default function BorrowerPortalPage() {
     taluk: string;
     dpdpConsentDate: string;
     accounts: BorrowerAccountSummary[];
+    transactions: BorrowerTransaction[];
   } | null>(null);
   const [selectedAcc, setSelectedAcc] = useState<BorrowerAccountSummary | null>(null);
   const [showQrModal, setShowQrModal] = useState(false);
   const [showNocModal, setShowNocModal] = useState(false);
   const [instConfig, setInstConfig] = useState<InstitutionConfig>(DEFAULT_INSTITUTION_CONFIG);
   const [copiedPortalUpi, setCopiedPortalUpi] = useState(false);
+
+  // Self-Service Repayment State
+  const [repayAmount, setRepayAmount] = useState<number>(0);
+  const [repayUtr, setRepayUtr] = useState<string>('');
+  const [isSubmittingRepay, setIsSubmittingRepay] = useState(false);
+  const [repaySuccessMsg, setRepaySuccessMsg] = useState('');
+  const [repayErrorMsg, setRepayErrorMsg] = useState('');
 
   React.useEffect(() => {
     const handleConfigUpdate = () => {
@@ -133,7 +153,7 @@ export default function BorrowerPortalPage() {
       const res = await fetch('/api/portal/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: customerId.trim() })
+        body: JSON.stringify({ identifier: customerId.trim(), password: password.trim() })
       });
 
       const data = await res.json();
@@ -142,11 +162,12 @@ export default function BorrowerPortalPage() {
         setBorrowerData({
           customerId: p.cifNumber,
           fullName: p.fullName,
-          maskedAadhaar: 'XXXX-XXXX-8421',
+          maskedAadhaar: p.maskedAadhaar || 'XXXX-XXXX-8421',
           phone: p.phone,
           taluk: p.taluk || p.address || 'Karnataka Operational Cluster',
           dpdpConsentDate: p.joinedAt ? new Date(p.joinedAt).toISOString().slice(0, 10) : '2026-04-10',
           accounts: p.accounts && p.accounts.length > 0 ? p.accounts : (p.activeAccount ? [{
+            id: p.activeAccount.id,
             accountNumber: p.activeAccount.accountNumber,
             product: p.activeAccount.loanPurpose,
             sanctionAmount: p.activeAccount.principal,
@@ -154,7 +175,8 @@ export default function BorrowerPortalPage() {
             monthlyEmi: p.activeAccount.emiAmount,
             nextDueDate: '2026-12-05',
             status: p.activeAccount.status === 'CLOSED' ? 'CLOSED' : 'ACTIVE'
-          }] : [])
+          }] : []),
+          transactions: p.recentTransactions || []
         });
         setIsLoggedIn(true);
         return;
@@ -168,7 +190,102 @@ export default function BorrowerPortalPage() {
 
   const handleOpenUpi = (acc: BorrowerAccountSummary) => {
     setSelectedAcc(acc);
+    setRepayAmount(acc.monthlyEmi || Math.min(5000, acc.balance));
+    setRepayUtr('');
+    setRepaySuccessMsg('');
+    setRepayErrorMsg('');
     setShowQrModal(true);
+  };
+
+  const handleConfirmRepayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeLoan) return;
+
+    setRepayErrorMsg('');
+    setRepaySuccessMsg('');
+
+    const cleanUtr = repayUtr.trim();
+    if (!/^[A-Za-z0-9]{10,22}$/.test(cleanUtr)) {
+      setRepayErrorMsg('Please enter a valid 12-digit UPI Transaction Reference Number (UTR).');
+      return;
+    }
+
+    const amt = Number(repayAmount);
+    if (isNaN(amt) || amt < 1 || amt > 100000) {
+      setRepayErrorMsg('Repayment amount must be between ₹1 and ₹1,00,000 (Statutory UPI Cap).');
+      return;
+    }
+
+    setIsSubmittingRepay(true);
+    try {
+      // Find UUID for active loan account
+      const accountId = activeLoan.id;
+      const res = await fetch('/api/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountId,
+          accountNumber: activeLoan.accountNumber,
+          amount: amt,
+          mode: 'UPI',
+          notes: `Borrower Self-Repayment via UPI. UTR: ${cleanUtr}`
+        })
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        const newBal = data.transaction?.balance_after !== undefined
+          ? Number(data.transaction.balance_after)
+          : Math.max(0, activeLoan.balance - amt);
+
+        // Update state across accounts and transactions
+        setBorrowerData((prev) => {
+          if (!prev) return null;
+          const updatedAccounts: BorrowerAccountSummary[] = prev.accounts.map((a) => {
+            if (a.accountNumber === activeLoan.accountNumber) {
+              return {
+                ...a,
+                balance: newBal,
+                status: newBal === 0 ? 'CLOSED' : a.status
+              };
+            }
+            return a;
+          });
+
+          const newTxn: BorrowerTransaction = {
+            id: data.transaction?.id || `TXN-${Date.now()}`,
+            date: new Date().toISOString(),
+            type: 'REPAYMENT',
+            mode: 'UPI',
+            amount: amt,
+            balanceAfter: newBal,
+            utr: cleanUtr,
+            remarks: `Borrower Self-Repayment via UPI. UTR: ${cleanUtr}`
+          };
+
+          return {
+            ...prev,
+            accounts: updatedAccounts,
+            transactions: [newTxn, ...(prev.transactions || [])]
+          };
+        });
+
+        setSelectedAcc((prev) => prev ? {
+          ...prev,
+          balance: newBal,
+          status: newBal === 0 ? 'CLOSED' : prev.status
+        } : null);
+
+        setRepaySuccessMsg(`Repayment of ₹${amt.toLocaleString('en-IN')} recorded successfully! Clearance Ref: ${data.transaction?.txn_ref_number || cleanUtr}. Updated balance: ₹${newBal.toLocaleString('en-IN')}`);
+        setRepayUtr('');
+      } else {
+        setRepayErrorMsg(data.message || 'Failed to record repayment. Please contact branch.');
+      }
+    } catch {
+      setRepayErrorMsg('Network error confirming payment. Please retry.');
+    } finally {
+      setIsSubmittingRepay(false);
+    }
   };
 
   const currentBorrower = borrowerData || {
@@ -178,7 +295,8 @@ export default function BorrowerPortalPage() {
     phone: '',
     taluk: '',
     dpdpConsentDate: '',
-    accounts: [] as BorrowerAccountSummary[]
+    accounts: [] as BorrowerAccountSummary[],
+    transactions: [] as BorrowerTransaction[]
   };
 
   const activeLoan = selectedAcc || (currentBorrower.accounts.length > 0 ? currentBorrower.accounts[0] : null);
@@ -417,17 +535,73 @@ export default function BorrowerPortalPage() {
                 </div>
               )}
             </div>
+
+            {/* Live Passbook & Transaction Ledger */}
+            <div className="space-y-4 pt-2">
+              <h3 className="font-black text-base text-forest-900 flex items-center gap-2">
+                <FileCheck2 className="w-5 h-5 text-emerald-700" />
+                <span>Repayment Passbook &amp; Transaction Statements</span>
+              </h3>
+
+              {currentBorrower.transactions.length === 0 ? (
+                <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay text-center text-xs text-forest-800/60">
+                  <p className="font-bold text-forest-900">No Transactions Yet</p>
+                  <p className="mt-0.5">Repayments made via UPI QR or branch collections will reflect immediately in this live ledger.</p>
+                </div>
+              ) : (
+                <div className="bg-sandstone-50 rounded-3xl border border-clay overflow-hidden shadow-xs">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-sandstone-100 border-b border-clay text-forest-800/70 uppercase text-[10px] font-black tracking-wider">
+                        <tr>
+                          <th className="py-3 px-4">Date &amp; Time</th>
+                          <th className="py-3 px-4">Type</th>
+                          <th className="py-3 px-4">Mode</th>
+                          <th className="py-3 px-4">Transaction Ref (UTR)</th>
+                          <th className="py-3 px-4 text-right">Amount</th>
+                          <th className="py-3 px-4 text-right">Balance After</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-clay text-forest-900">
+                        {currentBorrower.transactions.map((tx) => (
+                          <tr key={tx.id} className="hover:bg-sandstone-100/50 transition-colors">
+                            <td className="py-3 px-4 font-mono text-[11px] text-forest-800/80">
+                              {tx.date ? new Date(tx.date).toISOString().replace('T', ' ').slice(0, 16) : 'Recent'}
+                            </td>
+                            <td className="py-3 px-4">
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                tx.type === 'REPAYMENT' ? 'bg-emerald-100 text-emerald-800' : 'bg-sandstone-200 text-forest-800'
+                              }`}>
+                                {tx.type}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 font-mono text-[11px] font-bold text-forest-800">{tx.mode}</td>
+                            <td className="py-3 px-4 font-mono text-[11px] font-bold text-forest-900">{tx.utr}</td>
+                            <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
+                              ₹{tx.amount.toLocaleString('en-IN')}
+                            </td>
+                            <td className="py-3 px-4 text-right font-mono font-bold text-forest-900">
+                              ₹{tx.balanceAfter.toLocaleString('en-IN')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>
 
-      {/* QR MODAL */}
+      {/* QR REPAYMENT & UTR SUBMISSION MODAL */}
       {showQrModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-sandstone-50 max-w-sm w-full rounded-3xl p-6 border border-clay shadow-2xl space-y-4 text-center">
-            <h4 className="font-extrabold text-base text-forest-900">Instant UPI Repayment QR</h4>
+          <div className="bg-sandstone-50 max-w-sm w-full rounded-3xl p-6 border border-clay shadow-2xl space-y-4 text-center max-h-[90vh] overflow-y-auto">
+            <h4 className="font-extrabold text-base text-forest-900">Instant UPI Repayment</h4>
             <p className="text-xs text-forest-800/70">
-              Scan with PhonePe, Google Pay, Paytm, or BHIM to instantly credit your installment.
+              Scan with PhonePe, Google Pay, Paytm, or BHIM, then enter your UTR to credit your loan account.
             </p>
 
             <div className="p-4 bg-white rounded-2xl border-2 border-forest-900 flex flex-col items-center space-y-3">
@@ -464,16 +638,80 @@ export default function BorrowerPortalPage() {
               </div>
             </div>
 
-            <div className="p-3 bg-sandstone-100 rounded-xl text-xs font-bold text-forest-900">
-              Amount Due: ₹{activeLoan?.monthlyEmi ? activeLoan.monthlyEmi.toLocaleString('en-IN') : '0'}
-            </div>
+            {repaySuccessMsg ? (
+              <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl text-xs font-bold space-y-2 text-left">
+                <div className="flex items-center gap-1.5 text-emerald-800">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Payment Successfully Recorded!</span>
+                </div>
+                <p className="text-[11px] font-normal leading-relaxed">{repaySuccessMsg}</p>
+                <button
+                  type="button"
+                  onClick={() => setShowQrModal(false)}
+                  className="w-full py-2 mt-1 bg-emerald-700 text-white rounded-lg text-xs font-bold"
+                >
+                  Close Receipt
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleConfirmRepayment} className="space-y-3 text-left pt-2 border-t border-clay">
+                {repayErrorMsg && (
+                  <div className="p-2.5 bg-red-50 border border-red-200 text-red-800 rounded-xl text-[11px] font-medium flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                    <span>{repayErrorMsg}</span>
+                  </div>
+                )}
 
-            <button
-              onClick={() => setShowQrModal(false)}
-              className="w-full py-2.5 bg-forest-800 text-white rounded-xl text-xs font-bold cursor-pointer"
-            >
-              Done / Close
-            </button>
+                <div>
+                  <label className="block text-[11px] font-bold text-forest-900 mb-1">
+                    Installment Amount (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="100000"
+                    required
+                    value={repayAmount}
+                    onChange={(e) => setRepayAmount(Number(e.target.value))}
+                    className="w-full px-3 py-2 bg-white border border-clay rounded-xl font-mono font-bold text-forest-900 text-xs outline-hidden focus:ring-2 focus:ring-terracotta-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-forest-900 mb-1">
+                    12-Digit UPI Reference (UTR)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={22}
+                    placeholder="e.g. 202611281234"
+                    value={repayUtr}
+                    onChange={(e) => setRepayUtr(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-clay rounded-xl font-mono text-forest-900 text-xs outline-hidden focus:ring-2 focus:ring-terracotta-500"
+                  />
+                  <p className="text-[10px] text-forest-800/60 mt-0.5">Found on your PhonePe/GPay payment success receipt</p>
+                </div>
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowQrModal(false)}
+                    className="flex-1 py-2.5 bg-sandstone-200 text-forest-900 rounded-xl text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmittingRepay}
+                    className="flex-1 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <FileCheck2 className="w-3.5 h-3.5" />
+                    <span>{isSubmittingRepay ? 'Recording...' : 'Confirm Repayment'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}
@@ -481,33 +719,70 @@ export default function BorrowerPortalPage() {
       {/* NOC MODAL */}
       {showNocModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-sandstone-50 max-w-md w-full rounded-3xl p-6 border-2 border-forest-900 shadow-2xl space-y-4">
-            <div className="text-center border-b border-clay pb-3">
-              <p className="text-[10px] uppercase font-bold text-terracotta-600">GGY Finance • Core Banking</p>
-              <h3 className="font-black text-base text-forest-900">No Objection Certificate (NOC)</h3>
+          <div className="bg-sandstone-50 max-w-lg w-full rounded-3xl p-6 sm:p-8 border-2 border-forest-900 shadow-2xl space-y-5">
+            <div className="text-center border-b-2 border-forest-900 pb-3">
+              <span className="text-[10px] uppercase font-mono tracking-widest text-terracotta-600 block">
+                GGY FINANCE LIMITED • RURAL CORE BANKING
+              </span>
+              <h3 className="font-black text-lg text-forest-900 tracking-tight">
+                No Objection Certificate (NOC) &amp; Loan Clearance
+              </h3>
+              <p className="text-[10px] text-forest-800/60 font-mono mt-0.5">
+                Ref: NOC-{activeLoan?.accountNumber?.replace(/\D/g, '').slice(-8) || '20261128'}-NIL
+              </p>
             </div>
 
-            <div className="text-xs space-y-2 text-forest-900 font-mono">
-              <p>Borrower Name: <strong>{currentBorrower.fullName}</strong></p>
-              <p>Customer ID (CIF): <strong>{currentBorrower.customerId}</strong></p>
-              <p>Account Number: <strong>{activeLoan?.accountNumber || 'N/A'}</strong></p>
-              <p>Facility: <strong>{activeLoan?.product || 'Micro-Enterprise Facility'}</strong></p>
-              <p>Status: <strong className="text-emerald-700">ZERO OUTSTANDING (NIL)</strong></p>
+            <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay space-y-2 text-xs font-mono text-forest-900">
+              <div className="flex justify-between border-b border-clay/60 pb-1.5">
+                <span className="text-forest-800/70">Borrower Full Name:</span>
+                <strong>{currentBorrower.fullName}</strong>
+              </div>
+              <div className="flex justify-between border-b border-clay/60 pb-1.5">
+                <span className="text-forest-800/70">Customer ID (CIF):</span>
+                <strong>{currentBorrower.customerId}</strong>
+              </div>
+              <div className="flex justify-between border-b border-clay/60 pb-1.5">
+                <span className="text-forest-800/70">CBS Account Number:</span>
+                <strong>{activeLoan?.accountNumber || 'N/A'}</strong>
+              </div>
+              <div className="flex justify-between border-b border-clay/60 pb-1.5">
+                <span className="text-forest-800/70">Credit Facility Purpose:</span>
+                <strong>{activeLoan?.product || 'Micro-Enterprise Facility'}</strong>
+              </div>
+              <div className="flex justify-between border-b border-clay/60 pb-1.5">
+                <span className="text-forest-800/70">Original Sanction:</span>
+                <strong>₹{activeLoan?.sanctionAmount?.toLocaleString('en-IN') || '0'}</strong>
+              </div>
+              <div className="flex justify-between pt-0.5">
+                <span className="text-forest-800/70">Total Outstanding Liability:</span>
+                <strong className="text-emerald-700 font-black">₹0.00 (NIL / ZERO LIABILITY)</strong>
+              </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-clay">
+            <p className="text-[11px] text-forest-800/80 leading-relaxed">
+              This document certifies that the loan facility referenced above has been fully repaid and liquidated with zero residual balance. The institution holds no further lien, charge, or encumbrance on the borrower in respect of this account.
+            </p>
+
+            <div className="flex justify-between items-center text-[10px] text-forest-800/60 pt-2 border-t border-clay">
+              <span>SOL: Karnataka Rural Operational Center (2020)</span>
+              <span>Issued Under RBI Digital NBFC Guidelines</span>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
               <button
+                type="button"
                 onClick={() => setShowNocModal(false)}
                 className="px-4 py-2 text-xs border border-clay rounded-xl text-forest-800 cursor-pointer"
               >
                 Close
               </button>
               <button
+                type="button"
                 onClick={() => window.print()}
-                className="px-4 py-2 text-xs bg-forest-800 text-white font-bold rounded-xl flex items-center gap-1 cursor-pointer"
+                className="px-5 py-2 text-xs bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Print Certificate</span>
+                <span>Print Official Certificate</span>
               </button>
             </div>
           </div>

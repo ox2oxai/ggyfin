@@ -35,7 +35,13 @@ export async function GET(request: Request) {
           address_line,
           pincode,
           state,
-          created_by_user_id
+          created_by_user_id,
+          kyc_documents (
+            id,
+            doc_type,
+            masked_identifier,
+            status
+          )
         ),
         loan_details (
           loan_purpose,
@@ -77,6 +83,10 @@ export async function GET(request: Request) {
       const checkerId = checkerStaff?.staff_number || checkerStaff?.username || null;
       const checkerName = checkerStaff?.full_name || checkerStaff?.username || null;
 
+      const kycDocs = cust?.kyc_documents;
+      const primaryKyc = Array.isArray(kycDocs) ? kycDocs[0] : kycDocs;
+      const maskedAadhaar = primaryKyc?.masked_identifier || 'XXXX-XXXX-8421';
+
       return {
         id: acc.id,
         accountNumber: acc.account_number,
@@ -85,7 +95,7 @@ export async function GET(request: Request) {
         phone: cust?.phone || '',
         taluk: cust?.address_line || 'Karnataka SOL',
         address: cust?.address_line || '',
-        maskedAadhaar: 'XXXX-XXXX-8421',
+        maskedAadhaar,
         product: loan?.loan_purpose || 'Micro-Enterprise Facility',
         principal: Number(loan?.principal_amount || acc.current_balance || 0),
         balance: Number(acc.current_balance || 0),
@@ -155,31 +165,130 @@ export async function POST(request: Request) {
         }
       }
 
-      const cifNumber = generateCustomerId();
-      const { data: newCust, error: custErr } = await supabase.from('customers').insert({
-        cif_number: cifNumber,
-        full_name: borrowerName.trim(),
-        phone: String(phone).trim(),
-        dob: '1988-06-15',
-        gender: 'FEMALE',
-        address_line: address || (taluk ? `${taluk}, Karnataka` : 'Karnataka Rural Operational Zone'),
-        pincode: '571428',
-        state: 'Karnataka',
-        consent_granted: true,
-        created_by_user_id: creatorUuid
-      }).select().single();
+      // Check if applicant already has a registered Customer CIF profile (1 CIF -> multiple accounts)
+      const cleanPhone = String(phone).trim();
+      let targetCust: any = null;
+      let isNewCustomer = false;
 
-      if (custErr || !newCust) {
-        return NextResponse.json({ success: false, message: custErr?.message || 'Customer creation failed' }, { status: 500 });
+      const { data: existingCust } = await supabase
+        .from('customers')
+        .select('id, cif_number, full_name, phone')
+        .eq('phone', cleanPhone)
+        .limit(1)
+        .maybeSingle();
+
+      if (existingCust) {
+        targetCust = existingCust;
+      } else {
+        isNewCustomer = true;
+        // Calculate next monotonic sequence for CIF and CBS Account Number
+        const [{ data: latestCusts }, { data: latestAccs }] = await Promise.all([
+          supabase.from('customers').select('cif_number').order('created_at', { ascending: false }).limit(25),
+          supabase.from('accounts').select('account_number').order('created_at', { ascending: false }).limit(25)
+        ]);
+
+        let maxSeq = 1010;
+        for (const c of latestCusts || []) {
+          if (c.cif_number) {
+            const digits = c.cif_number.match(/\d+/g);
+            if (digits) {
+              for (const d of digits) {
+                const val = parseInt(d, 10);
+                if (val >= 1000 && val < 999999) {
+                  if (val > maxSeq) maxSeq = val;
+                }
+              }
+            }
+          }
+        }
+        for (const a of latestAccs || []) {
+          if (a.account_number) {
+            const digits = a.account_number.match(/\d+/g);
+            if (digits) {
+              for (const d of digits) {
+                const val = parseInt(d, 10);
+                if (val >= 1000 && val < 99999) {
+                  if (val > maxSeq) maxSeq = val;
+                }
+              }
+            }
+          }
+        }
+
+        const nextSeq = maxSeq + 1;
+        const cifNumber = generateCustomerId('1084', nextSeq);
+
+        const { data: newCust, error: custErr } = await supabase.from('customers').insert({
+          cif_number: cifNumber,
+          full_name: borrowerName.trim(),
+          phone: cleanPhone,
+          dob: '1988-06-15',
+          gender: 'FEMALE',
+          address_line: address || (taluk ? `${taluk}, Karnataka` : 'Karnataka Rural Operational Zone'),
+          pincode: '571428',
+          state: 'Karnataka',
+          consent_granted: true,
+          created_by_user_id: creatorUuid
+        }).select().single();
+
+        if (custErr || !newCust) {
+          return NextResponse.json({ success: false, message: custErr?.message || 'Customer creation failed' }, { status: 500 });
+        }
+        targetCust = newCust;
+      }
+
+      // Persist / Update KYC National ID (Masked Aadhaar / NIC)
+      const rawMaskedAadhaar = body.maskedAadhaar || body.aadhaarMasked || (body.aadhaarLast4 ? `XXXX-XXXX-${body.aadhaarLast4}` : 'XXXX-XXXX-8421');
+      const cleanMaskedAadhaar = String(rawMaskedAadhaar).trim();
+
+      // Check if KYC document already exists for this customer
+      const { data: existingKyc } = await supabase
+        .from('kyc_documents')
+        .select('id')
+        .eq('customer_id', targetCust.id)
+        .limit(1)
+        .maybeSingle();
+
+      if (!existingKyc) {
+        await supabase.from('kyc_documents').insert({
+          customer_id: targetCust.id,
+          doc_type: 'AADHAAR',
+          masked_identifier: cleanMaskedAadhaar,
+          storage_path: `vault/kyc/${targetCust.id}/aadhaar_masked.enc`,
+          encryption_algorithm: 'AES-256-GCM',
+          status: 'VERIFIED',
+          verification_notes: 'Verified during digital application creation'
+        });
       }
 
       // Generate 16-digit CBS Core Banking Account Number with embedded Mod-11
       const sol = branchCode || '2020';
-      const cbsAccountNo = generateCBSAccountNumber(sol, '701');
+      const { data: latestBranchAccs } = await supabase
+        .from('accounts')
+        .select('account_number')
+        .order('created_at', { ascending: false })
+        .limit(20);
+
+      let maxAccSerial = 1010;
+      for (const a of latestBranchAccs || []) {
+        if (a.account_number) {
+          const digits = a.account_number.match(/\d+/g);
+          if (digits) {
+            for (const d of digits) {
+              const val = parseInt(d, 10);
+              if (val >= 1000 && val < 99999) {
+                if (val > maxAccSerial) maxAccSerial = val;
+              }
+            }
+          }
+        }
+      }
+      const nextAccSerial = maxAccSerial + 1;
+      const cbsAccountNo = generateCBSAccountNumber('1084', sol, '701', nextAccSerial, true);
 
       const { data: newAcc, error: accErr } = await supabase.from('accounts').insert({
         account_number: cbsAccountNo,
-        customer_id: newCust.id,
+        customer_id: targetCust.id,
         account_type: 'LOAN',
         status: 'PENDING_APPROVAL',
         current_balance: String(principal),
@@ -187,8 +296,10 @@ export async function POST(request: Request) {
       }).select().single();
 
       if (accErr || !newAcc) {
-        // Compensating Rollback: Clean up customer record to prevent partial write orphans
-        await supabase.from('customers').delete().eq('id', newCust.id);
+        if (isNewCustomer) {
+          await supabase.from('kyc_documents').delete().eq('customer_id', targetCust.id);
+          await supabase.from('customers').delete().eq('id', targetCust.id);
+        }
         return NextResponse.json({ success: false, message: accErr?.message || 'CBS account creation failed' }, { status: 500 });
       }
 
@@ -204,9 +315,11 @@ export async function POST(request: Request) {
       });
 
       if (loanErr) {
-        // Compensating Rollback: Clean up both account and customer
         await supabase.from('accounts').delete().eq('id', newAcc.id);
-        await supabase.from('customers').delete().eq('id', newCust.id);
+        if (isNewCustomer) {
+          await supabase.from('kyc_documents').delete().eq('customer_id', targetCust.id);
+          await supabase.from('customers').delete().eq('id', targetCust.id);
+        }
         return NextResponse.json({ success: false, message: loanErr?.message || 'Loan details creation failed' }, { status: 500 });
       }
 
@@ -216,8 +329,8 @@ export async function POST(request: Request) {
         account: {
           id: newAcc.id,
           accountNumber: newAcc.account_number,
-          customerId: cifNumber,
-          borrowerName,
+          customerId: targetCust.cif_number,
+          borrowerName: targetCust.full_name || borrowerName,
           status: 'PENDING_APPROVAL'
         }
       });

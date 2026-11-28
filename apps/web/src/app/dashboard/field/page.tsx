@@ -98,6 +98,7 @@ export default function FieldOfficerPage() {
           borrowerName: fullName.trim(),
           phone: phone.trim(),
           address: `${addressLine}, ${pincode}`,
+          maskedAadhaar: aadhaarLast4 ? `XXXX-XXXX-${aadhaarLast4}` : 'XXXX-XXXX-8421',
           product: currentLoanConfig.title,
           principal: principalAmount,
           interestRate: currentLoanConfig.defaultRate,
