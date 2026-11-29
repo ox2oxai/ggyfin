@@ -2590,12 +2590,23 @@ export default function SuperAdminItDashboard() {
             <button
               onClick={async () => {
                 try {
-                  saveGatewayConfigSync(gateways);
                   const res = await fetch('/api/config/gateways', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ config: gateways })
                   });
+                  let data: any = {};
+                  try {
+                    data = await res.json();
+                  } catch {
+                    data = { success: false, message: `Server returned HTTP ${res.status}` };
+                  }
+
+                  if (!res.ok || !data.success) {
+                    throw new Error(data.message || `Server rejected gateway update (HTTP ${res.status})`);
+                  }
+
+                  saveGatewayConfigSync(gateways);
                   appendAuditEvent({
                     category: 'INTENDED_ADMIN_UPDATE',
                     action: 'GATEWAY_CONFIG_UPDATED',

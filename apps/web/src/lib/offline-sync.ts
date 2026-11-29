@@ -1,7 +1,8 @@
 /**
  * GGY Finance - Offline-First Sync & Rural Collection Manager
  * Enables field officers to capture doorstep loan applications and repayment collections
- * with zero connectivity, persisting to browser storage and auto-syncing upon reconnection.
+ * with zero connectivity, persisting to browser storage with atomic item updates
+ * and auto-syncing upon reconnection without race conditions or silent data loss.
  */
 
 export type OfflineItemType = 'LOAN_APPLICATION' | 'COLLECTION_RECEIPT';
@@ -59,6 +60,7 @@ export interface QueuedCollectionReceipt {
 export type OfflineQueueItem = QueuedLoanApplication | QueuedCollectionReceipt;
 
 const QUEUE_STORAGE_KEY = 'nbfc_offline_sync_queue';
+let isSyncInProgress = false;
 
 export function getOfflineQueue(): OfflineQueueItem[] {
   if (typeof window === 'undefined') return [];
@@ -73,18 +75,58 @@ export function getOfflineQueue(): OfflineQueueItem[] {
   }
 }
 
-export function saveOfflineQueue(queue: OfflineQueueItem[]): void {
-  if (typeof window === 'undefined') return;
+/**
+ * Persists the offline queue with error detection for quota limits.
+ * Dispatches 'nbfc_storage_quota_error' on failure so UI surfaces immediate feedback.
+ */
+export function saveOfflineQueue(queue: OfflineQueueItem[]): boolean {
+  if (typeof window === 'undefined') return true;
   try {
-    localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(queue));
+    const serialized = JSON.stringify(queue);
+    localStorage.setItem(QUEUE_STORAGE_KEY, serialized);
     window.dispatchEvent(new Event('nbfc_offline_queue_updated'));
-  } catch (err) {
-    console.error('[OfflineSync] Failed to save queue:', err);
+    return true;
+  } catch (err: any) {
+    console.error('[OfflineSync] CRITICAL: Failed to persist offline queue to localStorage:', err);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('nbfc_storage_quota_error', {
+          detail: {
+            message: err?.message || 'Device storage full or private mode disabled storage.',
+            queueLength: queue.length
+          }
+        })
+      );
+    }
+    return false;
   }
 }
 
+/**
+ * Atomically updates a single item in the live offline queue without overwriting
+ * concurrent items newly added by the user during asynchronous sync.
+ */
+export function updateQueueItem(
+  id: string,
+  patch: Partial<OfflineQueueItem>
+): OfflineQueueItem | null {
+  const current = getOfflineQueue();
+  const index = current.findIndex((item) => item.id === id);
+  if (index === -1) return null;
+
+  const updatedItem = {
+    ...current[index],
+    ...patch
+  } as OfflineQueueItem;
+
+  current[index] = updatedItem;
+  saveOfflineQueue(current);
+  return updatedItem;
+}
+
 export function enqueueLoanApplication(
-  payload: QueuedLoanApplication['payload']
+  payload: QueuedLoanApplication['payload'],
+  initialError?: string
 ): QueuedLoanApplication {
   const timestamp = new Date().toISOString();
   const id = `APP-OFFLINE-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
@@ -93,19 +135,24 @@ export function enqueueLoanApplication(
     id,
     type: 'LOAN_APPLICATION',
     timestamp,
-    status: 'PENDING',
+    status: initialError ? 'FAILED' : 'PENDING',
     retryCount: 0,
+    lastError: initialError,
     payload
   };
 
   const queue = getOfflineQueue();
   queue.unshift(item);
-  saveOfflineQueue(queue);
+  const saved = saveOfflineQueue(queue);
+  if (!saved) {
+    item.lastError = 'CRITICAL: Failed to save to local browser storage. Do not close tab.';
+  }
   return item;
 }
 
 export function enqueueCollectionReceipt(
-  payload: QueuedCollectionReceipt['payload']
+  payload: QueuedCollectionReceipt['payload'],
+  initialError?: string
 ): QueuedCollectionReceipt {
   const timestamp = new Date().toISOString();
   const dateSegment = timestamp.split('T')[0].replace(/-/g, '');
@@ -117,15 +164,19 @@ export function enqueueCollectionReceipt(
     id,
     type: 'COLLECTION_RECEIPT',
     timestamp,
-    status: 'PENDING',
+    status: initialError ? 'FAILED' : 'PENDING',
     retryCount: 0,
+    lastError: initialError,
     receiptNumber,
     payload
   };
 
   const queue = getOfflineQueue();
   queue.unshift(item);
-  saveOfflineQueue(queue);
+  const saved = saveOfflineQueue(queue);
+  if (!saved) {
+    item.lastError = 'CRITICAL: Failed to save to local browser storage. Do not close tab.';
+  }
   return item;
 }
 
@@ -151,6 +202,8 @@ export function generateOfflineReceiptText(receipt: QueuedCollectionReceipt): st
 
 /**
  * Processes all pending queue items sequentially against the live API endpoints.
+ * Thread-safe: Uses atomic single-item updates and concurrency locking to prevent
+ * duplicate executions or data loss from concurrent additions.
  */
 export async function syncPendingQueue(
   onProgress?: (current: number, total: number) => void
@@ -158,100 +211,141 @@ export async function syncPendingQueue(
   syncedCount: number;
   failedCount: number;
   results: Array<{ id: string; success: boolean; message: string }>;
+  isLocked?: boolean;
 }> {
-  const queue = getOfflineQueue();
-  const pendingItems = queue.filter((item) => item.status === 'PENDING' || item.status === 'FAILED');
-
-  if (pendingItems.length === 0) {
-    return { syncedCount: 0, failedCount: 0, results: [] };
+  if (isSyncInProgress) {
+    console.warn('[OfflineSync] Sync already in progress, skipping concurrent trigger.');
+    return { syncedCount: 0, failedCount: 0, results: [], isLocked: true };
   }
 
-  let syncedCount = 0;
-  let failedCount = 0;
-  const results: Array<{ id: string; success: boolean; message: string }> = [];
+  isSyncInProgress = true;
+  try {
+    const queue = getOfflineQueue();
+    const pendingItems = queue.filter((item) => item.status === 'PENDING' || item.status === 'FAILED');
 
-  for (let i = 0; i < pendingItems.length; i++) {
-    const item = pendingItems[i];
-    item.status = 'SYNCING';
-    item.retryCount += 1;
-    saveOfflineQueue(queue);
-
-    if (onProgress) {
-      onProgress(i + 1, pendingItems.length);
+    if (pendingItems.length === 0) {
+      return { syncedCount: 0, failedCount: 0, results: [] };
     }
 
-    try {
-      if (item.type === 'LOAN_APPLICATION') {
-        const res = await fetch('/api/accounts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'CREATE_APPLICATION',
-            ...item.payload
-          })
-        });
+    let syncedCount = 0;
+    let failedCount = 0;
+    const results: Array<{ id: string; success: boolean; message: string }> = [];
 
-        const data = await res.json();
-        if (res.ok && data.success) {
-          item.status = 'SYNCED';
-          item.syncedResult = {
-            accountNumber: data.account?.accountNumber || '',
-            customerId: data.account?.customerId || ''
-          };
-          syncedCount++;
-          results.push({
-            id: item.id,
-            success: true,
-            message: `Application synced: CBS Account ${item.syncedResult.accountNumber}`
-          });
-        } else {
-          item.status = 'FAILED';
-          item.lastError = data.message || 'Server rejected application';
-          failedCount++;
-          results.push({ id: item.id, success: false, message: item.lastError || 'Server rejected application' });
-        }
-      } else if (item.type === 'COLLECTION_RECEIPT') {
-        const res = await fetch('/api/transactions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            accountNumber: item.payload.accountNumber,
-            amount: item.payload.amount,
-            txnType: 'CREDIT',
-            mode: item.payload.mode,
-            notes: `Offline rural collection receipt ${item.receiptNumber}. ${item.payload.notes || ''}`.trim()
-          })
-        });
+    for (let i = 0; i < pendingItems.length; i++) {
+      const item = pendingItems[i];
 
-        const data = await res.json();
-        if (res.ok && data.success) {
-          item.status = 'SYNCED';
-          item.syncedResult = {
-            transactionId: data.transaction?.id || '',
-            balanceAfter: data.transaction?.balance_after || 0
-          };
-          syncedCount++;
-          results.push({
-            id: item.id,
-            success: true,
-            message: `Collection synced: Ref ${item.receiptNumber}`
-          });
-        } else {
-          item.status = 'FAILED';
-          item.lastError = data.message || 'Server rejected collection';
-          failedCount++;
-          results.push({ id: item.id, success: false, message: item.lastError || 'Server rejected collection' });
-        }
+      // Mark atomic state: SYNCING
+      updateQueueItem(item.id, {
+        status: 'SYNCING',
+        retryCount: item.retryCount + 1
+      });
+
+      if (onProgress) {
+        onProgress(i + 1, pendingItems.length);
       }
-    } catch (err: any) {
-      item.status = 'FAILED';
-      item.lastError = err.message || 'Network communication failure';
-      failedCount++;
-      results.push({ id: item.id, success: false, message: item.lastError || 'Network communication failure' });
+
+      try {
+        if (item.type === 'LOAN_APPLICATION') {
+          const res = await fetch('/api/accounts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'CREATE_APPLICATION',
+              ...item.payload
+            })
+          });
+
+          let data: any = {};
+          try {
+            data = await res.json();
+          } catch {
+            data = { success: false, message: `Server returned HTTP ${res.status} with non-JSON response.` };
+          }
+
+          if (res.ok && data.success) {
+            const syncedResult = {
+              accountNumber: data.account?.accountNumber || '',
+              customerId: data.account?.customerId || ''
+            };
+            updateQueueItem(item.id, {
+              status: 'SYNCED',
+              syncedResult,
+              lastError: undefined
+            });
+            syncedCount++;
+            results.push({
+              id: item.id,
+              success: true,
+              message: `Application synced: CBS Account ${syncedResult.accountNumber}`
+            });
+          } else {
+            const errorMsg = data.message || `Server rejected application (HTTP ${res.status})`;
+            updateQueueItem(item.id, {
+              status: 'FAILED',
+              lastError: errorMsg
+            });
+            failedCount++;
+            results.push({ id: item.id, success: false, message: errorMsg });
+          }
+        } else if (item.type === 'COLLECTION_RECEIPT') {
+          const res = await fetch('/api/transactions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              accountNumber: item.payload.accountNumber,
+              amount: item.payload.amount,
+              txnType: 'CREDIT',
+              mode: item.payload.mode,
+              notes: `Offline rural collection receipt ${item.receiptNumber}. ${item.payload.notes || ''}`.trim()
+            })
+          });
+
+          let data: any = {};
+          try {
+            data = await res.json();
+          } catch {
+            data = { success: false, message: `Server returned HTTP ${res.status} with non-JSON response.` };
+          }
+
+          if (res.ok && data.success) {
+            const syncedResult = {
+              transactionId: data.transaction?.id || '',
+              balanceAfter: data.transaction?.balance_after || 0
+            };
+            updateQueueItem(item.id, {
+              status: 'SYNCED',
+              syncedResult,
+              lastError: undefined
+            });
+            syncedCount++;
+            results.push({
+              id: item.id,
+              success: true,
+              message: `Collection synced: Ref ${item.receiptNumber}`
+            });
+          } else {
+            const errorMsg = data.message || `Server rejected collection (HTTP ${res.status})`;
+            updateQueueItem(item.id, {
+              status: 'FAILED',
+              lastError: errorMsg
+            });
+            failedCount++;
+            results.push({ id: item.id, success: false, message: errorMsg });
+          }
+        }
+      } catch (err: any) {
+        const errorMsg = err.message || 'Network communication failure';
+        updateQueueItem(item.id, {
+          status: 'FAILED',
+          lastError: errorMsg
+        });
+        failedCount++;
+        results.push({ id: item.id, success: false, message: errorMsg });
+      }
     }
 
-    saveOfflineQueue(queue);
+    return { syncedCount, failedCount, results };
+  } finally {
+    isSyncInProgress = false;
   }
-
-  return { syncedCount, failedCount, results };
 }

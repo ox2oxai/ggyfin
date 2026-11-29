@@ -126,6 +126,7 @@ export default function FieldOfficerPage() {
   const [instConfig, setInstConfig] = useState<InstitutionConfig>(DEFAULT_INSTITUTION_CONFIG);
   const [gatewayConfig, setGatewayConfig] = useState<GatewayConfig>(DEFAULT_GATEWAY_CONFIG);
   const [copiedFieldUpi, setCopiedFieldUpi] = useState(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
 
   const handleSyncQueue = async () => {
     if (isSyncing) return;
@@ -133,14 +134,19 @@ export default function FieldOfficerPage() {
       setIsSyncing(true);
       setSyncSummary(null);
       const res = await syncPendingQueue();
-      if (res.syncedCount > 0 || res.failedCount > 0) {
+      if (res.isLocked) {
+        setSyncSummary('A sync operation is already running in background.');
+      } else if (res.syncedCount > 0 || res.failedCount > 0) {
         setSyncSummary(
-          `Synced ${res.syncedCount} item(s) to CBS cloud.${res.failedCount > 0 ? ` ${res.failedCount} item(s) failed.` : ''}`
+          `Synced ${res.syncedCount} item(s) to CBS cloud.${res.failedCount > 0 ? ` ${res.failedCount} item(s) failed with errors (inspect queue).` : ''}`
         );
         fetchOfficerApplications();
+      } else {
+        setSyncSummary('Queue is clean. All field records are fully synchronized.');
       }
     } catch (err: any) {
       console.error('Queue sync failed:', err);
+      setSyncSummary(`Queue sync failed: ${err?.message || 'Network communication error'}`);
     } finally {
       setIsSyncing(false);
       setOfflineQueue(getOfflineQueue());
@@ -157,10 +163,14 @@ export default function FieldOfficerPage() {
     };
     const handleOffline = () => setIsOnline(false);
     const handleQueueUpdated = () => setOfflineQueue(getOfflineQueue());
+    const handleStorageError = (e: any) => {
+      setStorageError(e?.detail?.message || 'Browser storage limit exceeded. Offline items cannot be saved.');
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     window.addEventListener('nbfc_offline_queue_updated', handleQueueUpdated);
+    window.addEventListener('nbfc_storage_quota_error', handleStorageError as EventListener);
 
     const handleConfigUpdate = () => {
       setInstConfig(getInstitutionConfigSync());
@@ -188,6 +198,7 @@ export default function FieldOfficerPage() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('nbfc_offline_queue_updated', handleQueueUpdated);
+      window.removeEventListener('nbfc_storage_quota_error', handleStorageError as EventListener);
       window.removeEventListener('nbfc_config_updated', handleConfigUpdate);
       window.removeEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
       window.removeEventListener('storage', handleGatewayUpdate);
@@ -248,27 +259,42 @@ export default function FieldOfficerPage() {
         })
       });
 
-      const data = await res.json();
+      let data: any = {};
+      try {
+        data = await res.json();
+      } catch {
+        data = { success: false, message: `Server returned HTTP ${res.status}` };
+      }
+
       if (!res.ok || !data.success) {
-        // Enqueue offline as fallback if server returned error or connectivity dropped
-        const queued = enqueueLoanApplication(payload);
+        const errorMsg = data.message || `Server rejected application (HTTP ${res.status})`;
+        // If explicit HTTP 4xx validation error, surface message to officer immediately so they can fix input
+        if (res.status >= 400 && res.status < 500) {
+          alert(`Application Validation Notice: ${errorMsg}\nPlease review input fields.`);
+          setIsSubmitting(false);
+          return;
+        }
+
+        // For 5xx or server-side transient failures, enqueue offline with explicit error attached
+        const queued = enqueueLoanApplication(payload, errorMsg);
         setSubmitSuccess(true);
         setIsSubmitting(false);
         setOfflineQueue(getOfflineQueue());
-        alert(`Server communication issue. Application safely stored in offline queue (${queued.id}) and will auto-sync.`);
+        alert(`Server Error (${res.status}): ${errorMsg}.\nApplication saved to offline queue (${queued.id}) for automatic retry.`);
         return;
       }
 
       setIsSubmitting(false);
       setSubmitSuccess(true);
       fetchOfficerApplications();
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Network error during application submission, saving offline:', err);
-      const queued = enqueueLoanApplication(payload);
+      const networkErrMsg = err?.message || 'Network disconnected';
+      const queued = enqueueLoanApplication(payload, networkErrMsg);
       setIsSubmitting(false);
       setSubmitSuccess(true);
       setOfflineQueue(getOfflineQueue());
-      alert(`Network disconnected. Application safely stored in offline queue (${queued.id}) and will auto-sync upon reconnection.`);
+      alert(`Network disconnected: ${networkErrMsg}.\nApplication safely stored in offline queue (${queued.id}) and will auto-sync upon reconnection.`);
     }
   };
 
@@ -330,13 +356,31 @@ export default function FieldOfficerPage() {
         })
       });
 
-      const data = await res.json();
+      let data: any = {};
+      try {
+        data = await res.json();
+      } catch {
+        data = { success: false, message: `Server returned HTTP ${res.status}` };
+      }
+
       if (!res.ok || !data.success) {
-        // Enqueue offline as fallback
-        const receipt = enqueueCollectionReceipt(payload);
+        const errorMsg = data.message || `Server rejected collection (HTTP ${res.status})`;
+        // If client error (4xx: account does not exist or validation error), surface to officer immediately
+        if (res.status >= 400 && res.status < 500) {
+          alert(`Collection Error: ${errorMsg}\nPlease check the account number and amount.`);
+          setCollSubmitting(false);
+          return;
+        }
+
+        // For server 5xx or transient issue, enqueue offline with explicit error
+        const receipt = enqueueCollectionReceipt(payload, errorMsg);
         setActiveReceipt(receipt);
         setCollSubmitting(false);
         setOfflineQueue(getOfflineQueue());
+        setCollAmount(4607);
+        setCollUtr('');
+        setCollNotes('');
+        alert(`Server Error (${res.status}): ${errorMsg}.\nCollection receipt ${receipt.receiptNumber} safely saved offline.`);
         return;
       }
 
@@ -361,12 +405,17 @@ export default function FieldOfficerPage() {
       setCollUtr('');
       setCollNotes('');
       fetchOfficerApplications();
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Network error on collection, enqueuing offline:', err);
-      const receipt = enqueueCollectionReceipt(payload);
+      const networkErrMsg = err?.message || 'Network disconnected';
+      const receipt = enqueueCollectionReceipt(payload, networkErrMsg);
       setActiveReceipt(receipt);
       setCollSubmitting(false);
       setOfflineQueue(getOfflineQueue());
+      setCollAmount(4607);
+      setCollUtr('');
+      setCollNotes('');
+      alert(`Network disconnected: ${networkErrMsg}.\nCollection receipt ${receipt.receiptNumber} safely saved in offline ledger.`);
     }
   };
 
@@ -384,6 +433,26 @@ export default function FieldOfficerPage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
+      {/* Storage Quota Warning Banner */}
+      {storageError && (
+        <div className="bg-red-50 border-2 border-red-500 p-4 rounded-2xl flex items-start justify-between gap-3 text-red-950 shadow-sm animate-in fade-in">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-black text-sm">Critical Offline Storage Alert</p>
+              <p className="text-xs text-red-800 mt-0.5">{storageError}</p>
+              <p className="text-[11px] text-red-700 mt-1">Please free up browser storage. Newly enqueued records may be lost on page reload if device storage is exhausted.</p>
+            </div>
+          </div>
+          <button
+            onClick={() => setStorageError(null)}
+            className="text-xs font-bold text-red-700 hover:text-red-900 underline shrink-0 cursor-pointer"
+          >
+            Acknowledge
+          </button>
+        </div>
+      )}
+
       {/* Header Banner */}
       <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>

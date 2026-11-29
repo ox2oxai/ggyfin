@@ -66,6 +66,7 @@ export default function AnalyticsPage() {
   const [cluster, setCluster] = useState('All Operational Branches');
   const [downloadSuccess, setDownloadSuccess] = useState<string | null>(null);
   const [downloadingType, setDownloadingType] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [previewData, setPreviewData] = useState<{ title: string; content: string; filename: string; type: string } | null>(null);
   const [previewLoading, setPreviewLoading] = useState<boolean>(false);
 
@@ -145,6 +146,8 @@ export default function AnalyticsPage() {
   const securityEventsCount = auditEvents.filter((e) => e.category === 'SECURITY_EVENT').length;
 
   const handleDownloadReport = async (exportType: string, filename: string) => {
+    setExportError(null);
+    setDownloadSuccess(null);
     try {
       setDownloadingType(exportType);
       const res = await fetch(`/api/analytics/export?type=${exportType}&cycleDate=2026-11-30`);
@@ -162,71 +165,28 @@ export default function AnalyticsPage() {
         setDownloadSuccess(filename);
         setTimeout(() => setDownloadSuccess(null), 4000);
         return;
+      } else {
+        let errorMsg = `Server returned HTTP ${res.status}`;
+        try {
+          const errData = await res.json();
+          if (errData && errData.message) {
+            errorMsg = errData.message;
+          }
+        } catch {
+          // ignore json parse error
+        }
+        setExportError(`Unable to export ${filename}: ${errorMsg}. Live regulatory records could not be generated.`);
       }
-    } catch (err) {
-      console.warn('[Analytics Export] API download error, triggering fallback:', err);
+    } catch (err: any) {
+      console.error('[Analytics Export] API download error:', err);
+      setExportError(`Network error while downloading ${filename}: ${err?.message || 'Check network connection'}`);
     } finally {
       setDownloadingType(null);
     }
-
-    // Fallback client-side generation
-    let csvContent = '';
-    if (exportType === 'DAILY_COLLECTION' || exportType === 'daily') {
-      csvContent = [
-        'Account Number,Borrower Name,Phone,Village/Taluk,EMI Due (INR),Due Date,Assigned Field Officer,Status',
-        '2020520000000010,"Anandi Devi Gowda",9845012345,"Maddur, Mandya",4607.00,2026-11-30,"Field Officer Ramesh (Branch 2020)",PENDING',
-        '2020520000000011,"Parvathamma K.",9845012346,"Shivaji Chowk, Maddur",4501.00,2026-11-30,"Field Officer Ramesh (Branch 2020)",PENDING',
-        '2020520000000012,"Lakshmi Bai",9741054321,"Crafts Colony, Channapatna",5448.00,2026-11-30,"Field Officer Suresh (Branch 2020)",COLLECTED',
-        '2020520000000013,"Basavaraju M.",9880011223,"Hunsur, Mysuru",5018.00,2026-11-30,"Field Officer Mahesh (Branch 2020)",PENDING'
-      ].join('\n');
-    } else if (exportType === 'CIBIL_TUDF') {
-      csvContent = [
-        'HD|NBFC002020|GGY FINANCE PVT LTD|20261130|20261130120000|TUDFv2.0',
-        'PR|CIF20260010|ANANDI DEVI GOWDA|19880512|2|XXXX-XXXX-1234|ABCDE1234F|NA|9845012345',
-        'PA|CIF20260010|House #42, Main Road|Maddur|Mandya|29|571428|01',
-        'AC|CIF20260010|2020520000000010|52|1|20260115|50000.00|35000.00|0.00|0|000|4607.00|03|20261110|4607.00|01',
-        'TR|1|50000.00|35000.00|0.00|END_OF_BATCH'
-      ].join('\n');
-    } else if (exportType === 'EQUIFAX_XML') {
-      csvContent = `<?xml version="1.0" encoding="UTF-8"?>
-<EquifaxCreditReportBatch xmlns="http://services.equifax.in/mfi/2026">
-  <Header>
-    <MemberID>NBFC002020</MemberID>
-    <MemberName>GGY FINANCE PVT LTD</MemberName>
-    <CycleDate>2026-11-30</CycleDate>
-    <TotalRecords>1</TotalRecords>
-  </Header>
-  <Summary>
-    <TotalOutstandingBalance>35000.00</TotalOutstandingBalance>
-  </Summary>
-</EquifaxCreditReportBatch>`;
-    } else {
-      csvContent = [
-        'GGY Finance - Monthly Asset Quality & NPA Classification Report (Micro-Lending Portfolio)',
-        `Period: ${period} | Region: ${cluster}`,
-        'Asset Classification,Days Past Due (DPD),Account Count,Total Exposure (INR),Portfolio Share (%),Statutory Provisioning Rate',
-        'Standard (Current),0 Days,4,234000.00,100.00%,0.25%',
-        'SMA-0 (Early Stress),1-30 Days,0,0.00,0.00%,0.25%',
-        'SMA-1 (Medium Stress),31-60 Days,0,0.00,0.00%,5.00%',
-        'SMA-2 (High Stress),61-90 Days,0,0.00,0.00%,10.00%',
-        'Gross NPA (Sub-Standard),> 90 Days,0,0.00,0.00%,15.00%'
-      ].join('\n');
-    }
-
-    const blob = new Blob([csvContent], { type: filename.endsWith('.xml') ? 'application/xml' : 'text/plain;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    setDownloadSuccess(filename);
-    setTimeout(() => setDownloadSuccess(null), 4000);
   };
 
   const handlePreviewReport = async (exportType: string, title: string, filename: string) => {
+    setExportError(null);
     try {
       setPreviewLoading(true);
       const res = await fetch(`/api/analytics/export?type=${exportType}&cycleDate=2026-11-30`);
@@ -234,22 +194,18 @@ export default function AnalyticsPage() {
         const text = await res.text();
         setPreviewData({ title, content: text, filename, type: exportType });
       } else {
-        throw new Error('Preview fetch returned non-200');
+        let errorMsg = `Server returned HTTP ${res.status}`;
+        try {
+          const errData = await res.json();
+          if (errData && errData.message) {
+            errorMsg = errData.message;
+          }
+        } catch {}
+        setExportError(`Unable to load preview for ${title}: ${errorMsg}.`);
       }
-    } catch {
-      let mockContent = '';
-      if (exportType === 'CIBIL_TUDF') {
-        mockContent = [
-          'HD|NBFC002020|GGY FINANCE PVT LTD|20261130|20261130120000|TUDFv2.0',
-          'PR|CIF20260010|ANANDI DEVI GOWDA|19880512|2|XXXX-XXXX-1234|ABCDE1234F|KA/04/023/123456|9845012345',
-          'PA|CIF20260010|House #42, Main Road|Maddur|Mandya|29|571428|01',
-          'AC|CIF20260010|2020520000000010|52|1|20260115|50000.00|35000.00|0.00|0|000|4607.00|03|20261110|4607.00|01',
-          'TR|1|50000.00|35000.00|0.00|END_OF_BATCH'
-        ].join('\n');
-      } else {
-        mockContent = 'RESERVE BANK OF INDIA - DEPARTMENT OF SUPERVISION\nFORM SBR-BL: RETURN ON ASSET CLASSIFICATION\nNBFC Name: GGY FINANCE PRIVATE LIMITED\nRegistration Certificate No: N-14.03291\nReturn Period Ended: 2026-11-30\n\nStandard (Current),0 Days,4,234000,0.25%,585\nCapital Adequacy Ratio (CRAR Tier 1 Minimum: 15.00%): 24.8%';
-      }
-      setPreviewData({ title, content: mockContent, filename, type: exportType });
+    } catch (err: any) {
+      console.error('[Analytics Preview] Preview error:', err);
+      setExportError(`Network error while loading preview for ${title}: ${err?.message || 'Check network connection'}`);
     } finally {
       setPreviewLoading(false);
     }
@@ -303,6 +259,21 @@ export default function AnalyticsPage() {
         <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           <span>Report successfully exported to your downloads: <strong>{downloadSuccess}</strong></span>
+        </div>
+      )}
+
+      {exportError && (
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-center justify-between gap-2 shadow-xs">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span><strong>Export Notice:</strong> {exportError}</span>
+          </div>
+          <button
+            onClick={() => setExportError(null)}
+            className="text-rose-700 hover:text-rose-900 font-bold px-2 py-0.5 text-[11px] rounded hover:bg-rose-100 transition-colors cursor-pointer"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 

@@ -25,6 +25,14 @@ export interface DispatchNotificationOptions {
   language?: 'en' | 'kn';
 }
 
+export interface WebhookDispatchResult {
+  attempted: boolean;
+  success: boolean;
+  statusCode?: number;
+  targetUrl?: string;
+  error?: string;
+}
+
 export interface DispatchedNotificationResult {
   success: boolean;
   messageId: string;
@@ -36,6 +44,7 @@ export interface DispatchedNotificationResult {
   dispatchedAt: string;
   auditLogged: boolean;
   webhookDispatched?: boolean;
+  webhookResult?: WebhookDispatchResult;
 }
 
 export interface BorrowerNotificationRecord {
@@ -71,16 +80,20 @@ export async function dispatchCoreBankingWebhook(
   eventType: string,
   payload: any,
   config?: GatewayConfig
-): Promise<boolean> {
+): Promise<WebhookDispatchResult> {
   const cfg = config || getGatewayConfigSync();
-  if (!isWebhookConfigured(cfg)) return false;
+  if (!isWebhookConfigured(cfg)) {
+    return { attempted: false, success: false, error: 'Webhooks are not configured' };
+  }
 
   const isLoanEvent = eventType.includes('LOAN') || eventType.includes('SANCTION');
   const targetUrl = isLoanEvent
     ? (cfg.webhooks.loanEventsUrl || cfg.webhooks.repaymentEventsUrl)
     : (cfg.webhooks.repaymentEventsUrl || cfg.webhooks.loanEventsUrl);
 
-  if (!targetUrl || targetUrl.trim() === '') return false;
+  if (!targetUrl || targetUrl.trim() === '') {
+    return { attempted: false, success: false, error: 'Target webhook URL is empty' };
+  }
 
   const bodyString = JSON.stringify({
     event: eventType,
@@ -109,10 +122,22 @@ export async function dispatchCoreBankingWebhook(
       signal: controller.signal
     });
     clearTimeout(timeoutId);
-    return res.ok;
-  } catch (err) {
-    console.warn(`[Webhook] Dispatch to ${targetUrl} failed:`, err);
-    return false;
+    return {
+      attempted: true,
+      success: res.ok,
+      statusCode: res.status,
+      targetUrl,
+      error: res.ok ? undefined : `Webhook endpoint returned HTTP ${res.status}`
+    };
+  } catch (err: any) {
+    const errorMsg = err?.name === 'AbortError' ? 'Webhook dispatch timed out after 3500ms' : (err?.message || 'Network error');
+    console.warn(`[Webhook] Dispatch to ${targetUrl} failed:`, errorMsg);
+    return {
+      attempted: true,
+      success: false,
+      targetUrl,
+      error: errorMsg
+    };
   }
 }
 
@@ -171,8 +196,28 @@ export async function dispatchBorrowerNotification(
     dispatchedAt
   };
 
+  // Trigger outgoing webhook if enabled and configured before recording audit log
+  let webhookResult: WebhookDispatchResult | undefined;
+  if (isWebhookConfigured(cfg)) {
+    try {
+      webhookResult = await dispatchCoreBankingWebhook(opts.eventType, payload, cfg);
+      webhookDispatched = webhookResult.success;
+    } catch (whErr: any) {
+      webhookResult = {
+        attempted: true,
+        success: false,
+        error: whErr?.message || 'Webhook dispatch error'
+      };
+      console.warn('[Notification] Webhook dispatch error:', whErr);
+    }
+  }
+
   try {
     const supabase = getSupabaseAdminClient();
+    const webhookStatusStr = webhookResult?.attempted
+      ? ` | Webhook: ${webhookResult.success ? `SUCCESS (HTTP ${webhookResult.statusCode})` : `FAILED (${webhookResult.error})`}`
+      : '';
+
     const { error } = await supabase.from('audit_logs').insert({
       action: 'NOTIFICATION_DISPATCHED',
       entity_type: 'COMMUNICATIONS_GATEWAY',
@@ -180,24 +225,18 @@ export async function dispatchBorrowerNotification(
       category: 'OPERATIONAL_BANKING_EVENT',
       payload_after: {
         ...payload,
-        details: `Statutory ${opts.eventType} alert delivered to +91-${cleanPhone} via [${channels.join(', ')}]`
+        webhook: webhookResult || { attempted: false },
+        details: `Statutory ${opts.eventType} alert delivered to +91-${cleanPhone} via [${channels.join(', ')}]${webhookStatusStr}`
       }
     });
 
     if (!error) {
       auditLogged = true;
+    } else {
+      console.error('[Notification] Failed to append audit log to Supabase:', error);
     }
   } catch (err) {
     console.warn('[Notification] Failed to append audit log to Supabase:', err);
-  }
-
-  // Trigger outgoing webhook if enabled and configured
-  if (isWebhookConfigured(cfg)) {
-    try {
-      webhookDispatched = await dispatchCoreBankingWebhook(opts.eventType, payload, cfg);
-    } catch (whErr) {
-      console.warn('[Notification] Webhook dispatch warning:', whErr);
-    }
   }
 
   return {
@@ -210,7 +249,8 @@ export async function dispatchBorrowerNotification(
     channels,
     dispatchedAt,
     auditLogged,
-    webhookDispatched
+    webhookDispatched,
+    webhookResult
   };
 }
 

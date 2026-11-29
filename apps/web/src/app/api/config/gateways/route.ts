@@ -65,7 +65,7 @@ export async function POST(request: Request) {
 
     // Persist immutable audit record in Supabase
     try {
-      await supabase.from('audit_logs').insert({
+      const { error: insertError } = await supabase.from('audit_logs').insert({
         category: 'INTENDED_ADMIN_UPDATE',
         action: 'GATEWAY_CONFIG_UPDATED',
         actor_staff_number: '202010',
@@ -76,8 +76,20 @@ export async function POST(request: Request) {
         ip: '127.0.0.1',
         payload_after: merged
       });
-    } catch (dbErr) {
-      console.warn('[API /api/config/gateways] Database persistence warning:', dbErr);
+
+      if (insertError) {
+        console.error('[API /api/config/gateways] Database persistence error:', insertError);
+        return NextResponse.json(
+          { success: false, message: `Database error persisting gateways: ${insertError.message}` },
+          { status: 500, headers: NO_CACHE_HEADERS }
+        );
+      }
+    } catch (dbErr: any) {
+      console.error('[API /api/config/gateways] Database persistence exception:', dbErr);
+      return NextResponse.json(
+        { success: false, message: `Database connection error: ${dbErr?.message || dbErr}` },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
     }
 
     return NextResponse.json(
