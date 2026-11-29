@@ -80,8 +80,14 @@ export async function GET(request: Request) {
       );
     }
 
-    const allAccounts = accounts || [];
-    const allTxns = transactions || [];
+    // Exclude test automation entities from regulatory bureau exports
+    const allAccounts = (accounts || []).filter((a: any) => {
+      const cust = Array.isArray(a.customers) ? a.customers[0] : a.customers;
+      if (a.account_number?.startsWith('TEST_')) return false;
+      if (cust?.cif_number?.startsWith('TEST_') || cust?.full_name?.includes('[TEST') || cust?.phone?.startsWith('999990')) return false;
+      return true;
+    });
+    const allTxns = (transactions || []).filter((t: any) => !t.txn_ref_number?.startsWith('TXN_TEST_'));
 
     // Map database accounts to standard CreditBureauBorrowerProfile
     const profiles: CreditBureauBorrowerProfile[] = allAccounts.map((a: any) => {

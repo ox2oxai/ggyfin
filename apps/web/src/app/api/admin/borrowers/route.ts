@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('q') || '';
+    const includeTest = searchParams.get('includeTest') === 'true';
 
     let query = supabase
       .from('customers')
@@ -56,6 +57,10 @@ export async function GET(request: Request) {
         )
       `)
       .order('created_at', { ascending: false });
+
+    if (!includeTest) {
+      query = query.not('cif_number', 'like', 'TEST_%').not('full_name', 'like', '%[TEST%');
+    }
 
     if (search) {
       query = query.or(`full_name.ilike.%${search}%,phone.ilike.%${search}%,cif_number.ilike.%${search}%`);

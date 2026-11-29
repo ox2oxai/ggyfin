@@ -1,0 +1,60 @@
+import { NextResponse } from 'next/server';
+import { purgeTestData } from '../../../../lib/test-isolation';
+import { getSupabaseAdminClient } from '../../../../lib/supabase';
+
+export const dynamic = 'force-dynamic';
+
+const NO_CACHE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  Pragma: 'no-cache',
+  Expires: '0'
+};
+
+export async function POST(request: Request) {
+  try {
+    let body: any = {};
+    try {
+      body = await request.json();
+    } catch {
+      // empty body
+    }
+
+    const { testRunId } = body;
+    const summary = await purgeTestData(testRunId);
+
+    // Record immutable audit event of test purge
+    try {
+      const supabase = getSupabaseAdminClient();
+      await supabase.from('audit_logs').insert({
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'TEST_DATA_PURGED',
+        actor_staff_number: '202010',
+        actor_username: 'it_superadmin',
+        actor_role: 'SUPER_ADMIN_IT',
+        entity_type: 'TEST_SUITE_ENGINE',
+        entity_id: testRunId || 'ALL_TEST_DATA',
+        ip: '127.0.0.1',
+        payload_after: {
+          ...summary,
+          details: `Tech Admin triggered test residue purge: ${summary.message}`
+        }
+      });
+    } catch (auditErr) {
+      console.warn('[API /api/test-suite/purge] Audit log insert warning:', auditErr);
+    }
+
+    return NextResponse.json(
+      {
+        success: summary.success,
+        summary
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
+  } catch (err: any) {
+    console.error('[API /api/test-suite/purge] Purge error:', err);
+    return NextResponse.json(
+      { success: false, message: `Purge error: ${err?.message || err}` },
+      { status: 500, headers: NO_CACHE_HEADERS }
+    );
+  }
+}

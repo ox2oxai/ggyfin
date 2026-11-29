@@ -52,9 +52,10 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, message: 'Analytics query failed' }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
-    const allAccounts = accounts || [];
+    const allAccounts = (accounts || []).filter((a: any) => !a.account_number?.startsWith('TEST_'));
     const activeAccounts = allAccounts.filter((a) => a.status === 'ACTIVE');
-    const allTxns = txns || [];
+    const allTxns = (txns || []).filter((t: any) => !(t.notes && t.notes.includes('TR_')));
+    const realCustomers = (customers || []).filter((c: any) => !(c.id && String(c.id).startsWith('TEST_')));
 
     // 1. Gross AUM (Active Loans Current Balance)
     const grossAum = activeAccounts.reduce((sum, a) => sum + Number(a.current_balance || 0), 0);
@@ -63,8 +64,8 @@ export async function GET(request: Request) {
     const activeBorrowersCount = activeAccounts.length;
 
     // 3. Women Borrower Ratio
-    const femaleCustCount = (customers || []).filter((c) => (c.gender || '').toUpperCase() === 'FEMALE').length;
-    const totalCustCount = (customers || []).length;
+    const femaleCustCount = realCustomers.filter((c) => (c.gender || '').toUpperCase() === 'FEMALE').length;
+    const totalCustCount = realCustomers.length;
     const womenRatio = totalCustCount > 0 ? Math.round((femaleCustCount / totalCustCount) * 100) : 80;
 
     // 4. Collections and Turnover

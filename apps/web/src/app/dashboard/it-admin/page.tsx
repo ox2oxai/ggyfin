@@ -80,7 +80,11 @@ import {
   TrendingUp,
   CreditCard,
   Webhook,
-  Power
+  Power,
+  FlaskConical,
+  Play,
+  ChevronDown,
+  ChevronRight
 } from 'lucide-react';
 
 export interface BorrowerRecord {
@@ -161,7 +165,17 @@ interface AuditEvent {
 const DEFAULT_SUPER_ADMIN_STAFF: StaffUser[] = DEFAULT_STAFF_DIRECTORY as StaffUser[];
 
 export default function SuperAdminItDashboard() {
-  const [activeTab, setActiveTab] = useState<'staff' | 'institution' | 'schemes' | 'branches' | 'gateways' | 'telemetry' | 'mutual-funds' | 'borrowers'>('institution');
+  const [activeTab, setActiveTab] = useState<'staff' | 'institution' | 'schemes' | 'branches' | 'gateways' | 'telemetry' | 'mutual-funds' | 'borrowers' | 'regression'>('institution');
+  
+  // Regression Test Suite & Test Data Isolation State
+  const [regressionCatalog, setRegressionCatalog] = useState<any[]>([]);
+  const [regressionResult, setRegressionResult] = useState<any | null>(null);
+  const [isRunningRegression, setIsRunningRegression] = useState(false);
+  const [isPurgingResidue, setIsPurgingResidue] = useState(false);
+  const [autoPurgeResidue, setAutoPurgeResidue] = useState(true);
+  const [expandedSuites, setExpandedSuites] = useState<{ [key: string]: boolean }>({});
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('ALL');
+
   const [borrowersList, setBorrowersList] = useState<BorrowerRecord[]>([]);
   const [borrowerSearch, setBorrowerSearch] = useState('');
   const [isLoadingBorrowers, setIsLoadingBorrowers] = useState(false);
@@ -585,6 +599,88 @@ export default function SuperAdminItDashboard() {
     setActionErrorMsg(msg);
     setActionSuccessMsg('');
     setTimeout(() => setActionErrorMsg(''), 5000);
+  };
+
+  // Regression Test Suite Handlers
+  const loadRegressionCatalog = async () => {
+    try {
+      const res = await fetch('/api/test-suite/run');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.suites)) {
+          setRegressionCatalog(data.suites);
+        }
+      }
+    } catch (err) {
+      console.warn('[Regression] Failed to load test catalog:', err);
+    }
+  };
+
+  const handleRunRegression = async (suiteId?: string) => {
+    setIsRunningRegression(true);
+    setActionErrorMsg('');
+    try {
+      const res = await fetch('/api/test-suite/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ suiteId, autoPurge: autoPurgeResidue })
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.result) {
+        setRegressionResult(data.result);
+        const exp: { [key: string]: boolean } = {};
+        data.result.suites.forEach((s: any) => { exp[s.id] = true; });
+        setExpandedSuites(exp);
+
+        if (data.result.pass) {
+          notifySuccess(`Regression execution complete! All ${data.result.totalTests} tests passed cleanly in ${data.result.durationMs}ms with zero broken invariants.`);
+        } else {
+          notifyError(`Regression alert: ${data.result.failedCount} test(s) failed out of ${data.result.totalTests}. Inspect diagnostics below.`);
+        }
+      } else {
+        throw new Error(data.message || 'Regression runner execution failed');
+      }
+    } catch (err: any) {
+      notifyError(`Regression suite error: ${err?.message || 'Server connection issue'}`);
+    } finally {
+      setIsRunningRegression(false);
+    }
+  };
+
+  const handlePurgeTestResidue = async () => {
+    if (!window.confirm('Are you sure you want to purge all test records from the database and local caches? Production data will remain 100% untouched.')) {
+      return;
+    }
+    setIsPurgingResidue(true);
+    try {
+      const res = await fetch('/api/test-suite/purge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.summary) {
+        notifySuccess(data.summary.message);
+        if (regressionResult) {
+          setRegressionResult({
+            ...regressionResult,
+            purgedResidueCount: (regressionResult.purgedResidueCount || 0) + (data.summary.purgedCounts?.customers || 0)
+          });
+        }
+      } else {
+        throw new Error(data.message || 'Purge failed');
+      }
+    } catch (err: any) {
+      notifyError(`Test residue purge error: ${err?.message || 'Connection error'}`);
+    } finally {
+      setIsPurgingResidue(false);
+    }
+  };
+
+  const toggleSuiteExpansion = (suiteId: string) => {
+    setExpandedSuites((prev) => ({
+      ...prev,
+      [suiteId]: !prev[suiteId]
+    }));
   };
 
   // Institution Profile & Branding Handlers
@@ -1336,6 +1432,21 @@ export default function SuperAdminItDashboard() {
         >
           <BadgeCheck className="w-4 h-4" />
           <span>Borrower Provisioning ({borrowersList.length})</span>
+        </button>
+
+        <button
+          onClick={() => {
+            setActiveTab('regression');
+            loadRegressionCatalog();
+          }}
+          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
+            activeTab === 'regression'
+              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-black'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <FlaskConical className="w-4 h-4" />
+          <span>Regression Test Suite</span>
         </button>
       </div>
 
@@ -3040,6 +3151,338 @@ export default function SuperAdminItDashboard() {
                     ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ======================================================== */}
+      {/* TAB 9: REGRESSION TEST SUITE & SYSTEM HEALTH ENGINE */}
+      {/* ======================================================== */}
+      {activeTab === 'regression' && (
+        <section className="space-y-6">
+          {/* Header Card */}
+          <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-xs space-y-6">
+            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 pb-4 border-b border-slate-100">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-700 bg-purple-50 px-2.5 py-1 rounded-full border border-purple-200 mb-2">
+                  <FlaskConical className="w-3.5 h-3.5 text-purple-600" />
+                  <span>Continuous Verification &amp; Test Isolation Engine • RBI &amp; DPDP Invariant Assurance</span>
+                </div>
+                <h3 className="text-xl sm:text-2xl font-black text-slate-900 flex items-center gap-2">
+                  Automated Regression Test Suite
+                </h3>
+                <p className="text-xs text-slate-500 mt-1 max-w-2xl">
+                  Run comprehensive regression test suites covering all Core Banking, regulatory, encryption, and gateway domains.
+                  All automated runs use strictly isolated <code className="font-mono text-purple-700 bg-purple-50 px-1 py-0.5 rounded">TR_...</code> identifiers
+                  and non-routable phone blocks with zero production data mixing.
+                </p>
+              </div>
+
+              {/* Action Controls */}
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={isRunningRegression || isPurgingResidue}
+                  onClick={() => handleRunRegression()}
+                  className="px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-black rounded-xl text-xs flex items-center gap-2 shadow-md shadow-purple-500/20 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {isRunningRegression ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>Executing Test Suites...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4 fill-current" />
+                      <span>Run Full Regression Suite</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isRunningRegression || isPurgingResidue}
+                  onClick={handlePurgeTestResidue}
+                  className="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isPurgingResidue ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin text-rose-600" />
+                      <span>Purging...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-4 h-4 text-rose-600" />
+                      <span>Purge Test Residue</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Auto-Purge Toggle & Isolation Notice */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 text-xs bg-slate-50 p-4 rounded-2xl border border-slate-200/70">
+              <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={autoPurgeResidue}
+                  onChange={(e) => setAutoPurgeResidue(e.target.checked)}
+                  className="w-4 h-4 text-purple-600 rounded border-slate-300 focus:ring-purple-500 cursor-pointer"
+                />
+                <span>Automatically sweep &amp; purge test artifacts upon test run completion</span>
+              </label>
+
+              <div className="flex items-center gap-2 text-[11px] text-emerald-800 font-bold bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
+                <Shield className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Zero Production Contamination Guard Active</span>
+              </div>
+            </div>
+
+            {/* Scorecard KPI Grid */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className={`p-4 rounded-2xl border shadow-xs ${
+                regressionResult
+                  ? regressionResult.pass
+                    ? 'bg-emerald-50/70 border-emerald-200'
+                    : 'bg-rose-50/70 border-rose-200'
+                  : 'bg-slate-50 border-slate-200'
+              }`}>
+                <span className="text-[10px] font-bold uppercase text-slate-500 block">Overall Suite Status</span>
+                <div className="flex items-center gap-1.5 mt-1">
+                  {regressionResult ? (
+                    regressionResult.pass ? (
+                      <>
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                        <span className="text-base font-black text-emerald-900">100% HEALTHY</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+                        <span className="text-base font-black text-rose-900">REGRESSION DETECTED</span>
+                      </>
+                    )
+                  ) : (
+                    <>
+                      <Clock className="w-5 h-5 text-slate-400 shrink-0" />
+                      <span className="text-base font-black text-slate-700">READY TO EXECUTE</span>
+                    </>
+                  )}
+                </div>
+                <span className="text-[10px] text-slate-500 font-medium block mt-1">
+                  {regressionResult ? `Run ID: ${regressionResult.runId}` : '10 suites loaded in registry'}
+                </span>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 shadow-xs">
+                <span className="text-[10px] font-bold uppercase text-slate-500 block">Test Invariants Passed</span>
+                <div className="text-xl font-black text-slate-900 mt-1">
+                  {regressionResult ? (
+                    <span className="text-emerald-700">{regressionResult.passedCount} / {regressionResult.totalTests}</span>
+                  ) : (
+                    <span>{regressionCatalog.reduce((sum: number, s: any) => sum + (s.testCount || 0), 0) || 27} Invariants</span>
+                  )}
+                </div>
+                <span className="text-[10px] text-slate-500 font-medium block mt-1">
+                  {regressionResult ? `${regressionResult.failedCount} failures` : 'All critical invariants'}
+                </span>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 shadow-xs">
+                <span className="text-[10px] font-bold uppercase text-slate-500 block">Execution Latency</span>
+                <div className="text-xl font-black text-slate-900 mt-1 font-mono">
+                  {regressionResult ? `${regressionResult.durationMs} ms` : '—'}
+                </div>
+                <span className="text-[10px] text-slate-500 font-medium block mt-1">
+                  Real-time assertion timing
+                </span>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 shadow-xs">
+                <span className="text-[10px] font-bold uppercase text-slate-500 block">Test Residue Cleared</span>
+                <div className="text-xl font-black text-purple-700 mt-1 font-mono">
+                  {regressionResult ? `${regressionResult.purgedResidueCount || 0} entities` : '0 residue'}
+                </div>
+                <span className="text-[10px] text-slate-500 font-medium block mt-1">
+                  Automated teardown verification
+                </span>
+              </div>
+            </div>
+
+            {/* Category Filter Bar */}
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+              <span className="text-xs font-bold text-slate-500 mr-1">Filter by Domain:</span>
+              {['ALL', 'Security & Access Control', 'Core Banking & Ledger', 'Regulatory Compliance', 'External Integrations', 'Financial Core', 'Investments & Wealth', 'Security & Encryption', 'Workflow & Dual Controls', 'Field Operations', 'End-to-End Core Banking'].map((cat) => (
+                <button
+                  key={cat}
+                  onClick={() => setSelectedCategoryFilter(cat)}
+                  className={`px-3 py-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    selectedCategoryFilter === cat
+                      ? 'bg-purple-600 text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {cat === 'ALL' ? 'All Domains' : cat}
+                </button>
+              ))}
+            </div>
+
+            {/* Registered Test Suites List */}
+            <div className="space-y-4">
+              {(regressionResult ? regressionResult.suites : regressionCatalog)
+                .filter((s: any) => selectedCategoryFilter === 'ALL' || s.category === selectedCategoryFilter)
+                .map((suite: any) => {
+                  const isExpanded = !!expandedSuites[suite.id];
+                  const hasRun = regressionResult && suite.totalTests !== undefined;
+                  const isSuitePassing = hasRun ? suite.pass : true;
+
+                  return (
+                    <div
+                      key={suite.id}
+                      className={`rounded-2xl border transition-all ${
+                        hasRun
+                          ? isSuitePassing
+                            ? 'bg-white border-slate-200 shadow-xs'
+                            : 'bg-rose-50/30 border-rose-300 shadow-xs'
+                          : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      {/* Suite Header Accordion Trigger */}
+                      <div
+                        onClick={() => toggleSuiteExpansion(suite.id)}
+                        className="p-4 sm:p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 cursor-pointer hover:bg-slate-50/60 rounded-2xl transition-colors"
+                      >
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            className="p-1 rounded-lg hover:bg-slate-200 text-slate-600 transition-colors"
+                          >
+                            {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                          </button>
+
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <h4 className="text-sm font-black text-slate-900">{suite.name}</h4>
+                              <span className="text-[10px] font-bold px-2 py-0.5 bg-slate-100 text-slate-700 rounded-full border border-slate-200">
+                                {suite.category}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-500 mt-0.5">{suite.description}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3 self-end sm:self-center">
+                          {hasRun ? (
+                            <>
+                              <span className="text-xs font-mono text-slate-500 font-bold">{suite.durationMs} ms</span>
+                              <span className={`text-xs font-black px-2.5 py-1 rounded-full flex items-center gap-1.5 ${
+                                isSuitePassing
+                                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                  : 'bg-rose-100 text-rose-800 border border-rose-200'
+                              }`}>
+                                {isSuitePassing ? (
+                                  <>
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>{suite.passedTests} / {suite.totalTests} Passed</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                                    <span>{suite.failedTests} Failed</span>
+                                  </>
+                                )}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
+                              {suite.testCount || (suite.tests ? suite.tests.length : 0)} Tests
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={isRunningRegression}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRunRegression(suite.id);
+                            }}
+                            className="px-2.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 font-bold rounded-lg text-xs flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Play className="w-3 h-3 fill-current" />
+                            <span>Run Suite</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Expanded Test Cases */}
+                      {isExpanded && (
+                        <div className="px-5 pb-5 pt-1 border-t border-slate-100 space-y-2.5">
+                          {(suite.tests || []).map((test: any) => {
+                            const hasTestRun = test.pass !== undefined;
+                            return (
+                              <div
+                                key={test.id}
+                                className={`p-3 rounded-xl border text-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 ${
+                                  hasTestRun
+                                    ? test.pass
+                                      ? 'bg-emerald-50/40 border-emerald-100'
+                                      : 'bg-rose-50 border-rose-200'
+                                    : 'bg-slate-50/80 border-slate-200/60'
+                                }`}
+                              >
+                                <div>
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono text-[10px] text-slate-400 font-bold">{test.id}</span>
+                                    <span className="font-bold text-slate-800">{test.name}</span>
+                                  </div>
+                                  {test.assertionDetails && (
+                                    <p className="text-[11px] text-slate-500 mt-1 font-mono">
+                                      ✔ {test.assertionDetails}
+                                    </p>
+                                  )}
+                                  {test.error && (
+                                    <p className="text-[11px] text-rose-700 font-bold mt-1 font-mono">
+                                      ✖ {test.error}
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-2 self-end sm:self-center">
+                                  {hasTestRun ? (
+                                    <>
+                                      <span className="text-[10px] font-mono text-slate-500 font-bold">{test.durationMs} ms</span>
+                                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                                        test.pass
+                                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                          : 'bg-rose-100 text-rose-800 border border-rose-200'
+                                      }`}>
+                                        {test.pass ? 'PASS' : 'FAIL'}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="text-[10px] font-bold text-slate-400">PENDING</span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+
+            {/* Extensibility & Developer Guide */}
+            <div className="bg-gradient-to-r from-purple-50 to-indigo-50 p-5 rounded-2xl border border-purple-200 text-xs text-purple-950 space-y-2">
+              <div className="flex items-center gap-2 font-black text-purple-900">
+                <FileCode className="w-4 h-4 text-purple-600" />
+                <span>Extensible Test Architecture: Adding Coverage for New Features</span>
+              </div>
+              <p className="text-slate-600 leading-relaxed font-normal">
+                To guarantee zero regressions when developing any new banking capability, add a <code className="font-mono bg-purple-100/60 px-1 py-0.5 rounded font-bold">TestSuite</code> to <code className="font-mono bg-purple-100/60 px-1 py-0.5 rounded font-bold">apps/web/src/lib/regression-suite/registry.ts</code>.
+                Any new suite registered is automatically integrated into this Tech Admin runner and verified during pre-deployment checks.
+              </p>
             </div>
           </div>
         </section>
