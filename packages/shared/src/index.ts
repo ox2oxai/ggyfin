@@ -12,4 +12,5 @@ export * from './validation.js';
 export * from './mutual-fund.js';
 export * from './credit-bureau.dto.js';
 export * from './credit-bureau.js';
+export * from './gateway.dto.js';
 

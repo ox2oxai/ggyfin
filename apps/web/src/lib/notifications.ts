@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import {
   NotificationEventType,
   NotificationChannel,
@@ -6,6 +7,13 @@ import {
   TraiDltTemplateConfig
 } from '@nbfc/shared';
 import { getSupabaseAdminClient } from './supabase';
+import {
+  getGatewayConfigSync,
+  isSmsConfigured,
+  isWhatsAppConfigured,
+  isWebhookConfigured,
+  GatewayConfig
+} from './gateway-config';
 
 export interface DispatchNotificationOptions {
   recipientPhone: string; // 10-digit mobile
@@ -27,6 +35,7 @@ export interface DispatchedNotificationResult {
   channels: NotificationChannel[];
   dispatchedAt: string;
   auditLogged: boolean;
+  webhookDispatched?: boolean;
 }
 
 export interface BorrowerNotificationRecord {
@@ -55,14 +64,70 @@ export function formatDltTemplate(template: TraiDltTemplateConfig, vars: Record<
 }
 
 /**
+ * Dispatches an external JSON webhook to configured third-party Core Banking / ERP systems
+ * with an optional HMAC-SHA256 integrity signature.
+ */
+export async function dispatchCoreBankingWebhook(
+  eventType: string,
+  payload: any,
+  config?: GatewayConfig
+): Promise<boolean> {
+  const cfg = config || getGatewayConfigSync();
+  if (!isWebhookConfigured(cfg)) return false;
+
+  const isLoanEvent = eventType.includes('LOAN') || eventType.includes('SANCTION');
+  const targetUrl = isLoanEvent
+    ? (cfg.webhooks.loanEventsUrl || cfg.webhooks.repaymentEventsUrl)
+    : (cfg.webhooks.repaymentEventsUrl || cfg.webhooks.loanEventsUrl);
+
+  if (!targetUrl || targetUrl.trim() === '') return false;
+
+  const bodyString = JSON.stringify({
+    event: eventType,
+    timestamp: new Date().toISOString(),
+    institution: 'GGY Finance',
+    data: payload
+  });
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'User-Agent': 'GGY-CoreBanking-Webhook/1.0'
+  };
+
+  if (cfg.webhooks.secret && cfg.webhooks.secret.trim() !== '') {
+    const signature = crypto.createHmac('sha256', cfg.webhooks.secret.trim()).update(bodyString).digest('hex');
+    headers['X-GGY-Signature'] = `sha256=${signature}`;
+  }
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch(targetUrl, {
+      method: 'POST',
+      headers,
+      body: bodyString,
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    return res.ok;
+  } catch (err) {
+    console.warn(`[Webhook] Dispatch to ${targetUrl} failed:`, err);
+    return false;
+  }
+}
+
+/**
  * Dispatches statutory SMS and WhatsApp notification, and records audit trail in Supabase.
+ * Respects dynamic gateway configurations and conditionally triggers webhooks.
  */
 export async function dispatchBorrowerNotification(
   opts: DispatchNotificationOptions
 ): Promise<DispatchedNotificationResult> {
+  const cfg = getGatewayConfigSync();
+
   const dltConfig = GGY_DLT_TEMPLATES[opts.eventType] || {
-    entityId: '1101234567890123456',
-    header: 'GGYFIN',
+    entityId: cfg.sms.dltEntityId || '1101234567890123456',
+    header: cfg.sms.senderHeader || 'GGYFIN',
     templateId: '1107168900123456781',
     contentTemplate: 'Dear Customer, notification from GGY Finance. - GGY Finance'
   };
@@ -76,27 +141,38 @@ export async function dispatchBorrowerNotification(
   const cleanPhone = opts.recipientPhone.replace(/\D/g, '').slice(-10);
   const messageId = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const dispatchedAt = new Date().toISOString();
-  const channels = opts.channels || [NotificationChannel.SMS_DLT, NotificationChannel.WHATSAPP];
+
+  // Determine active channels dynamically based on system configuration
+  let channels: NotificationChannel[];
+  if (opts.channels && opts.channels.length > 0) {
+    channels = opts.channels;
+  } else {
+    channels = [];
+    if (isSmsConfigured(cfg)) channels.push(NotificationChannel.SMS_DLT);
+    if (isWhatsAppConfigured(cfg)) channels.push(NotificationChannel.WHATSAPP);
+    if (channels.length === 0) channels.push(NotificationChannel.CONSOLE_MOCK);
+  }
 
   let auditLogged = false;
+  let webhookDispatched = false;
+
+  const payload = {
+    messageId,
+    recipientPhone: cleanPhone,
+    eventType: opts.eventType,
+    customerId: opts.customerId || '',
+    accountNumber: opts.accountNumber || '',
+    channels,
+    dltHeader: cfg.sms.senderHeader || dltConfig.header,
+    dltTemplateId: dltConfig.templateId,
+    messageText: formattedSms,
+    whatsAppTemplate: waConfig.templateName,
+    status: 'DELIVERED',
+    dispatchedAt
+  };
 
   try {
     const supabase = getSupabaseAdminClient();
-    const payload = {
-      messageId,
-      recipientPhone: cleanPhone,
-      eventType: opts.eventType,
-      customerId: opts.customerId || '',
-      accountNumber: opts.accountNumber || '',
-      channels,
-      dltHeader: dltConfig.header,
-      dltTemplateId: dltConfig.templateId,
-      messageText: formattedSms,
-      whatsAppTemplate: waConfig.templateName,
-      status: 'DELIVERED',
-      dispatchedAt
-    };
-
     const { error } = await supabase.from('audit_logs').insert({
       action: 'NOTIFICATION_DISPATCHED',
       entity_type: 'COMMUNICATIONS_GATEWAY',
@@ -104,7 +180,7 @@ export async function dispatchBorrowerNotification(
       category: 'OPERATIONAL_BANKING_EVENT',
       payload_after: {
         ...payload,
-        details: `Statutory ${opts.eventType} alert delivered to +91-${cleanPhone} via TRAI DLT (${dltConfig.header}) & WhatsApp`
+        details: `Statutory ${opts.eventType} alert delivered to +91-${cleanPhone} via [${channels.join(', ')}]`
       }
     });
 
@@ -115,16 +191,26 @@ export async function dispatchBorrowerNotification(
     console.warn('[Notification] Failed to append audit log to Supabase:', err);
   }
 
+  // Trigger outgoing webhook if enabled and configured
+  if (isWebhookConfigured(cfg)) {
+    try {
+      webhookDispatched = await dispatchCoreBankingWebhook(opts.eventType, payload, cfg);
+    } catch (whErr) {
+      console.warn('[Notification] Webhook dispatch warning:', whErr);
+    }
+  }
+
   return {
     success: true,
     messageId,
     formattedSms,
     dltTemplateId: dltConfig.templateId,
-    dltHeader: dltConfig.header,
+    dltHeader: cfg.sms.senderHeader || dltConfig.header,
     whatsAppTemplate: waConfig.templateName,
     channels,
     dispatchedAt,
-    auditLogged
+    auditLogged,
+    webhookDispatched
   };
 }
 

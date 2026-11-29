@@ -17,8 +17,18 @@ import {
   RefreshCw,
   Play,
   Check,
-  AlertCircle
+  AlertCircle,
+  Radio,
+  Webhook
 } from 'lucide-react';
+import {
+  GatewayConfig,
+  DEFAULT_GATEWAY_CONFIG,
+  getGatewayConfigSync,
+  getGatewayConfigAsync,
+  isAnyCommunicationConfigured,
+  isWebhookConfigured
+} from '../../../lib/gateway-config';
 
 interface LedgerEntry {
   id: string;
@@ -51,6 +61,7 @@ export default function TransactionsPage() {
   // e-NACH Batch Clearing State
   const [isRunningNach, setIsRunningNach] = useState(false);
   const [nachBatchResult, setNachBatchResult] = useState<any | null>(null);
+  const [gatewayConfig, setGatewayConfig] = useState<GatewayConfig>(DEFAULT_GATEWAY_CONFIG);
 
   const handleExecuteNachBatch = async () => {
     setIsRunningNach(true);
@@ -120,6 +131,16 @@ export default function TransactionsPage() {
 
   React.useEffect(() => {
     fetchData();
+    const handleGatewayUpdate = () => {
+      setGatewayConfig(getGatewayConfigSync());
+    };
+    window.addEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
+    window.addEventListener('storage', handleGatewayUpdate);
+    getGatewayConfigAsync().then(setGatewayConfig).catch(() => {});
+    return () => {
+      window.removeEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
+      window.removeEventListener('storage', handleGatewayUpdate);
+    };
   }, []);
 
   // UPI Simulation Form State
@@ -857,7 +878,7 @@ export default function TransactionsPage() {
             <p className="text-xs text-forest-800/80 max-w-3xl leading-relaxed">
               Executes the scheduled electronic clearing cycle for active micro-lending facilities. 
               The clearing engine checks borrower mandates registered under <strong>Unique Mandate Reference Numbers (UMRN)</strong>, 
-              simulates the inter-bank NACH presentation file, records double-entry ledger credits, and dispatches statutory TRAI DLT alerts.
+              simulates the inter-bank NACH presentation file, records double-entry ledger credits{isAnyCommunicationConfigured(gatewayConfig) ? ', and dispatches statutory TRAI DLT alerts.' : '.'}
             </p>
           </div>
 
@@ -881,7 +902,11 @@ export default function TransactionsPage() {
             <div className="bg-sandstone-200/50 p-5 rounded-2xl border border-clay">
               <span className="text-[10px] font-bold text-forest-800/60 uppercase">Clearing Frequency &amp; Protocol</span>
               <p className="text-sm font-bold text-forest-900 mt-1">NPCI ACH-DR / ISO 20022</p>
-              <p className="text-[10px] text-forest-800/60 mt-1">Automated retry logic &amp; TRAI DLT confirmation.</p>
+              <p className="text-[10px] text-forest-800/60 mt-1">
+                {isAnyCommunicationConfigured(gatewayConfig)
+                  ? 'Automated retry logic & TRAI DLT confirmation.'
+                  : 'Automated retry logic & core ledger posting.'}
+              </p>
             </div>
           </div>
 
@@ -923,9 +948,23 @@ export default function TransactionsPage() {
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono font-bold bg-emerald-200/80 text-emerald-900 px-2.5 py-1 rounded-full">
-                    STATUS: SETTLED IN CORE LEDGER
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isAnyCommunicationConfigured(gatewayConfig) && (
+                      <span className="text-[10px] font-mono font-bold bg-blue-200/80 text-blue-900 px-2.5 py-1 rounded-full flex items-center gap-1">
+                        <Radio className="w-3 h-3 text-blue-700" />
+                        <span>TRAI DLT DISPATCHED</span>
+                      </span>
+                    )}
+                    {isWebhookConfigured(gatewayConfig) && (
+                      <span className="text-[10px] font-mono font-bold bg-indigo-200/80 text-indigo-900 px-2.5 py-1 rounded-full flex items-center gap-1">
+                        <Webhook className="w-3 h-3 text-indigo-700" />
+                        <span>WEBHOOK BROADCAST</span>
+                      </span>
+                    )}
+                    <span className="text-[10px] font-mono font-bold bg-emerald-200/80 text-emerald-900 px-2.5 py-1 rounded-full">
+                      STATUS: SETTLED IN CORE LEDGER
+                    </span>
+                  </div>
                 </div>
 
                 {Array.isArray(nachBatchResult.settlements) && nachBatchResult.settlements.length > 0 && (

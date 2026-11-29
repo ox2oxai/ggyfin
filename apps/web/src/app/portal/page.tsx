@@ -35,6 +35,13 @@ import {
   getInstitutionConfigAsync,
   DEFAULT_INSTITUTION_CONFIG
 } from '../../lib/institution';
+import {
+  GatewayConfig,
+  DEFAULT_GATEWAY_CONFIG,
+  getGatewayConfigSync,
+  getGatewayConfigAsync,
+  isAnyCommunicationConfigured
+} from '../../lib/gateway-config';
 
 interface BorrowerAccountSummary {
   id?: string;
@@ -88,6 +95,7 @@ export default function BorrowerPortalPage() {
   const [showQrModal, setShowQrModal] = useState(false);
   const [showNocModal, setShowNocModal] = useState(false);
   const [instConfig, setInstConfig] = useState<InstitutionConfig>(DEFAULT_INSTITUTION_CONFIG);
+  const [gatewayConfig, setGatewayConfig] = useState<GatewayConfig>(DEFAULT_GATEWAY_CONFIG);
   const [copiedPortalUpi, setCopiedPortalUpi] = useState(false);
 
   // Self-Service Repayment State
@@ -125,9 +133,19 @@ export default function BorrowerPortalPage() {
     const handleConfigUpdate = () => {
       setInstConfig(getInstitutionConfigSync());
     };
+    const handleGatewayUpdate = () => {
+      setGatewayConfig(getGatewayConfigSync());
+    };
     window.addEventListener('nbfc_config_updated', handleConfigUpdate);
+    window.addEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
+    window.addEventListener('storage', handleGatewayUpdate);
     getInstitutionConfigAsync().then(setInstConfig).catch(() => {});
-    return () => window.removeEventListener('nbfc_config_updated', handleConfigUpdate);
+    getGatewayConfigAsync().then(setGatewayConfig).catch(() => {});
+    return () => {
+      window.removeEventListener('nbfc_config_updated', handleConfigUpdate);
+      window.removeEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
+      window.removeEventListener('storage', handleGatewayUpdate);
+    };
   }, []);
 
   const t = {
@@ -802,65 +820,67 @@ export default function BorrowerPortalPage() {
               )}
             </div>
 
-            {/* Statutory Communications & TRAI DLT Alert Log */}
-            <div className="space-y-4 pt-2">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-                <h3 className="font-black text-base text-forest-900 flex items-center gap-2">
-                  <Bell className="w-5 h-5 text-terracotta-600" />
-                  <span>Official Statutory Notices &amp; TRAI DLT Alerts</span>
-                </h3>
-                <span className="text-[10px] font-bold text-forest-800 bg-sandstone-200 px-2.5 py-1 rounded-full border border-clay flex items-center gap-1.5 font-mono">
-                  <Radio className="w-3 h-3 text-emerald-600 animate-pulse" />
-                  <span>DLT Registered: GGYFIN</span>
-                </span>
+            {/* Statutory Communications & TRAI DLT Alert Log (Conditionally Visible if Gateways Active) */}
+            {isAnyCommunicationConfigured(gatewayConfig) && (
+              <div className="space-y-4 pt-2">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+                  <h3 className="font-black text-base text-forest-900 flex items-center gap-2">
+                    <Bell className="w-5 h-5 text-terracotta-600" />
+                    <span>Official Statutory Notices &amp; TRAI DLT Alerts</span>
+                  </h3>
+                  <span className="text-[10px] font-bold text-forest-800 bg-sandstone-200 px-2.5 py-1 rounded-full border border-clay flex items-center gap-1.5 font-mono">
+                    <Radio className="w-3 h-3 text-emerald-600 animate-pulse" />
+                    <span>DLT Registered: {gatewayConfig.sms.senderHeader || 'GGYFIN'}</span>
+                  </span>
+                </div>
+
+                {!currentBorrower.notifications || currentBorrower.notifications.length === 0 ? (
+                  <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay text-center text-xs text-forest-800/60 space-y-1">
+                    <MessageSquare className="w-7 h-7 text-forest-800/30 mx-auto mb-1" />
+                    <p className="font-bold text-forest-900">No Notifications on Record</p>
+                    <p className="text-[11px]">Statutory sanction, repayment, and closure SMS alerts sent to +91-{currentBorrower.phone || 'registered mobile'} will reflect here in real time.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {currentBorrower.notifications.map((notif) => (
+                      <div
+                        key={notif.id}
+                        className="bg-sandstone-50 p-4 sm:p-5 rounded-2xl border border-clay shadow-xs space-y-2 hover:bg-sandstone-100/60 transition-colors"
+                      >
+                        <div className="flex flex-wrap justify-between items-center gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="bg-forest-900 text-amber-400 font-mono text-[10px] font-black px-2 py-0.5 rounded-md tracking-wider">
+                              {notif.dltHeader || gatewayConfig.sms.senderHeader || 'GGYFIN'}
+                            </span>
+                            <span className="text-xs font-bold text-forest-900">
+                              {notif.eventType.replace(/_/g, ' ')}
+                            </span>
+                            <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                              {notif.status}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[10px] text-forest-800/60 font-mono">
+                            <Clock className="w-3 h-3" />
+                            <span>{notif.dispatchedAt ? new Date(notif.dispatchedAt).toISOString().replace('T', ' ').slice(0, 16) : 'Just now'}</span>
+                          </div>
+                        </div>
+
+                        <div className="p-3 bg-white/90 rounded-xl border border-clay/60 font-mono text-xs text-forest-900 leading-relaxed shadow-2xs">
+                          {notif.messageText}
+                        </div>
+
+                        <div className="flex justify-between items-center text-[10px] text-forest-800/60 pt-1">
+                          <span className="flex items-center gap-1.5 font-sans">
+                            Delivered to: <strong>+91-{currentBorrower.phone}</strong> via {Array.isArray(notif.channels) ? notif.channels.join(' & ') : 'SMS & WhatsApp'}
+                          </span>
+                          <span className="font-mono text-emerald-700 font-bold">TRAI TCCCPR Compliant</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-
-              {!currentBorrower.notifications || currentBorrower.notifications.length === 0 ? (
-                <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay text-center text-xs text-forest-800/60 space-y-1">
-                  <MessageSquare className="w-7 h-7 text-forest-800/30 mx-auto mb-1" />
-                  <p className="font-bold text-forest-900">No Notifications on Record</p>
-                  <p className="text-[11px]">Statutory sanction, repayment, and closure SMS alerts sent to +91-{currentBorrower.phone || 'registered mobile'} will reflect here in real time.</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {currentBorrower.notifications.map((notif) => (
-                    <div
-                      key={notif.id}
-                      className="bg-sandstone-50 p-4 sm:p-5 rounded-2xl border border-clay shadow-xs space-y-2 hover:bg-sandstone-100/60 transition-colors"
-                    >
-                      <div className="flex flex-wrap justify-between items-center gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="bg-forest-900 text-amber-400 font-mono text-[10px] font-black px-2 py-0.5 rounded-md tracking-wider">
-                            {notif.dltHeader || 'GGYFIN'}
-                          </span>
-                          <span className="text-xs font-bold text-forest-900">
-                            {notif.eventType.replace(/_/g, ' ')}
-                          </span>
-                          <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
-                            {notif.status}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 text-[10px] text-forest-800/60 font-mono">
-                          <Clock className="w-3 h-3" />
-                          <span>{notif.dispatchedAt ? new Date(notif.dispatchedAt).toISOString().replace('T', ' ').slice(0, 16) : 'Just now'}</span>
-                        </div>
-                      </div>
-
-                      <div className="p-3 bg-white/90 rounded-xl border border-clay/60 font-mono text-xs text-forest-900 leading-relaxed shadow-2xs">
-                        {notif.messageText}
-                      </div>
-
-                      <div className="flex justify-between items-center text-[10px] text-forest-800/60 pt-1">
-                        <span className="flex items-center gap-1.5 font-sans">
-                          Delivered to: <strong>+91-{currentBorrower.phone}</strong> via {Array.isArray(notif.channels) ? notif.channels.join(' & ') : 'SMS & WhatsApp'}
-                        </span>
-                        <span className="font-mono text-emerald-700 font-bold">TRAI TCCCPR Compliant</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            )}
           </div>
         )}
       </main>

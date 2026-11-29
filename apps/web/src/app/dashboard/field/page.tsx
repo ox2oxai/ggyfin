@@ -32,7 +32,8 @@ import {
   Database,
   ArrowRight,
   X,
-  ExternalLink
+  ExternalLink,
+  Webhook
 } from 'lucide-react';
 import {
   InstitutionConfig,
@@ -40,6 +41,14 @@ import {
   getInstitutionConfigAsync,
   DEFAULT_INSTITUTION_CONFIG
 } from '../../../lib/institution';
+import {
+  GatewayConfig,
+  DEFAULT_GATEWAY_CONFIG,
+  getGatewayConfigSync,
+  getGatewayConfigAsync,
+  isAnyCommunicationConfigured,
+  isWebhookConfigured
+} from '../../../lib/gateway-config';
 import {
   getOfflineQueue,
   enqueueLoanApplication,
@@ -115,6 +124,7 @@ export default function FieldOfficerPage() {
   const [qrAmount, setQrAmount] = useState<number>(4650);
   const [activeUpiUri, setActiveUpiUri] = useState('');
   const [instConfig, setInstConfig] = useState<InstitutionConfig>(DEFAULT_INSTITUTION_CONFIG);
+  const [gatewayConfig, setGatewayConfig] = useState<GatewayConfig>(DEFAULT_GATEWAY_CONFIG);
   const [copiedFieldUpi, setCopiedFieldUpi] = useState(false);
 
   const handleSyncQueue = async () => {
@@ -155,8 +165,14 @@ export default function FieldOfficerPage() {
     const handleConfigUpdate = () => {
       setInstConfig(getInstitutionConfigSync());
     };
+    const handleGatewayUpdate = () => {
+      setGatewayConfig(getGatewayConfigSync());
+    };
     window.addEventListener('nbfc_config_updated', handleConfigUpdate);
+    window.addEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
+    window.addEventListener('storage', handleGatewayUpdate);
     getInstitutionConfigAsync().then(setInstConfig).catch(() => {});
+    getGatewayConfigAsync().then(setGatewayConfig).catch(() => {});
 
     try {
       const sess = localStorage.getItem('nbfc_staff_session');
@@ -173,6 +189,8 @@ export default function FieldOfficerPage() {
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('nbfc_offline_queue_updated', handleQueueUpdated);
       window.removeEventListener('nbfc_config_updated', handleConfigUpdate);
+      window.removeEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
+      window.removeEventListener('storage', handleGatewayUpdate);
     };
   }, []);
 
@@ -556,9 +574,17 @@ export default function FieldOfficerPage() {
                   Record field cash or UPI collections in rural clusters with zero cellular connectivity. Issues immediate statutory digital receipts.
                 </p>
               </div>
-              <span className="text-[11px] font-bold text-forest-800 bg-sandstone-200 px-3 py-1 rounded-full border border-clay">
-                Staff #{officerSession.staffNumber || '202015'} • Branch 2020
-              </span>
+              <div className="flex items-center gap-2">
+                {isWebhookConfigured(gatewayConfig) && (
+                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full border border-emerald-300 flex items-center gap-1">
+                    <Webhook className="w-3 h-3 text-emerald-700" />
+                    <span>Webhook Live Dispatch</span>
+                  </span>
+                )}
+                <span className="text-[11px] font-bold text-forest-800 bg-sandstone-200 px-3 py-1 rounded-full border border-clay">
+                  Staff #{officerSession.staffNumber || '202015'} • Branch 2020
+                </span>
+              </div>
             </div>
 
             <form onSubmit={handleSubmitCollection} className="space-y-4">
@@ -1188,29 +1214,31 @@ export default function FieldOfficerPage() {
               </div>
             </div>
 
-            {/* DLT SMS Copy Box */}
-            <div className="p-3 bg-white rounded-xl border border-clay text-left">
-              <span className="text-[10px] font-bold uppercase text-forest-800/60 block mb-1">
-                TRAI DLT Notice Transcript (GGYFIN)
-              </span>
-              <p className="text-[11px] font-mono text-forest-900 bg-sandstone-50 p-2 rounded-lg select-all border border-clay/60">
-                {generateOfflineReceiptText(activeReceipt)}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                    navigator.clipboard.writeText(generateOfflineReceiptText(activeReceipt));
-                    setCopiedReceiptText(true);
-                    setTimeout(() => setCopiedReceiptText(false), 2500);
-                  }
-                }}
-                className="mt-2 w-full py-1.5 bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-clay"
-              >
-                {copiedReceiptText ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedReceiptText ? 'Receipt Text Copied!' : 'Copy Receipt SMS / WhatsApp Text'}</span>
-              </button>
-            </div>
+            {/* DLT SMS Copy Box (Conditionally Visible if SMS / WhatsApp Configured) */}
+            {isAnyCommunicationConfigured(gatewayConfig) && (
+              <div className="p-3 bg-white rounded-xl border border-clay text-left">
+                <span className="text-[10px] font-bold uppercase text-forest-800/60 block mb-1">
+                  TRAI DLT Notice Transcript ({gatewayConfig.sms.senderHeader || 'GGYFIN'})
+                </span>
+                <p className="text-[11px] font-mono text-forest-900 bg-sandstone-50 p-2 rounded-lg select-all border border-clay/60">
+                  {generateOfflineReceiptText(activeReceipt)}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                      navigator.clipboard.writeText(generateOfflineReceiptText(activeReceipt));
+                      setCopiedReceiptText(true);
+                      setTimeout(() => setCopiedReceiptText(false), 2500);
+                    }
+                  }}
+                  className="mt-2 w-full py-1.5 bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-clay"
+                >
+                  {copiedReceiptText ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedReceiptText ? 'Receipt Text Copied!' : 'Copy Receipt SMS / WhatsApp Text'}</span>
+                </button>
+              </div>
+            )}
 
             <button
               type="button"

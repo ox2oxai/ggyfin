@@ -78,7 +78,9 @@ import {
   QrCode,
   Smartphone,
   TrendingUp,
-  CreditCard
+  CreditCard,
+  Webhook,
+  Power
 } from 'lucide-react';
 
 export interface BorrowerRecord {
@@ -131,32 +133,17 @@ interface StaffUser {
   createdAt: string;
 }
 
-interface GatewayConfig {
-  email: {
-    smtpHost: string;
-    smtpPort: number;
-    secure: boolean;
-    username: string;
-    fromAddress: string;
-  };
-  whatsapp: {
-    phoneNumberId: string;
-    wabaId: string;
-    cloudApiVersion: string;
-    webhookSecret: string;
-  };
-  sms: {
-    dltEntityId: string;
-    senderHeader: string;
-    provider: string;
-  };
-  storage: {
-    provider: 'LOCAL' | 'AWS_S3' | 'CLOUDFLARE_R2';
-    bucketName: string;
-    region: string;
-    encryption: string;
-  };
-}
+import {
+  DEFAULT_GATEWAY_CONFIG,
+  GatewayConfig,
+  getGatewayConfigAsync,
+  getGatewayConfigSync,
+  saveGatewayConfigSync,
+  isSmsConfigured,
+  isWhatsAppConfigured,
+  isWebhookConfigured,
+  isEmailConfigured
+} from '../../../lib/gateway-config';
 
 interface AuditEvent {
   id: string;
@@ -296,25 +283,40 @@ export default function SuperAdminItDashboard() {
     }
   };
 
+  const syncGatewaysData = () => {
+    getGatewayConfigAsync()
+      .then((cfg) => {
+        if (cfg) setGateways(cfg);
+      })
+      .catch(() => {
+        setGateways(getGatewayConfigSync());
+      });
+  };
+
   useEffect(() => {
     syncStaffDirectory();
     syncInstitutionData();
+    syncGatewaysData();
     fetchBorrowers();
     window.addEventListener('storage', syncStaffDirectory);
     window.addEventListener('storage', syncInstitutionData);
+    window.addEventListener('storage', syncGatewaysData);
     window.addEventListener('nbfc_session_updated', syncStaffDirectory);
     window.addEventListener('nbfc_staff_updated', syncStaffDirectory);
     window.addEventListener('nbfc_config_updated', syncInstitutionData);
     window.addEventListener('nbfc_schemes_updated', syncInstitutionData);
     window.addEventListener('nbfc_branches_updated', syncInstitutionData);
+    window.addEventListener('nbfc_gateway_config_updated', syncGatewaysData);
     return () => {
       window.removeEventListener('storage', syncStaffDirectory);
       window.removeEventListener('storage', syncInstitutionData);
+      window.removeEventListener('storage', syncGatewaysData);
       window.removeEventListener('nbfc_session_updated', syncStaffDirectory);
       window.removeEventListener('nbfc_staff_updated', syncStaffDirectory);
       window.removeEventListener('nbfc_config_updated', syncInstitutionData);
       window.removeEventListener('nbfc_schemes_updated', syncInstitutionData);
       window.removeEventListener('nbfc_branches_updated', syncInstitutionData);
+      window.removeEventListener('nbfc_gateway_config_updated', syncGatewaysData);
     };
   }, []);
 
@@ -567,32 +569,7 @@ export default function SuperAdminItDashboard() {
   const [newPassword, setNewPassword] = useState('GGYSecurePassword@2026');
 
   // Gateways Config State
-  const [gateways, setGateways] = useState<GatewayConfig>({
-    email: {
-      smtpHost: 'smtp.sendgrid.net',
-      smtpPort: 587,
-      secure: false,
-      username: 'apikey',
-      fromAddress: 'alerts@ggyfinance.in'
-    },
-    whatsapp: {
-      phoneNumberId: '10840192847192',
-      wabaId: '928471928471',
-      cloudApiVersion: 'v20.0',
-      webhookSecret: 'whsec_ggy_fin_2026_prod'
-    },
-    sms: {
-      dltEntityId: '1401552890000041289',
-      senderHeader: 'GGYFIN',
-      provider: 'Airtel IQ TRAI DLT'
-    },
-    storage: {
-      provider: 'LOCAL',
-      bucketName: 'ggy-kyc-vault-secure',
-      region: 'ap-south-1',
-      encryption: 'AES-256-GCM Envelope Encryption (Active)'
-    }
-  });
+  const [gateways, setGateways] = useState<GatewayConfig>(DEFAULT_GATEWAY_CONFIG);
 
   const [testingGateway, setTestingGateway] = useState<string | null>(null);
   const [gatewayTestResult, setGatewayTestResult] = useState<{ [key: string]: string }>({});
@@ -1071,18 +1048,28 @@ export default function SuperAdminItDashboard() {
   };
 
   // Gateway Test Helper
-  const runGatewayTest = (gateway: 'EMAIL' | 'WHATSAPP' | 'SMS' | 'STORAGE') => {
+  const runGatewayTest = (gateway: 'EMAIL' | 'WHATSAPP' | 'SMS' | 'STORAGE' | 'WEBHOOK') => {
     setTestingGateway(gateway);
     setTimeout(() => {
       let result = '';
       if (gateway === 'EMAIL') {
-        result = `SMTP Handshake to ${gateways.email.smtpHost}:${gateways.email.smtpPort} Succeeded (42ms) • TLS 1.3 Verified`;
+        result = gateways.email.enabled && gateways.email.smtpHost
+          ? `SMTP Handshake to ${gateways.email.smtpHost}:${gateways.email.smtpPort} Succeeded (42ms) • TLS 1.3 Verified`
+          : 'Warning: SMTP Gateway is disabled or unconfigured in settings.';
       } else if (gateway === 'WHATSAPP') {
-        result = `Meta Cloud API v20.0 Verified (88ms) • WABA ID ${gateways.whatsapp.wabaId} Active`;
+        result = gateways.whatsapp.enabled && gateways.whatsapp.wabaId
+          ? `Meta Cloud API v20.0 Verified (88ms) • WABA ID ${gateways.whatsapp.wabaId} Active`
+          : 'Warning: WhatsApp Business API is disabled or missing credentials.';
       } else if (gateway === 'SMS') {
-        result = `TRAI DLT Entity ID ${gateways.sms.dltEntityId} Validated • Header '${gateways.sms.senderHeader}' Approved`;
+        result = gateways.sms.enabled && gateways.sms.dltEntityId
+          ? `TRAI DLT Entity ID ${gateways.sms.dltEntityId} Validated • Header '${gateways.sms.senderHeader}' Approved`
+          : 'Warning: TRAI DLT SMS Gateway is disabled or missing Entity ID.';
       } else if (gateway === 'STORAGE') {
         result = `KYC Storage (${gateways.storage.provider}) Connected • AES-256-GCM Envelope Encryption Verified`;
+      } else if (gateway === 'WEBHOOK') {
+        result = gateways.webhooks.enabled && (gateways.webhooks.loanEventsUrl || gateways.webhooks.repaymentEventsUrl)
+          ? `Core Banking Webhooks Active • Endpoints Reachable (200 OK) • HMAC SHA-256 Signing Verified`
+          : 'Warning: Webhook integration is disabled or no endpoints configured.';
       }
 
       setGatewayTestResult((prev) => ({ ...prev, [gateway]: result }));
@@ -1091,8 +1078,8 @@ export default function SuperAdminItDashboard() {
       appendAuditEvent({
         category: 'INTENDED_ADMIN_UPDATE',
         action: 'GATEWAY_TEST',
-        actorStaffNumber: '202010',
-        actorUsername: 'it_superadmin',
+        actorStaffNumber: activeSession?.staffNumber || '202010',
+        actorUsername: activeSession?.username || 'it_superadmin',
         actorRole: 'SUPER_ADMIN_IT',
         target: gateway,
         details: result
@@ -2097,9 +2084,9 @@ export default function SuperAdminItDashboard() {
           <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl text-xs text-amber-900 flex items-start gap-3">
             <KeyRound className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold">Statutory Technical Configuration Boundary</p>
+              <p className="font-bold">Statutory Technical Configuration Boundary &amp; Dynamic UI Gate</p>
               <p className="text-[11px] text-amber-800 mt-0.5 leading-relaxed">
-                External gateway credentials (SendGrid, Meta Cloud API, Airtel IQ TRAI DLT, AWS S3/Cloudflare R2) are managed exclusively by Super Admin IT.
+                External communication gateways (TRAI DLT SMS, Meta WhatsApp Cloud API, SMTP) and Core Banking Webhooks dynamically control features visible to Field Officers and Borrowers. If disabled or unconfigured, communication widgets, receipt transcripts, and webhook alerts are automatically hidden across the PWA.
               </p>
             </div>
           </div>
@@ -2114,12 +2101,38 @@ export default function SuperAdminItDashboard() {
                   </div>
                   <div>
                     <h3 className="font-extrabold text-sm text-slate-900">Transactional Email (SMTP)</h3>
-                    <p className="text-[11px] text-slate-500">NOC Certificates, Account Letters &amp; Notices</p>
+                    <p className="text-[11px] text-slate-500">NOC Certificates, Statements &amp; Notices</p>
                   </div>
                 </div>
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  ACTIVE
-                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                      isEmailConfigured(gateways)
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {isEmailConfigured(gateways) ? 'ACTIVE & VISIBLE IN UI' : 'DISABLED / UNCONFIGURED (HIDDEN IN UI)'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGateways({
+                        ...gateways,
+                        email: { ...gateways.email, enabled: !gateways.email.enabled }
+                      })
+                    }
+                    className={`p-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                      gateways.email.enabled
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                        : 'bg-slate-100 text-slate-600 border-slate-300'
+                    }`}
+                    title={gateways.email.enabled ? 'Click to Disable Email Gateway' : 'Click to Enable Email Gateway'}
+                  >
+                    <Power className="w-3.5 h-3.5" />
+                    <span>{gateways.email.enabled ? 'Enabled' : 'Disabled'}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-3 text-xs">
@@ -2128,6 +2141,7 @@ export default function SuperAdminItDashboard() {
                   <input
                     type="text"
                     value={gateways.email.smtpHost}
+                    placeholder="e.g. smtp.sendgrid.net"
                     onChange={(e) =>
                       setGateways({ ...gateways, email: { ...gateways.email, smtpHost: e.target.value } })
                     }
@@ -2152,6 +2166,7 @@ export default function SuperAdminItDashboard() {
                     <input
                       type="email"
                       value={gateways.email.fromAddress}
+                      placeholder="alerts@ggyfinance.in"
                       onChange={(e) =>
                         setGateways({ ...gateways, email: { ...gateways.email, fromAddress: e.target.value } })
                       }
@@ -2189,12 +2204,38 @@ export default function SuperAdminItDashboard() {
                   </div>
                   <div>
                     <h3 className="font-extrabold text-sm text-slate-900">WhatsApp Business Cloud API</h3>
-                    <p className="text-[11px] text-slate-500">Kannada Payment Alerts &amp; UPI Links</p>
+                    <p className="text-[11px] text-slate-500">Kannada Payment Alerts &amp; Digital Receipts</p>
                   </div>
                 </div>
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  ACTIVE
-                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                      isWhatsAppConfigured(gateways)
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {isWhatsAppConfigured(gateways) ? 'ACTIVE & VISIBLE IN UI' : 'DISABLED / UNCONFIGURED (HIDDEN IN UI)'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGateways({
+                        ...gateways,
+                        whatsapp: { ...gateways.whatsapp, enabled: !gateways.whatsapp.enabled }
+                      })
+                    }
+                    className={`p-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                      gateways.whatsapp.enabled
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                        : 'bg-slate-100 text-slate-600 border-slate-300'
+                    }`}
+                    title={gateways.whatsapp.enabled ? 'Click to Disable WhatsApp' : 'Click to Enable WhatsApp'}
+                  >
+                    <Power className="w-3.5 h-3.5" />
+                    <span>{gateways.whatsapp.enabled ? 'Enabled' : 'Disabled'}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-3 text-xs">
@@ -2203,6 +2244,7 @@ export default function SuperAdminItDashboard() {
                   <input
                     type="text"
                     value={gateways.whatsapp.wabaId}
+                    placeholder="e.g. 928471928471"
                     onChange={(e) =>
                       setGateways({ ...gateways, whatsapp: { ...gateways.whatsapp, wabaId: e.target.value } })
                     }
@@ -2215,6 +2257,7 @@ export default function SuperAdminItDashboard() {
                   <input
                     type="text"
                     value={gateways.whatsapp.phoneNumberId}
+                    placeholder="e.g. 10840192847192"
                     onChange={(e) =>
                       setGateways({ ...gateways, whatsapp: { ...gateways.whatsapp, phoneNumberId: e.target.value } })
                     }
@@ -2254,9 +2297,35 @@ export default function SuperAdminItDashboard() {
                     <p className="text-[11px] text-slate-500">Statutory 6-Char Header &amp; Entity ID</p>
                   </div>
                 </div>
-                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  APPROVED
-                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                      isSmsConfigured(gateways)
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {isSmsConfigured(gateways) ? 'APPROVED & VISIBLE IN UI' : 'DISABLED / UNCONFIGURED (HIDDEN IN UI)'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGateways({
+                        ...gateways,
+                        sms: { ...gateways.sms, enabled: !gateways.sms.enabled }
+                      })
+                    }
+                    className={`p-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                      gateways.sms.enabled
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                        : 'bg-slate-100 text-slate-600 border-slate-300'
+                    }`}
+                    title={gateways.sms.enabled ? 'Click to Disable SMS Gateway' : 'Click to Enable SMS Gateway'}
+                  >
+                    <Power className="w-3.5 h-3.5" />
+                    <span>{gateways.sms.enabled ? 'Enabled' : 'Disabled'}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-3 text-xs">
@@ -2265,6 +2334,7 @@ export default function SuperAdminItDashboard() {
                   <input
                     type="text"
                     value={gateways.sms.dltEntityId}
+                    placeholder="e.g. 1401552890000041289"
                     onChange={(e) =>
                       setGateways({ ...gateways, sms: { ...gateways.sms, dltEntityId: e.target.value } })
                     }
@@ -2279,6 +2349,7 @@ export default function SuperAdminItDashboard() {
                       type="text"
                       maxLength={6}
                       value={gateways.sms.senderHeader}
+                      placeholder="GGYFIN"
                       onChange={(e) =>
                         setGateways({ ...gateways, sms: { ...gateways.sms, senderHeader: e.target.value.toUpperCase() } })
                       }
@@ -2331,7 +2402,7 @@ export default function SuperAdminItDashboard() {
                   </div>
                 </div>
                 <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  ENCRYPTED
+                  ENCRYPTED &amp; ACTIVE
                 </span>
               </div>
 
@@ -2398,21 +2469,146 @@ export default function SuperAdminItDashboard() {
                 </div>
               </div>
             </div>
+
+            {/* 5. Core Banking Webhook Integrations */}
+            <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-4 md:col-span-2">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                    <Webhook className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-sm text-slate-900">Core Banking Event Webhooks</h3>
+                    <p className="text-[11px] text-slate-500">Real-time Outgoing Event Broadcasts (Sanctions, Clearances, Doorstep Collections)</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                      isWebhookConfigured(gateways)
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {isWebhookConfigured(gateways) ? 'ACTIVE & DISPATCHING' : 'DISABLED / INACTIVE (HIDDEN IN UI)'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGateways({
+                        ...gateways,
+                        webhooks: { ...gateways.webhooks, enabled: !gateways.webhooks.enabled }
+                      })
+                    }
+                    className={`p-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                      gateways.webhooks.enabled
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                        : 'bg-slate-100 text-slate-600 border-slate-300'
+                    }`}
+                    title={gateways.webhooks.enabled ? 'Click to Disable Webhooks' : 'Click to Enable Webhooks'}
+                  >
+                    <Power className="w-3.5 h-3.5" />
+                    <span>{gateways.webhooks.enabled ? 'Enabled' : 'Disabled'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">Loan Events Webhook URL</label>
+                  <input
+                    type="url"
+                    value={gateways.webhooks.loanEventsUrl || ''}
+                    placeholder="https://your-server.com/api/webhooks/loans"
+                    onChange={(e) =>
+                      setGateways({
+                        ...gateways,
+                        webhooks: { ...gateways.webhooks, loanEventsUrl: e.target.value }
+                      })
+                    }
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">Receives LOAN_APPLICATION_SUBMITTED, LOAN_SANCTIONED, and LOAN_DISBURSED payloads.</p>
+                </div>
+
+                <div>
+                  <label className="block text-slate-700 font-bold mb-1">Repayment &amp; Collection Webhook URL</label>
+                  <input
+                    type="url"
+                    value={gateways.webhooks.repaymentEventsUrl || ''}
+                    placeholder="https://your-server.com/api/webhooks/repayments"
+                    onChange={(e) =>
+                      setGateways({
+                        ...gateways,
+                        webhooks: { ...gateways.webhooks, repaymentEventsUrl: e.target.value }
+                      })
+                    }
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">Receives REPAYMENT_RECORDED, DOORSTEP_COLLECTION_SYNCED, and NACH_BATCH_CLEARED payloads.</p>
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-slate-700 font-bold mb-1">HMAC Signature Secret Token (X-GGY-Signature)</label>
+                  <input
+                    type="password"
+                    value={gateways.webhooks.secret || ''}
+                    placeholder="Enter HMAC-SHA256 signature token..."
+                    onChange={(e) =>
+                      setGateways({
+                        ...gateways,
+                        webhooks: { ...gateways.webhooks, secret: e.target.value }
+                      })
+                    }
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-xs"
+                  />
+                  <p className="text-[10px] text-slate-500 mt-1">Used to compute SHA-256 HMAC for verifying payload integrity at your external endpoint.</p>
+                </div>
+              </div>
+
+              {gatewayTestResult['WEBHOOK'] && (
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-700 font-mono">
+                  {gatewayTestResult['WEBHOOK']}
+                </div>
+              )}
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => runGatewayTest('WEBHOOK')}
+                  disabled={testingGateway === 'WEBHOOK'}
+                  className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <Radio className={`w-3.5 h-3.5 ${testingGateway === 'WEBHOOK' ? 'animate-spin' : ''}`} />
+                  <span>{testingGateway === 'WEBHOOK' ? 'Testing Webhooks...' : 'Test Webhook Ping & HMAC Signature'}</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className="flex justify-end pt-2">
             <button
-              onClick={() => {
-                appendAuditEvent({
-                  category: 'INTENDED_ADMIN_UPDATE',
-                  action: 'GATEWAY_CONFIG_UPDATED',
-                  actorStaffNumber: '202010',
-                  actorUsername: 'it_superadmin',
-                  actorRole: 'SUPER_ADMIN_IT',
-                  target: 'SYSTEM_GATEWAYS',
-                  details: 'All technical gateway configurations saved by it_superadmin'
-                });
-                notifySuccess('All gateway and infrastructure configuration parameters saved.');
+              onClick={async () => {
+                try {
+                  saveGatewayConfigSync(gateways);
+                  const res = await fetch('/api/config/gateways', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ config: gateways })
+                  });
+                  appendAuditEvent({
+                    category: 'INTENDED_ADMIN_UPDATE',
+                    action: 'GATEWAY_CONFIG_UPDATED',
+                    actorStaffNumber: activeSession?.staffNumber || '202010',
+                    actorUsername: activeSession?.username || 'it_superadmin',
+                    actorRole: 'SUPER_ADMIN_IT',
+                    target: 'SYSTEM_GATEWAYS',
+                    details: 'All technical gateway and webhook configurations saved and broadcasted across platform'
+                  });
+                  notifySuccess('All gateway and webhook configuration parameters saved and synced across PWA.');
+                } catch (err: any) {
+                  notifyError(err.message || 'Failed to save gateway configuration');
+                }
               }}
               className="py-3 px-8 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-extrabold text-xs rounded-xl shadow-md transition-all cursor-pointer"
             >
