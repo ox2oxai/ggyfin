@@ -14,4 +14,5 @@ export * from './credit-bureau.dto.js';
 export * from './credit-bureau.js';
 export * from './gateway.dto.js';
 export * from './test-isolation.js';
+export * from './banking.dto.js';
 

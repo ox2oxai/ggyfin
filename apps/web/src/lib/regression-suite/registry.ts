@@ -33,7 +33,14 @@ import {
   downsampleNavHistory,
   MutualFundInquirySchema,
   GGY_DLT_TEMPLATES,
-  NotificationEventType
+  NotificationEventType,
+  AccountOpeningSchema,
+  IssueChequeSchema,
+  calculateFdMaturity,
+  calculateRdMaturity,
+  computeChequeExpiryDate,
+  normalizeTitleCase,
+  Gender
 } from '@nbfc/shared';
 import { formatDltTemplate } from '../notifications';
 import {
@@ -737,6 +744,96 @@ const livePipelineSuite: TestSuite = {
 };
 
 // -------------------------------------------------------------
+// SUITE 11: Unified Banking, Deposits, Cheques & Audit Guards
+// -------------------------------------------------------------
+const unifiedBankingSuite: TestSuite = {
+  id: 'suite-unified-banking',
+  name: 'Unified Banking, Deposits, Cheques & Audit Guards',
+  category: 'Core Banking & Ledger',
+  description: 'Verifies Account Opening minor-nominee rules, zero-padded Cheque safety, FD/RD maturity math, and legacy normalization.',
+  tests: [
+    {
+      id: 'tc-ub-01',
+      name: 'Enforces Guardian requirement when account nominee is a minor (< 18 yrs)',
+      category: 'Account Opening',
+      execute: () => {
+        const base = {
+          firstName: 'Manjula',
+          middleName: 'Mahadev',
+          lastName: 'Honakuppi',
+          fatherOrSpouseName: 'Mahadev Honakuppi',
+          dob: '1988-05-10',
+          gender: Gender.FEMALE,
+          mobileNumber: '9845012345',
+          occupation: 'Dairy Farming',
+          annualHouseholdIncome: 180000,
+          addressLine: 'Main Road, Maddur',
+          villageTaluk: 'Maddur',
+          district: 'Mandya',
+          state: 'Karnataka',
+          pincode: '571428',
+          panOrForm60: 'FORM_60',
+          dpdpConsent: true as const,
+          branchCode: '2020',
+          accountType: 'PIGMY' as const,
+          schemeCode: 'PIGMY_DAILY',
+          modeOfOperation: 'SELF' as const,
+          openingDate: '2021-11-01',
+          legacyAccountNumber: '202100001'
+        };
+        const missingGuardian = AccountOpeningSchema.safeParse({
+          ...base,
+          nominee: { nomineeOptOut: false, nomineeName: 'Kavya Honakuppi', relationship: 'Daughter', nomineeDob: '2020-01-15' }
+        });
+        const withGuardian = AccountOpeningSchema.safeParse({
+          ...base,
+          nominee: { nomineeOptOut: false, nomineeName: 'Kavya Honakuppi', relationship: 'Daughter', nomineeDob: '2020-01-15', guardianName: 'Mahadev Honakuppi', guardianRelationship: 'Father' }
+        });
+        const pass = !missingGuardian.success && withGuardian.success && normalizeTitleCase('suhana') === 'Suhana';
+        return { pass, details: 'Minor nominee guardian enforcement & legacy Title-Case normalization verified.' };
+      }
+    },
+    {
+      id: 'tc-ub-02',
+      name: 'Blocks BEARER cheques above ₹10,000 and computes RBI 3-month expiry',
+      category: 'Cheque Register',
+      execute: () => {
+        const bearerHigh = IssueChequeSchema.safeParse({
+          chequeNumber: '00010',
+          payeeName: 'Manjula Anand',
+          issuedDate: '2022-01-24',
+          amount: 25000,
+          purpose: 'LOAN_DISBURSEMENT',
+          chequeType: 'BEARER'
+        });
+        const crossed = IssueChequeSchema.safeParse({
+          chequeNumber: '00010',
+          payeeName: 'Manjula Anand',
+          issuedDate: '2022-01-24',
+          amount: 25000,
+          purpose: 'LOAN_DISBURSEMENT',
+          chequeType: 'ACCOUNT_PAYEE'
+        });
+        const expiry = computeChequeExpiryDate('2022-01-24');
+        const pass = !bearerHigh.success && crossed.success && expiry === '2022-04-24';
+        return { pass, details: `Zero-padded leaf 00010 validated; expiry=${expiry}; high-value BEARER blocked.` };
+      }
+    },
+    {
+      id: 'tc-ub-03',
+      name: 'Calculates FD & RD quarterly compounded maturity values accurately',
+      category: 'Deposits (FD/RD)',
+      execute: () => {
+        const fd = calculateFdMaturity(100000, 8, 12, 'QUARTERLY');
+        const rd = calculateRdMaturity(1000, 8, 12);
+        const pass = fd.totalPayable === 108243.22 && rd.totalPrincipal === 12000 && rd.maturityValue > 12500;
+        return { pass, details: `FD Maturity: ₹${fd.totalPayable}, RD Maturity: ₹${rd.maturityValue}.` };
+      }
+    }
+  ]
+};
+
+// -------------------------------------------------------------
 // MASTER REGISTRY
 // -------------------------------------------------------------
 export const REGRESSION_SUITES: TestSuite[] = [
@@ -749,7 +846,8 @@ export const REGRESSION_SUITES: TestSuite[] = [
   kycVaultSuite,
   makerCheckerSuite,
   collectionSuite,
-  livePipelineSuite
+  livePipelineSuite,
+  unifiedBankingSuite
 ];
 
 /**

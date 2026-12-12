@@ -15,6 +15,11 @@ export const PasswordPolicyRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&
 export const AadhaarMaskRegex = /^XXXX-XXXX-\d{4}$/;
 export const AadhaarStrictRegex = /^(\d{12}|[X\d]{4}-[X\d]{4}-\d{4})$/;
 export const BranchCodeRegex = /^\d{4}$/; // Single branch code: 2020
+export const ChequeNumberRegex = /^\d{5,6}$/; // Zero-padded 5-6 digit CTS cheque leaf
+export const IfscRegex = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+export const LegacyAccountRegex = /^\d{6,16}$/;
+export const CkycRegex = /^\d{14}$/;
+export const IsoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
 
 // 2. Client-Side Keystroke & Input Sanitizers
 export function sanitizeDigits(input: string, maxLen?: number): string {
@@ -34,6 +39,33 @@ export function sanitizeLegalName(input: string): string {
   // Strip any HTML tags completely, then preserve legitimate name characters (letters, spaces, dots, single quotes, hyphens)
   const noTags = (input || '').replace(/<[^>]*>?/gm, '');
   return noTags.replace(/[^a-zA-Z\s.'-]/g, '').slice(0, 70);
+}
+
+export function normalizeTitleCase(input: string): string {
+  return sanitizeLegalName(input)
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
+}
+
+export function sanitizeChequeNumber(input: string): string {
+  return sanitizeDigits(input, 6);
+}
+
+export function isValidChequeNumber(val: string): boolean {
+  return ChequeNumberRegex.test((val || '').trim());
+}
+
+export function isValidIfsc(val: string): boolean {
+  return IfscRegex.test((val || '').trim().toUpperCase());
+}
+
+export function isValidPanOrForm60(val: string): boolean {
+  const normalized = (val || '').trim().toUpperCase();
+  return normalized === 'FORM_60' || IndianPanRegex.test(normalized);
 }
 
 // 3. Predicate Validators
