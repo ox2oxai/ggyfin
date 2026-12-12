@@ -89,6 +89,18 @@ const ALL_TABS: NavTab[] = [
     roles: [UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
   },
   {
+    href: '/dashboard/deposits',
+    label: 'Fixed & Recurring Deposits',
+    icon: ShieldCheck,
+    roles: [UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
+  },
+  {
+    href: '/dashboard/pigmy',
+    label: 'Pigmy Daily Deposit & Matrix',
+    icon: Briefcase,
+    roles: [UserRole.FIELD_OFFICER, UserRole.BRANCH_MANAGER, UserRole.SYSTEM_ADMIN]
+  },
+  {
     href: '/dashboard/analytics',
     label: 'Portfolio Analytics & Reports',
     icon: ShieldCheck,

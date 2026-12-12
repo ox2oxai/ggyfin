@@ -1,0 +1,233 @@
+import { NextResponse } from 'next/server';
+import { getSupabaseAdminClient } from '../../../lib/supabase';
+import {
+  CreatePigmyAccountSchema,
+  RecordPigmyCollectionSchema,
+  roundInr
+} from '@nbfc/shared';
+
+export const dynamic = 'force-dynamic';
+
+const NO_CACHE = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+  Pragma: 'no-cache'
+};
+
+async function resolveUserUuid(supabase: any, staffOrId?: string | null): Promise<string | null> {
+  if (!staffOrId) return null;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(staffOrId)) {
+    return staffOrId;
+  }
+  const { data } = await supabase
+    .from('users')
+    .select('id')
+    .or(`staff_number.eq.${staffOrId},username.ilike.${staffOrId}`)
+    .limit(1)
+    .maybeSingle();
+  return data?.id || null;
+}
+
+/**
+ * GET /api/pigmy?month=YYYY-MM
+ * Returns Pigmy accounts and the 31-day crosstab matrix + daily totals for the selected month.
+ */
+export async function GET(request: Request) {
+  try {
+    const supabase = getSupabaseAdminClient();
+    const { searchParams } = new URL(request.url);
+    const monthParam = searchParams.get('month') || new Date().toISOString().slice(0, 7);
+    const startDate = `${monthParam}-01`;
+    const [y, m] = monthParam.split('-').map(Number);
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const endDate = `${monthParam}-${String(lastDay).padStart(2, '0')}`;
+
+    const [{ data: pigmyAccounts, error: pErr }, { data: collections, error: cErr }] = await Promise.all([
+      supabase
+        .from('pigmy_accounts')
+        .select(`*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`)
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('pigmy_collections')
+        .select('*')
+        .gte('collection_date', startDate)
+        .lte('collection_date', endDate)
+    ]);
+
+    if (pErr || cErr) {
+      return NextResponse.json(
+        { success: false, message: pErr?.message || cErr?.message || 'Failed to load Pigmy register' },
+        { status: 500, headers: NO_CACHE }
+      );
+    }
+
+    // Build 31-day matrix matching Sheet #5
+    const dailyTotals: Record<number, number> = {};
+    for (let d = 1; d <= lastDay; d++) dailyTotals[d] = 0;
+
+    const collectionsByAccount = new Map<string, Record<number, number>>();
+    for (const col of collections || []) {
+      const day = Number(String(col.collection_date).split('-')[2]);
+      const amt = Number(col.amount || 0);
+      if (!collectionsByAccount.has(col.pigmy_account_id)) {
+        collectionsByAccount.set(col.pigmy_account_id, {});
+      }
+      const map = collectionsByAccount.get(col.pigmy_account_id)!;
+      map[day] = roundInr((map[day] || 0) + amt);
+      dailyTotals[day] = roundInr((dailyTotals[day] || 0) + amt);
+    }
+
+    let grandMonthTotal = 0;
+    const matrix = (pigmyAccounts || []).map((pa: any, idx: number) => {
+      const days = collectionsByAccount.get(pa.id) || {};
+      const monthTotal = roundInr(Object.values(days).reduce((acc, v) => acc + v, 0));
+      grandMonthTotal = roundInr(grandMonthTotal + monthTotal);
+      const cust = pa.accounts?.customers;
+      return {
+        slNo: idx + 1,
+        pigmyAccountId: pa.id,
+        accountId: pa.account_id,
+        accountNo: pa.accounts?.legacy_account_number || pa.accounts?.account_number || 'N/A',
+        name: cust?.full_name || 'Member',
+        expectedDailyAmount: Number(pa.expected_daily_amount || 0),
+        totalDeposited: Number(pa.total_deposited || 0),
+        monthTotal,
+        days
+      };
+    });
+
+    return NextResponse.json(
+      {
+        success: true,
+        month: monthParam,
+        daysInMonth: lastDay,
+        matrix,
+        dailyTotals,
+        grandMonthTotal,
+        recentCollections: (collections || []).slice(0, 50)
+      },
+      { headers: NO_CACHE }
+    );
+  } catch (err: any) {
+    console.error('[API /api/pigmy GET] Error:', err);
+    return NextResponse.json({ success: false, message: 'Failed to load Pigmy statement' }, { status: 500, headers: NO_CACHE });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const action = body.action || 'RECORD_COLLECTION';
+    const supabase = getSupabaseAdminClient();
+
+    if (action === 'CREATE_PIGMY_ACCOUNT') {
+      const parsed = CreatePigmyAccountSchema.safeParse(body.payload);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400 });
+      }
+      const p = parsed.data;
+      const dt = new Date(`${p.openingDate}T00:00:00Z`);
+      dt.setUTCMonth(dt.getUTCMonth() + p.tenureMonths);
+      const maturityDate = dt.toISOString().slice(0, 10);
+
+      const { data, error } = await supabase
+        .from('pigmy_accounts')
+        .insert({
+          account_id: p.accountId,
+          assigned_agent_user_id: p.assignedAgentUserId || null,
+          expected_daily_amount: p.expectedDailyAmount,
+          tenure_months: p.tenureMonths,
+          roi_percent: p.roiPercent,
+          opening_date: p.openingDate,
+          maturity_date: maturityDate
+        })
+        .select()
+        .single();
+
+      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      return NextResponse.json({ success: true, pigmyAccount: data, message: 'Pigmy account activated.' });
+    }
+
+    if (action === 'RECORD_COLLECTION') {
+      const parsed = RecordPigmyCollectionSchema.safeParse(body.payload);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400 });
+      }
+
+      const agentUuid = await resolveUserUuid(supabase, body.agentId);
+      if (!agentUuid) {
+        return NextResponse.json({ success: false, message: 'Valid Field Agent ID is required.' }, { status: 400 });
+      }
+
+      const p = parsed.data;
+      const receiptNumber = `PGM-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`;
+
+      const { data: col, error: colErr } = await supabase
+        .from('pigmy_collections')
+        .insert({
+          pigmy_account_id: p.pigmyAccountId,
+          collection_date: p.collectionDate,
+          amount: p.amount,
+          payment_mode: p.paymentMode,
+          receipt_number: receiptNumber,
+          collected_by_agent_id: agentUuid,
+          offline_client_id: p.offlineClientId || null
+        })
+        .select()
+        .single();
+
+      if (colErr) return NextResponse.json({ success: false, message: colErr.message }, { status: 500 });
+
+      // Update cumulative deposited total
+      const { data: pa } = await supabase
+        .from('pigmy_accounts')
+        .select('total_deposited')
+        .eq('id', p.pigmyAccountId)
+        .single();
+      if (pa) {
+        const nextTotal = roundInr(Number(pa.total_deposited || 0) + p.amount);
+        await supabase.from('pigmy_accounts').update({ total_deposited: nextTotal, updated_at: new Date().toISOString() }).eq('id', p.pigmyAccountId);
+      }
+
+      return NextResponse.json({
+        success: true,
+        collection: col,
+        message: `Pigmy collection ₹${p.amount.toLocaleString('en-IN')} recorded (Receipt #${receiptNumber}).`
+      });
+    }
+
+    if (action === 'VERIFY_EOD_BATCH') {
+      const collectionId = String(body.collectionId || '');
+      const managerUuid = await resolveUserUuid(supabase, body.managerId);
+      if (!collectionId || !managerUuid) {
+        return NextResponse.json({ success: false, message: 'Collection ID and Manager ID required.' }, { status: 400 });
+      }
+
+      const { data: existing } = await supabase.from('pigmy_collections').select('*').eq('id', collectionId).single();
+      if (!existing) return NextResponse.json({ success: false, message: 'Collection not found' }, { status: 404 });
+
+      if (existing.collected_by_agent_id === managerUuid) {
+        return NextResponse.json(
+          { success: false, message: 'Dual-Control Violation: Field agent cannot verify their own Pigmy cash collection.' },
+          { status: 403 }
+        );
+      }
+
+      const { data: updated, error } = await supabase
+        .from('pigmy_collections')
+        .update({ verified_by_manager_id: managerUuid, verified_at: new Date().toISOString() })
+        .eq('id', collectionId)
+        .select()
+        .single();
+
+      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      return NextResponse.json({ success: true, collection: updated, message: `Receipt #${existing.receipt_number} verified.` });
+    }
+
+    return NextResponse.json({ success: false, message: 'Unsupported action' }, { status: 400 });
+  } catch (err: any) {
+    console.error('[API /api/pigmy POST] Error:', err);
+    return NextResponse.json({ success: false, message: 'Pigmy operation failed' }, { status: 500 });
+  }
+}

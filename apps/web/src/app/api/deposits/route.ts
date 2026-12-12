@@ -1,0 +1,186 @@
+import { NextResponse } from 'next/server';
+import { getSupabaseAdminClient } from '../../../lib/supabase';
+import {
+  CreateFixedDepositSchema,
+  CreateRecurringDepositSchema,
+  calculateFdMaturity,
+  calculateRdMaturity,
+  roundInr
+} from '@nbfc/shared';
+
+export const dynamic = 'force-dynamic';
+
+const NO_CACHE = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+  Pragma: 'no-cache'
+};
+
+function addMonthsIso(startIso: string, months: number): string {
+  const dt = new Date(`${startIso}T00:00:00Z`);
+  dt.setUTCMonth(dt.getUTCMonth() + months);
+  return dt.toISOString().slice(0, 10);
+}
+
+export async function GET() {
+  try {
+    const supabase = getSupabaseAdminClient();
+    const [{ data: fds, error: fdErr }, { data: rds, error: rdErr }] = await Promise.all([
+      supabase
+        .from('fixed_deposits')
+        .select(`*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`)
+        .order('deposit_date', { ascending: false })
+        .limit(200),
+      supabase
+        .from('recurring_deposits')
+        .select(`*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`)
+        .order('opening_date', { ascending: false })
+        .limit(200)
+    ]);
+
+    if (fdErr || rdErr) {
+      return NextResponse.json(
+        { success: false, message: fdErr?.message || rdErr?.message || 'Failed to load deposits' },
+        { status: 500, headers: NO_CACHE }
+      );
+    }
+
+    return NextResponse.json({ success: true, fixedDeposits: fds || [], recurringDeposits: rds || [] }, { headers: NO_CACHE });
+  } catch (err: any) {
+    console.error('[API /api/deposits GET] Error:', err);
+    return NextResponse.json({ success: false, message: 'Failed to fetch deposits' }, { status: 500, headers: NO_CACHE });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const action = body.action || 'CREATE_FD';
+    const supabase = getSupabaseAdminClient();
+
+    if (action === 'CREATE_FD') {
+      const parsed = CreateFixedDepositSchema.safeParse(body.payload);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400 });
+      }
+      const p = parsed.data;
+      const effectiveRoi = p.isSeniorCitizen ? p.roiPercent + 0.5 : p.roiPercent;
+      const { expectedInterest, totalPayable } = calculateFdMaturity(
+        p.principalAmount,
+        effectiveRoi,
+        p.tenureMonths,
+        p.compoundingFrequency
+      );
+      const maturityDate = addMonthsIso(p.depositDate, p.tenureMonths);
+      const fdReceiptNumber = `FD-${Date.now().toString().slice(-8)}`;
+
+      const { data, error } = await supabase
+        .from('fixed_deposits')
+        .insert({
+          account_id: p.accountId,
+          fd_receipt_number: fdReceiptNumber,
+          principal_amount: p.principalAmount,
+          deposit_date: p.depositDate,
+          tenure_months: p.tenureMonths,
+          maturity_date: maturityDate,
+          roi_percent: effectiveRoi,
+          is_senior_citizen: p.isSeniorCitizen,
+          compounding_frequency: p.compoundingFrequency,
+          payout_mode: p.payoutMode,
+          expected_interest: expectedInterest,
+          total_payable: totalPayable,
+          amount_paid: 0.0,
+          balance_payable: totalPayable,
+          maturity_instruction: p.maturityInstruction,
+          form_15g_15h_submitted: p.form15g15hSubmitted
+        })
+        .select()
+        .single();
+
+      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+
+      await supabase.from('audit_logs').insert({
+        category: 'DEPOSITS',
+        action: 'FD_CREATED',
+        entity_type: 'FIXED_DEPOSIT',
+        entity_id: fdReceiptNumber,
+        ip_address: '127.0.0.1',
+        payload_after: { fdReceiptNumber, principal: p.principalAmount, maturityDate, totalPayable }
+      });
+
+      return NextResponse.json({ success: true, fixedDeposit: data, message: `FD ${fdReceiptNumber} created (Maturity: ₹${totalPayable.toLocaleString('en-IN')}).` });
+    }
+
+    if (action === 'RECORD_FD_PAYOUT' || action === 'CLOSE_FD') {
+      const fdId = String(body.fdId || '');
+      const payoutAmount = Number(body.amount || 0);
+      if (!fdId || payoutAmount < 0) {
+        return NextResponse.json({ success: false, message: 'Valid FD ID and payout amount required' }, { status: 400 });
+      }
+
+      const { data: fd, error: fErr } = await supabase.from('fixed_deposits').select('*').eq('id', fdId).single();
+      if (fErr || !fd) return NextResponse.json({ success: false, message: 'FD not found' }, { status: 404 });
+
+      if (action === 'CLOSE_FD' && fd.is_lien_marked) {
+        return NextResponse.json(
+          { success: false, message: 'Lien Lock Violation: Cannot close FD while pledged against an active loan.' },
+          { status: 403 }
+        );
+      }
+
+      const newPaid = roundInr(Number(fd.amount_paid || 0) + payoutAmount);
+      const newBalance = Math.max(0, roundInr(Number(fd.total_payable) - newPaid));
+      const updates: Record<string, any> = {
+        amount_paid: newPaid,
+        balance_payable: newBalance,
+        updated_at: new Date().toISOString()
+      };
+      if (action === 'CLOSE_FD') {
+        updates.closed_date = body.closedDate || new Date().toISOString().slice(0, 10);
+        updates.is_premature_closure = Boolean(body.isPremature);
+      }
+
+      const { data: updated, error: uErr } = await supabase.from('fixed_deposits').update(updates).eq('id', fdId).select().single();
+      if (uErr) return NextResponse.json({ success: false, message: uErr.message }, { status: 500 });
+
+      return NextResponse.json({ success: true, fixedDeposit: updated, message: `FD ${fd.fd_receipt_number} updated. Remaining balance: ₹${newBalance.toLocaleString('en-IN')}.` });
+    }
+
+    if (action === 'CREATE_RD') {
+      const parsed = CreateRecurringDepositSchema.safeParse(body.payload);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400 });
+      }
+      const p = parsed.data;
+      const { maturityValue } = calculateRdMaturity(p.monthlyInstallment, p.roiPercent, p.tenureMonths);
+      const maturityDate = addMonthsIso(p.openingDate, p.tenureMonths);
+      const rdCertificateNumber = `RD-${Date.now().toString().slice(-8)}`;
+
+      const { data, error } = await supabase
+        .from('recurring_deposits')
+        .insert({
+          account_id: p.accountId,
+          rd_certificate_number: rdCertificateNumber,
+          monthly_installment: p.monthlyInstallment,
+          tenure_months: p.tenureMonths,
+          roi_percent: p.roiPercent,
+          opening_date: p.openingDate,
+          maturity_date: maturityDate,
+          due_day_of_month: p.dueDayOfMonth,
+          maturity_value: maturityValue
+        })
+        .select()
+        .single();
+
+      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+
+      return NextResponse.json({ success: true, recurringDeposit: data, message: `RD ${rdCertificateNumber} opened (Maturity: ₹${maturityValue.toLocaleString('en-IN')}).` });
+    }
+
+    return NextResponse.json({ success: false, message: 'Unsupported action' }, { status: 400 });
+  } catch (err: any) {
+    console.error('[API /api/deposits POST] Error:', err);
+    return NextResponse.json({ success: false, message: 'Deposit operation failed' }, { status: 500 });
+  }
+}
