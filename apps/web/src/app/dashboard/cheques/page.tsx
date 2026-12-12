@@ -1,0 +1,409 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import {
+  ChequePurposeValues,
+  ChequeTypeValues,
+  IssueChequeSchema,
+  sanitizeChequeNumber,
+  sanitizeLegalName
+} from '@nbfc/shared';
+import {
+  BookOpen,
+  CheckCircle2,
+  FileCheck,
+  PlusCircle,
+  Ban,
+  AlertTriangle,
+  X
+} from 'lucide-react';
+
+export default function ChequesPage() {
+  const [cheques, setCheques] = useState<any[]>([]);
+  const [chequeBooks, setChequeBooks] = useState<any[]>([]);
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const [showIssueModal, setShowIssueModal] = useState(false);
+  const [showBookModal, setShowBookModal] = useState(false);
+
+  const [chequeForm, setChequeForm] = useState({
+    chequeBookId: '',
+    chequeNumber: '',
+    accountRef: '',
+    payeeName: '',
+    issuedDate: new Date().toISOString().slice(0, 10),
+    amount: 25000,
+    purpose: 'LOAN_DISBURSEMENT' as (typeof ChequePurposeValues)[number],
+    chequeType: 'ACCOUNT_PAYEE' as (typeof ChequeTypeValues)[number],
+    notes: ''
+  });
+
+  const [bookForm, setBookForm] = useState({
+    bankName: 'State Bank of India',
+    bankAccountNumber: '',
+    ifscCode: '',
+    startLeafNo: '00001',
+    endLeafNo: '00100'
+  });
+
+  const getActiveStaffId = () => {
+    try {
+      const raw = localStorage.getItem('nbfc_staff_session');
+      if (raw) {
+        const s = JSON.parse(raw);
+        return s.staffNumber || s.username || '202010';
+      }
+    } catch {}
+    return '202010';
+  };
+
+  const fetchRegister = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/cheques?status=${statusFilter}`);
+      const data = await res.json();
+      if (data.success) {
+        setCheques(data.cheques || []);
+        setChequeBooks(data.chequeBooks || []);
+      }
+    } catch {
+      setErrorMsg('Failed to load cheque register.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchRegister();
+  }, [statusFilter]);
+
+  const handleIssueCheque = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    const payload = {
+      chequeBookId: chequeForm.chequeBookId || undefined,
+      chequeNumber: chequeForm.chequeNumber,
+      payeeName: chequeForm.payeeName,
+      issuedDate: chequeForm.issuedDate,
+      amount: Number(chequeForm.amount),
+      purpose: chequeForm.purpose,
+      chequeType: chequeForm.chequeType,
+      notes: chequeForm.notes || undefined
+    };
+    const check = IssueChequeSchema.safeParse(payload);
+    if (!check.success) {
+      setErrorMsg(`${check.error.issues[0]?.path?.join('.')}: ${check.error.issues[0]?.message}`);
+      return;
+    }
+
+    const res = await fetch('/api/cheques', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'ISSUE_CHEQUE',
+        payload,
+        accountRef: chequeForm.accountRef,
+        makerId: getActiveStaffId()
+      })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      setErrorMsg(data.message || 'Failed to issue cheque.');
+      return;
+    }
+    setToast(data.message);
+    setShowIssueModal(false);
+    await fetchRegister();
+  };
+
+  const handleCreateBook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    const res = await fetch('/api/cheques', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'CREATE_CHEQUE_BOOK', ...bookForm })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      setErrorMsg(data.message || 'Failed to register cheque book.');
+      return;
+    }
+    setToast(data.message);
+    setShowBookModal(false);
+    await fetchRegister();
+  };
+
+  const handleChequeAction = async (chequeId: string, action: 'AUTHORIZE_CHEQUE' | 'MARK_CLEARED' | 'STOP_PAYMENT') => {
+    setErrorMsg('');
+    const res = await fetch('/api/cheques', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, chequeId, checkerId: getActiveStaffId() })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      setErrorMsg(data.message || 'Cheque action failed.');
+      return;
+    }
+    setToast(data.message);
+    await fetchRegister();
+  };
+
+  return (
+    <div className="space-y-6">
+      {toast && (
+        <div className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-bold text-emerald-800">
+          <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" />{toast}</span>
+          <button onClick={() => setToast('')}><X className="h-4 w-4" /></button>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="flex items-center justify-between rounded-2xl border border-red-200 bg-red-50 p-4 text-xs font-bold text-red-700">
+          <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" />{errorMsg}</span>
+          <button onClick={() => setErrorMsg('')}><X className="h-4 w-4" /></button>
+        </div>
+      )}
+
+      <div className="flex flex-col justify-between gap-4 rounded-3xl border border-clay bg-sandstone-50 p-6 sm:flex-row sm:items-center">
+        <div>
+          <h2 className="flex items-center gap-2 text-xl font-extrabold text-forest-900 sm:text-2xl">
+            <FileCheck className="h-6 w-6 text-terracotta-600" />
+            <span>Cheque Issuance Register & Bank Reconciliation</span>
+          </h2>
+          <p className="mt-1 text-xs text-forest-800/80">
+            Zero-padded CTS leaf tracking, RBI 90-day stale detection, Four-Eyes authorization, and Loan / Pigmy / FD payout linkage.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setShowBookModal(true)}
+            className="inline-flex items-center gap-2 rounded-2xl border border-clay bg-white px-4 py-2.5 text-xs font-bold text-forest-900 hover:bg-sandstone-100"
+          >
+            <BookOpen className="h-4 w-4 text-amber-600" />
+            <span>Add Cheque Book ({chequeBooks.length})</span>
+          </button>
+          <button
+            onClick={() => setShowIssueModal(true)}
+            className="inline-flex items-center gap-2 rounded-2xl bg-terracotta-500 px-4 py-2.5 text-xs font-bold text-white shadow-md hover:bg-terracotta-600"
+          >
+            <PlusCircle className="h-4 w-4" />
+            <span>Issue New Cheque</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Filter Pills */}
+      <div className="flex flex-wrap gap-2">
+        {['ALL', 'ISSUED', 'CLEARED', 'STOP_PAYMENT', 'CANCELLED'].map((st) => (
+          <button
+            key={st}
+            onClick={() => setStatusFilter(st)}
+            className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+              statusFilter === st ? 'bg-forest-800 text-white' : 'border border-clay bg-white text-forest-800'
+            }`}
+          >
+            {st}
+          </button>
+        ))}
+      </div>
+
+      {/* Table */}
+      <div className="overflow-x-auto rounded-3xl border border-clay bg-white shadow-xs">
+        <table className="w-full text-left text-xs">
+          <thead className="border-b border-clay bg-sandstone-50 text-forest-800">
+            <tr>
+              <th className="px-4 py-3 font-bold">Cheque No</th>
+              <th className="px-4 py-3 font-bold">Payee Name</th>
+              <th className="px-4 py-3 font-bold">Purpose & Linked A/C</th>
+              <th className="px-4 py-3 font-bold">Issued / Expiry</th>
+              <th className="px-4 py-3 font-bold">Amount</th>
+              <th className="px-4 py-3 font-bold">Status</th>
+              <th className="px-4 py-3 font-bold">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-clay/50">
+            {loading ? (
+              <tr><td colSpan={7} className="p-6 text-center text-slate-500">Loading cheque register...</td></tr>
+            ) : cheques.length === 0 ? (
+              <tr><td colSpan={7} className="p-6 text-center text-slate-500">No cheques found for this filter.</td></tr>
+            ) : (
+              cheques.map((c) => (
+                <tr key={c.id} className="hover:bg-sandstone-50/60">
+                  <td className="px-4 py-3 font-mono font-bold text-forest-900">#{c.cheque_number}</td>
+                  <td className="px-4 py-3 font-semibold">{c.payee_name}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-semibold text-forest-900">{c.purpose}</div>
+                    {c.accounts && (
+                      <div className="text-[11px] text-slate-500">
+                        A/C: {c.accounts.legacy_account_number || c.accounts.account_number}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div>{c.issued_date}</div>
+                    <div className={`text-[11px] ${c.isStale ? 'font-bold text-red-600' : 'text-slate-500'}`}>
+                      Exp: {c.expiry_date} {c.isStale ? '(STALE)' : ''}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 font-bold">₹{Number(c.amount).toLocaleString('en-IN')}</td>
+                  <td className="px-4 py-3">
+                    <span className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-800">{c.status}</span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {c.status === 'ISSUED' && !c.authorized_by_user_id && (
+                        <button
+                          onClick={() => handleChequeAction(c.id, 'AUTHORIZE_CHEQUE')}
+                          className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                        >
+                          Checker Auth
+                        </button>
+                      )}
+                      {c.status === 'ISSUED' && (
+                        <>
+                          <button
+                            onClick={() => handleChequeAction(c.id, 'MARK_CLEARED')}
+                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                          >
+                            Mark Cleared
+                          </button>
+                          <button
+                            onClick={() => handleChequeAction(c.id, 'STOP_PAYMENT')}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-bold text-red-700"
+                          >
+                            <Ban className="h-3 w-3" /> Stop
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Issue Cheque Modal */}
+      {showIssueModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <form onSubmit={handleIssueCheque} className="w-full max-w-lg space-y-4 rounded-3xl border border-clay bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-forest-900">Issue New Cheque</h3>
+              <button type="button" onClick={() => setShowIssueModal(false)}><X className="h-5 w-5" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold">Cheque No (5-6 digits)*</label>
+                <input
+                  type="text"
+                  required
+                  value={chequeForm.chequeNumber}
+                  onChange={(e) => setChequeForm({ ...chequeForm, chequeNumber: sanitizeChequeNumber(e.target.value) })}
+                  placeholder="00013"
+                  className="mt-1 w-full rounded-xl border border-clay px-3 py-2 font-mono text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold">Issued Date*</label>
+                <input
+                  type="date"
+                  required
+                  value={chequeForm.issuedDate}
+                  onChange={(e) => setChequeForm({ ...chequeForm, issuedDate: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-clay px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-bold">Payee Name*</label>
+              <input
+                type="text"
+                required
+                value={chequeForm.payeeName}
+                onChange={(e) => setChequeForm({ ...chequeForm, payeeName: sanitizeLegalName(e.target.value) })}
+                className="mt-1 w-full rounded-xl border border-clay px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold">Amount (₹)*</label>
+                <input
+                  type="number"
+                  required
+                  value={chequeForm.amount}
+                  onChange={(e) => setChequeForm({ ...chequeForm, amount: Number(e.target.value) })}
+                  className="mt-1 w-full rounded-xl border border-clay px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold">Purpose*</label>
+                <select
+                  value={chequeForm.purpose}
+                  onChange={(e) => setChequeForm({ ...chequeForm, purpose: e.target.value as any })}
+                  className="mt-1 w-full rounded-xl border border-clay px-3 py-2 text-sm"
+                >
+                  {ChequePurposeValues.map((p) => <option key={p} value={p}>{p}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold">Cheque Type*</label>
+                <select
+                  value={chequeForm.chequeType}
+                  onChange={(e) => setChequeForm({ ...chequeForm, chequeType: e.target.value as any })}
+                  className="mt-1 w-full rounded-xl border border-clay px-3 py-2 text-sm"
+                >
+                  {ChequeTypeValues.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold">Linked A/C No (Optional)</label>
+                <input
+                  type="text"
+                  value={chequeForm.accountRef}
+                  onChange={(e) => setChequeForm({ ...chequeForm, accountRef: e.target.value })}
+                  placeholder="202100001 or 16-digit CBS"
+                  className="mt-1 w-full rounded-xl border border-clay px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setShowIssueModal(false)} className="rounded-xl border border-clay px-4 py-2 text-xs font-bold">Cancel</button>
+              <button type="submit" className="rounded-xl bg-terracotta-500 px-5 py-2 text-xs font-bold text-white">Issue Cheque</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Cheque Book Modal */}
+      {showBookModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <form onSubmit={handleCreateBook} className="w-full max-w-md space-y-4 rounded-3xl border border-clay bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-forest-900">Register Bank Cheque Book</h3>
+              <button type="button" onClick={() => setShowBookModal(false)}><X className="h-5 w-5" /></button>
+            </div>
+            <input type="text" required placeholder="Bank Name" value={bookForm.bankName} onChange={(e) => setBookForm({ ...bookForm, bankName: e.target.value })} className="w-full rounded-xl border border-clay px-3 py-2 text-sm" />
+            <input type="text" required placeholder="Bank Account Number" value={bookForm.bankAccountNumber} onChange={(e) => setBookForm({ ...bookForm, bankAccountNumber: e.target.value })} className="w-full rounded-xl border border-clay px-3 py-2 text-sm" />
+            <input type="text" required placeholder="IFSC Code (e.g. SBIN0001234)" value={bookForm.ifscCode} onChange={(e) => setBookForm({ ...bookForm, ifscCode: e.target.value.toUpperCase() })} className="w-full rounded-xl border border-clay px-3 py-2 text-sm uppercase" />
+            <div className="grid grid-cols-2 gap-3">
+              <input type="text" required placeholder="Start Leaf (00001)" value={bookForm.startLeafNo} onChange={(e) => setBookForm({ ...bookForm, startLeafNo: sanitizeChequeNumber(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 font-mono text-sm" />
+              <input type="text" required placeholder="End Leaf (00100)" value={bookForm.endLeafNo} onChange={(e) => setBookForm({ ...bookForm, endLeafNo: sanitizeChequeNumber(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 font-mono text-sm" />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowBookModal(false)} className="rounded-xl border border-clay px-4 py-2 text-xs font-bold">Cancel</button>
+              <button type="submit" className="rounded-xl bg-forest-800 px-5 py-2 text-xs font-bold text-white">Save Book</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

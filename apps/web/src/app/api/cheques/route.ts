@@ -1,0 +1,272 @@
+import { NextResponse } from 'next/server';
+import { getSupabaseAdminClient } from '../../../lib/supabase';
+import {
+  IssueChequeSchema,
+  computeChequeExpiryDate,
+  isValidIfsc,
+  normalizeTitleCase,
+  sanitizeChequeNumber
+} from '@nbfc/shared';
+
+export const dynamic = 'force-dynamic';
+
+const NO_CACHE = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+  Pragma: 'no-cache'
+};
+
+async function resolveUserUuid(supabase: any, staffOrId?: string | null): Promise<string | null> {
+  if (!staffOrId) return null;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(staffOrId)) {
+    return staffOrId;
+  }
+  const { data } = await supabase
+    .from('users')
+    .select('id')
+    .or(`staff_number.eq.${staffOrId},username.ilike.${staffOrId}`)
+    .limit(1)
+    .maybeSingle();
+  return data?.id || null;
+}
+
+export async function GET(request: Request) {
+  try {
+    const supabase = getSupabaseAdminClient();
+    const { searchParams } = new URL(request.url);
+    const statusFilter = searchParams.get('status');
+
+    let chequeQuery = supabase
+      .from('issued_cheques')
+      .select(`
+        *,
+        cheque_books ( id, bank_name, bank_account_number, ifsc_code ),
+        accounts ( id, account_number, legacy_account_number, account_type )
+      `)
+      .order('issued_date', { ascending: false })
+      .limit(200);
+
+    if (statusFilter && statusFilter !== 'ALL') {
+      chequeQuery = chequeQuery.eq('status', statusFilter);
+    }
+
+    const [{ data: cheques, error: cErr }, { data: books, error: bErr }] = await Promise.all([
+      chequeQuery,
+      supabase.from('cheque_books').select('*').order('created_at', { ascending: false })
+    ]);
+
+    if (cErr || bErr) {
+      return NextResponse.json(
+        { success: false, message: cErr?.message || bErr?.message || 'Failed to load cheque register' },
+        { status: 500, headers: NO_CACHE }
+      );
+    }
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const enrichedCheques = (cheques || []).map((c: any) => ({
+      ...c,
+      isStale: c.status === 'ISSUED' && c.expiry_date < todayIso
+    }));
+
+    return NextResponse.json(
+      { success: true, cheques: enrichedCheques, chequeBooks: books || [] },
+      { headers: NO_CACHE }
+    );
+  } catch (err: any) {
+    console.error('[API /api/cheques GET] Error:', err);
+    return NextResponse.json({ success: false, message: 'Failed to fetch cheque register' }, { status: 500, headers: NO_CACHE });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const action = body.action || 'ISSUE_CHEQUE';
+    const supabase = getSupabaseAdminClient();
+
+    // 1. Register New Cheque Book
+    if (action === 'CREATE_CHEQUE_BOOK') {
+      const bankName = String(body.bankName || '').trim();
+      const bankAccountNumber = String(body.bankAccountNumber || '').trim();
+      const ifscCode = String(body.ifscCode || '').trim().toUpperCase();
+      const startLeafNo = sanitizeChequeNumber(String(body.startLeafNo || ''));
+      const endLeafNo = sanitizeChequeNumber(String(body.endLeafNo || ''));
+      const branchCode = /^\d{4}$/.test(String(body.branchCode || '')) ? String(body.branchCode) : '2020';
+
+      if (!bankName || !bankAccountNumber || !isValidIfsc(ifscCode) || startLeafNo.length < 5 || endLeafNo.length < 5) {
+        return NextResponse.json(
+          { success: false, message: 'Provide valid Bank Name, Account Number, 11-char IFSC, and 5-6 digit start/end leaf numbers.' },
+          { status: 400 }
+        );
+      }
+
+      const { data, error } = await supabase
+        .from('cheque_books')
+        .insert({
+          bank_name: bankName,
+          bank_account_number: bankAccountNumber,
+          ifsc_code: ifscCode,
+          branch_code: branchCode,
+          start_leaf_no: startLeafNo,
+          end_leaf_no: endLeafNo,
+          status: 'ACTIVE'
+        })
+        .select()
+        .single();
+
+      if (error) {
+        return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, chequeBook: data, message: 'Cheque book registered.' });
+    }
+
+    // 2. Issue Cheque (Dual-Layer Validation)
+    if (action === 'ISSUE_CHEQUE') {
+      const parsed = IssueChequeSchema.safeParse(body.payload);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        return NextResponse.json(
+          { success: false, message: `${issue?.path?.join('.') || 'Cheque'}: ${issue?.message}` },
+          { status: 400 }
+        );
+      }
+
+      const makerUuid = await resolveUserUuid(supabase, body.makerId);
+      if (!makerUuid) {
+        return NextResponse.json({ success: false, message: 'Valid Maker staff session is required.' }, { status: 400 });
+      }
+
+      const p = parsed.data;
+      const expiryDate = computeChequeExpiryDate(p.issuedDate);
+
+      // Optional link by account number / legacy account number
+      let resolvedAccountId: string | null = p.accountId || null;
+      let resolvedCustomerId: string | null = p.customerId || null;
+      if (!resolvedAccountId && body.accountRef) {
+        const ref = String(body.accountRef).trim();
+        const { data: acc } = await supabase
+          .from('accounts')
+          .select('id, customer_id')
+          .or(`account_number.eq.${ref},legacy_account_number.eq.${ref}`)
+          .limit(1)
+          .maybeSingle();
+        if (acc) {
+          resolvedAccountId = acc.id;
+          resolvedCustomerId = acc.customer_id;
+        }
+      }
+
+      const { data: created, error } = await supabase
+        .from('issued_cheques')
+        .insert({
+          cheque_book_id: p.chequeBookId || null,
+          cheque_number: p.chequeNumber,
+          customer_id: resolvedCustomerId,
+          account_id: resolvedAccountId,
+          payee_name: normalizeTitleCase(p.payeeName),
+          issued_date: p.issuedDate,
+          expiry_date: expiryDate,
+          amount: p.amount,
+          purpose: p.purpose,
+          cheque_type: p.chequeType,
+          status: 'ISSUED',
+          maker_user_id: makerUuid,
+          notes: p.notes || null
+        })
+        .select()
+        .single();
+
+      if (error) {
+        return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      }
+
+      await supabase.from('audit_logs').insert({
+        user_id: makerUuid,
+        category: 'CHEQUE_REGISTER',
+        action: 'CHEQUE_ISSUED',
+        entity_type: 'ISSUED_CHEQUE',
+        entity_id: p.chequeNumber,
+        ip_address: '127.0.0.1',
+        payload_after: { chequeNumber: p.chequeNumber, payeeName: p.payeeName, amount: p.amount, purpose: p.purpose }
+      });
+
+      return NextResponse.json({
+        success: true,
+        cheque: created,
+        message: `Cheque #${p.chequeNumber} issued for ₹${p.amount.toLocaleString('en-IN')} (valid until ${expiryDate}).`
+      });
+    }
+
+    // 3. Authorize / Clear / Stop Payment / Cancel (Four-Eyes Checker Enforced)
+    if (['AUTHORIZE_CHEQUE', 'MARK_CLEARED', 'STOP_PAYMENT', 'CANCEL_CHEQUE'].includes(action)) {
+      const chequeId = String(body.chequeId || '');
+      const checkerUuid = await resolveUserUuid(supabase, body.checkerId);
+      if (!chequeId || !checkerUuid) {
+        return NextResponse.json({ success: false, message: 'Cheque ID and valid Checker ID are required.' }, { status: 400 });
+      }
+
+      const { data: existing, error: fetchErr } = await supabase
+        .from('issued_cheques')
+        .select('*')
+        .eq('id', chequeId)
+        .single();
+
+      if (fetchErr || !existing) {
+        return NextResponse.json({ success: false, message: 'Cheque not found' }, { status: 404 });
+      }
+
+      if (action === 'AUTHORIZE_CHEQUE' && existing.maker_user_id === checkerUuid) {
+        return NextResponse.json(
+          { success: false, message: 'RBI Four-Eyes Violation: Maker cannot authorize their own issued cheque.' },
+          { status: 403 }
+        );
+      }
+
+      const updates: Record<string, any> = { updated_at: new Date().toISOString() };
+      if (action === 'AUTHORIZE_CHEQUE') {
+        updates.authorized_by_user_id = checkerUuid;
+      } else if (action === 'MARK_CLEARED') {
+        updates.status = 'CLEARED';
+        updates.cleared_date = body.clearedDate || new Date().toISOString().slice(0, 10);
+        updates.bank_clearing_ref = body.bankClearingRef || `CTS-${Date.now()}`;
+        if (!existing.authorized_by_user_id && existing.maker_user_id !== checkerUuid) {
+          updates.authorized_by_user_id = checkerUuid;
+        }
+      } else if (action === 'STOP_PAYMENT') {
+        updates.status = 'STOP_PAYMENT';
+        updates.notes = body.reason || 'Stop payment requested';
+      } else if (action === 'CANCEL_CHEQUE') {
+        updates.status = 'CANCELLED';
+        updates.notes = body.reason || 'Leaf cancelled';
+      }
+
+      const { data: updated, error: updErr } = await supabase
+        .from('issued_cheques')
+        .update(updates)
+        .eq('id', chequeId)
+        .select()
+        .single();
+
+      if (updErr) {
+        return NextResponse.json({ success: false, message: updErr.message }, { status: 500 });
+      }
+
+      await supabase.from('audit_logs').insert({
+        user_id: checkerUuid,
+        category: 'CHEQUE_REGISTER',
+        action,
+        entity_type: 'ISSUED_CHEQUE',
+        entity_id: existing.cheque_number,
+        ip_address: '127.0.0.1',
+        payload_before: { status: existing.status },
+        payload_after: updates
+      });
+
+      return NextResponse.json({ success: true, cheque: updated, message: `Cheque #${existing.cheque_number} updated (${action}).` });
+    }
+
+    return NextResponse.json({ success: false, message: 'Unsupported action' }, { status: 400 });
+  } catch (err: any) {
+    console.error('[API /api/cheques POST] Error:', err);
+    return NextResponse.json({ success: false, message: 'Cheque operation failed' }, { status: 500 });
+  }
+}

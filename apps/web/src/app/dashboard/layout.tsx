@@ -83,6 +83,12 @@ const ALL_TABS: NavTab[] = [
     roles: [UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
   },
   {
+    href: '/dashboard/cheques',
+    label: 'Cheques & Reconciliation',
+    icon: BadgeCheck,
+    roles: [UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
+  },
+  {
     href: '/dashboard/analytics',
     label: 'Portfolio Analytics & Reports',
     icon: ShieldCheck,

@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import AccountOpeningWizardModal from '../../../components/accounts/AccountOpeningWizardModal';
 import LegacyImportModal from '../../../components/accounts/LegacyImportModal';
+import LoanGuarantorModal from '../../../components/accounts/LoanGuarantorModal';
 
 interface AccountRecord {
   id: string;
@@ -83,6 +84,7 @@ export default function AccountsPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showWizardModal, setShowWizardModal] = useState(false);
   const [showLegacyModal, setShowLegacyModal] = useState(false);
+  const [showGuarantorModal, setShowGuarantorModal] = useState(false);
   const [showSuspendModal, setShowSuspendModal] = useState(false);
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -579,6 +581,15 @@ export default function AccountsPage() {
 
                   <td className="py-3.5 px-4 text-right">
                     <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        onClick={() => {
+                          setSelectedAccount(acc);
+                          setShowGuarantorModal(true);
+                        }}
+                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-lg text-[11px] font-bold transition-all"
+                      >
+                        Guarantors
+                      </button>
                       {acc.status === 'ACTIVE' && (
                         <button
                           onClick={() => {
@@ -982,6 +993,14 @@ export default function AccountsPage() {
           setSuccessToast(msg);
           await fetchAccounts();
         }}
+      />
+
+      <LoanGuarantorModal
+        isOpen={showGuarantorModal}
+        loanAccountId={selectedAccount?.id || null}
+        accountNumber={selectedAccount?.accountNumber || ''}
+        borrowerName={selectedAccount?.borrowerName || ''}
+        onClose={() => setShowGuarantorModal(false)}
       />
     </div>
   );
