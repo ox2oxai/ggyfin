@@ -1,0 +1,681 @@
+'use client';
+
+import React, { useState } from 'react';
+import {
+  AccountOpeningSchema,
+  AccountTypeValues,
+  Gender,
+  ModeOfOperationValues,
+  normalizeTitleCase,
+  sanitizeDigits,
+  sanitizeLegalName,
+  sanitizePhoneInput,
+  isValidMobile
+} from '@nbfc/shared';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  ShieldCheck,
+  UserCheck,
+  X,
+  AlertTriangle
+} from 'lucide-react';
+
+interface Props {
+  isOpen: boolean;
+  onClose: () => void;
+  onSuccess: (message: string) => void;
+}
+
+const STEPS = [
+  '1. Identity & Address',
+  '2. KYC & Tax IDs',
+  '3. Account & Product',
+  '4. Nominee & Consent',
+  '5. Review & Submit'
+];
+
+export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }: Props) {
+  const [step, setStep] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [existingCif, setExistingCif] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const [form, setForm] = useState({
+    firstName: '',
+    middleName: '',
+    lastName: '',
+    fatherOrSpouseName: '',
+    dob: '1990-01-01',
+    gender: Gender.FEMALE,
+    mobileNumber: '',
+    alternatePhone: '',
+    email: '',
+    occupation: 'Dairy Farming',
+    annualHouseholdIncome: 180000,
+    addressLine: '',
+    villageTaluk: 'Maddur',
+    district: 'Mandya',
+    state: 'Karnataka',
+    pincode: '571428',
+    maskedAadhaar: '',
+    panOrForm60: 'FORM_60',
+    ckycNumber: '',
+    pepDeclared: false,
+    dpdpConsent: true,
+    branchCode: '2020',
+    accountType: 'SAVINGS' as (typeof AccountTypeValues)[number],
+    schemeCode: 'SAVINGS_STD',
+    modeOfOperation: 'SELF' as (typeof ModeOfOperationValues)[number],
+    openingDate: new Date().toISOString().slice(0, 10),
+    legacyAccountNumber: '',
+    nomineeOptOut: false,
+    nomineeName: '',
+    relationship: 'Spouse',
+    nomineeDob: '1988-01-01',
+    guardianName: '',
+    guardianRelationship: 'Parent'
+  });
+
+  if (!isOpen) return null;
+
+  const isNomineeMinor = (() => {
+    if (!form.nomineeDob) return false;
+    const dob = new Date(form.nomineeDob);
+    const now = new Date();
+    let age = now.getUTCFullYear() - dob.getUTCFullYear();
+    const m = now.getUTCMonth() - dob.getUTCMonth();
+    if (m < 0 || (m === 0 && now.getUTCDate() < dob.getUTCDate())) age--;
+    return age < 18;
+  })();
+
+  const handleCifLookup = async () => {
+    setErrorMsg('');
+    if (!isValidMobile(form.mobileNumber)) {
+      setErrorMsg('Enter a valid 10-digit Indian mobile number (starting with 6-9) to check existing CIF.');
+      return;
+    }
+    setLookupLoading(true);
+    try {
+      const res = await fetch(`/api/accounts/lookup?phone=${form.mobileNumber}`);
+      const data = await res.json();
+      if (data.success && data.found && data.customer) {
+        const c = data.customer;
+        setExistingCif(c.cif_number);
+        setForm((prev) => ({
+          ...prev,
+          firstName: c.first_name || c.full_name?.split(' ')[0] || prev.firstName,
+          middleName: c.middle_name || '',
+          lastName: c.last_name || c.full_name?.split(' ').slice(-1)[0] || prev.lastName,
+          fatherOrSpouseName: c.father_or_spouse_name || prev.fatherOrSpouseName,
+          dob: c.dob || prev.dob,
+          gender: (c.gender as Gender) || prev.gender,
+          email: c.email || '',
+          occupation: c.occupation || prev.occupation,
+          annualHouseholdIncome: Number(c.annual_household_income || prev.annualHouseholdIncome),
+          addressLine: c.address_line || prev.addressLine,
+          villageTaluk: c.village_taluk || prev.villageTaluk,
+          district: c.district || prev.district,
+          state: c.state || prev.state,
+          pincode: c.pincode || prev.pincode,
+          panOrForm60: c.pan_or_form60 || prev.panOrForm60,
+          ckycNumber: c.ckyc_number || ''
+        }));
+      } else {
+        setExistingCif(null);
+      }
+    } catch {
+      setErrorMsg('Unable to check existing CIF right now.');
+    } finally {
+      setLookupLoading(false);
+    }
+  };
+
+  const buildPayload = () => ({
+    firstName: normalizeTitleCase(form.firstName),
+    middleName: form.middleName ? normalizeTitleCase(form.middleName) : '',
+    lastName: normalizeTitleCase(form.lastName),
+    fatherOrSpouseName: normalizeTitleCase(form.fatherOrSpouseName),
+    dob: form.dob,
+    gender: form.gender,
+    mobileNumber: form.mobileNumber,
+    alternatePhone: form.alternatePhone,
+    email: form.email,
+    occupation: form.occupation,
+    annualHouseholdIncome: Number(form.annualHouseholdIncome),
+    addressLine: form.addressLine.trim(),
+    villageTaluk: form.villageTaluk.trim(),
+    district: form.district.trim(),
+    state: form.state.trim(),
+    pincode: form.pincode.trim(),
+    panOrForm60: form.panOrForm60.trim().toUpperCase(),
+    ckycNumber: form.ckycNumber.trim(),
+    pepDeclared: form.pepDeclared,
+    dpdpConsent: form.dpdpConsent as true,
+    branchCode: form.branchCode,
+    accountType: form.accountType,
+    schemeCode: form.schemeCode,
+    modeOfOperation: form.modeOfOperation,
+    openingDate: form.openingDate,
+    legacyAccountNumber: form.legacyAccountNumber,
+    nominee: {
+      nomineeOptOut: form.nomineeOptOut,
+      nomineeName: form.nomineeOptOut ? '' : normalizeTitleCase(form.nomineeName),
+      relationship: form.nomineeOptOut ? '' : form.relationship,
+      nomineeDob: form.nomineeOptOut ? '' : form.nomineeDob,
+      guardianName: form.nomineeOptOut ? '' : normalizeTitleCase(form.guardianName),
+      guardianRelationship: form.nomineeOptOut ? '' : form.guardianRelationship
+    }
+  });
+
+  const handleSubmit = async () => {
+    setErrorMsg('');
+    const payload = buildPayload();
+    const check = AccountOpeningSchema.safeParse(payload);
+    if (!check.success) {
+      const issue = check.error.issues[0];
+      setErrorMsg(`${issue.path.join('.')}: ${issue.message}`);
+      return;
+    }
+
+    let activeMaker = '202010';
+    try {
+      const raw = localStorage.getItem('nbfc_staff_session');
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s.staffNumber) activeMaker = s.staffNumber;
+      }
+    } catch {}
+
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'OPEN_STANDARD_ACCOUNT',
+          payload,
+          maskedAadhaar: form.maskedAadhaar,
+          makerId: activeMaker
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'Account opening submission failed.');
+        return;
+      }
+      onSuccess(data.message || 'Account submitted for Checker approval.');
+      onClose();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Network error while submitting account opening.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-6 py-4">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">Standard Account Opening Wizard (Maker)</h2>
+            <p className="text-xs text-slate-500">RBI KYC, CIF Deduplication, Mandatory Nominee & Four-Eyes Submission</p>
+          </div>
+          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Stepper */}
+        <div className="grid grid-cols-5 gap-1 border-b border-slate-200 bg-white px-6 py-3">
+          {STEPS.map((label, idx) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => setStep(idx)}
+              className={`rounded-lg px-2 py-1.5 text-left text-xs font-semibold transition ${
+                idx === step
+                  ? 'bg-amber-600 text-white'
+                  : idx < step
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-slate-100 text-slate-500'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="space-y-4 p-6">
+          {errorMsg && (
+            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {existingCif && (
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800">
+              <UserCheck className="h-4 w-4 shrink-0" />
+              <span>Existing Customer CIF Found: <strong>{existingCif}</strong>. New account will link to this CIF (1 CIF : Many Accounts).</span>
+            </div>
+          )}
+
+          {/* STEP 0: Identity & Address */}
+          {step === 0 && (
+            <div className="space-y-4">
+              <div className="flex items-end gap-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+                <div className="flex-1">
+                  <label className="block text-xs font-semibold text-slate-700">Mobile Number (10-digit Lookup / Deduplication)*</label>
+                  <input
+                    type="text"
+                    value={form.mobileNumber}
+                    onChange={(e) => setForm({ ...form, mobileNumber: sanitizePhoneInput(e.target.value) })}
+                    placeholder="9845012345"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCifLookup}
+                  disabled={lookupLoading}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                >
+                  <Search className="h-4 w-4" />
+                  {lookupLoading ? 'Checking...' : 'Check CIF'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">First Name*</label>
+                  <input
+                    type="text"
+                    value={form.firstName}
+                    onChange={(e) => setForm({ ...form, firstName: sanitizeLegalName(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Middle Name</label>
+                  <input
+                    type="text"
+                    value={form.middleName}
+                    onChange={(e) => setForm({ ...form, middleName: sanitizeLegalName(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Last Name*</label>
+                  <input
+                    type="text"
+                    value={form.lastName}
+                    onChange={(e) => setForm({ ...form, lastName: sanitizeLegalName(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Father / Spouse Name*</label>
+                  <input
+                    type="text"
+                    value={form.fatherOrSpouseName}
+                    onChange={(e) => setForm({ ...form, fatherOrSpouseName: sanitizeLegalName(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Date of Birth*</label>
+                  <input
+                    type="date"
+                    value={form.dob}
+                    onChange={(e) => setForm({ ...form, dob: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Gender*</label>
+                  <select
+                    value={form.gender}
+                    onChange={(e) => setForm({ ...form, gender: e.target.value as Gender })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  >
+                    <option value={Gender.FEMALE}>Female</option>
+                    <option value={Gender.MALE}>Male</option>
+                    <option value={Gender.OTHER}>Other</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Occupation*</label>
+                  <input
+                    type="text"
+                    value={form.occupation}
+                    onChange={(e) => setForm({ ...form, occupation: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Annual Household Income (₹)*</label>
+                  <input
+                    type="number"
+                    value={form.annualHouseholdIncome}
+                    onChange={(e) => setForm({ ...form, annualHouseholdIncome: Number(e.target.value) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Full Address (House / Street)*</label>
+                <input
+                  type="text"
+                  value={form.addressLine}
+                  onChange={(e) => setForm({ ...form, addressLine: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Village / Taluk*</label>
+                  <input
+                    type="text"
+                    value={form.villageTaluk}
+                    onChange={(e) => setForm({ ...form, villageTaluk: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">District*</label>
+                  <input
+                    type="text"
+                    value={form.district}
+                    onChange={(e) => setForm({ ...form, district: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">State*</label>
+                  <input
+                    type="text"
+                    value={form.state}
+                    onChange={(e) => setForm({ ...form, state: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Pincode*</label>
+                  <input
+                    type="text"
+                    value={form.pincode}
+                    onChange={(e) => setForm({ ...form, pincode: sanitizeDigits(e.target.value, 6) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 1: KYC & Tax IDs */}
+          {step === 1 && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Masked Aadhaar (UIDAI Compliant: XXXX-XXXX-1234)</label>
+                <input
+                  type="text"
+                  value={form.maskedAadhaar}
+                  onChange={(e) => setForm({ ...form, maskedAadhaar: e.target.value })}
+                  placeholder="XXXX-XXXX-1234"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">PAN Number or FORM_60*</label>
+                  <div className="mt-1 flex gap-2">
+                    <input
+                      type="text"
+                      value={form.panOrForm60}
+                      onChange={(e) => setForm({ ...form, panOrForm60: e.target.value.toUpperCase() })}
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, panOrForm60: 'FORM_60' })}
+                      className="rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                    >
+                      Form 60
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">14-Digit CKYC Number (Optional)</label>
+                  <input
+                    type="text"
+                    value={form.ckycNumber}
+                    onChange={(e) => setForm({ ...form, ckycNumber: sanitizeDigits(e.target.value, 14) })}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.pepDeclared}
+                  onChange={(e) => setForm({ ...form, pepDeclared: e.target.checked })}
+                />
+                <span>Applicant is a Politically Exposed Person (PEP) under RBI KYC Master Direction</span>
+              </label>
+            </div>
+          )}
+
+          {/* STEP 2: Account & Product */}
+          {step === 2 && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Branch SOL Code*</label>
+                <input
+                  type="text"
+                  value={form.branchCode}
+                  onChange={(e) => setForm({ ...form, branchCode: sanitizeDigits(e.target.value, 4) })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Account Type*</label>
+                <select
+                  value={form.accountType}
+                  onChange={(e) => setForm({ ...form, accountType: e.target.value as any })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {AccountTypeValues.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Scheme Code*</label>
+                <input
+                  type="text"
+                  value={form.schemeCode}
+                  onChange={(e) => setForm({ ...form, schemeCode: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Mode of Operation*</label>
+                <select
+                  value={form.modeOfOperation}
+                  onChange={(e) => setForm({ ...form, modeOfOperation: e.target.value as any })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {ModeOfOperationValues.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">A/C Opening Date*</label>
+                <input
+                  type="date"
+                  value={form.openingDate}
+                  onChange={(e) => setForm({ ...form, openingDate: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Legacy Account No (Optional, e.g. 202100001)</label>
+                <input
+                  type="text"
+                  value={form.legacyAccountNumber}
+                  onChange={(e) => setForm({ ...form, legacyAccountNumber: sanitizeDigits(e.target.value, 16) })}
+                  placeholder="202100001"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: Nominee & Consent */}
+          {step === 3 && (
+            <div className="space-y-4">
+              <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={form.nomineeOptOut}
+                  onChange={(e) => setForm({ ...form, nomineeOptOut: e.target.checked })}
+                />
+                <span>Customer explicitly opts out of Nominee registration (recorded for RBI audit)</span>
+              </label>
+
+              {!form.nomineeOptOut && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Nominee Full Name*</label>
+                    <input
+                      type="text"
+                      value={form.nomineeName}
+                      onChange={(e) => setForm({ ...form, nomineeName: sanitizeLegalName(e.target.value) })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Relationship*</label>
+                    <input
+                      type="text"
+                      value={form.relationship}
+                      onChange={(e) => setForm({ ...form, relationship: e.target.value })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Nominee DOB</label>
+                    <input
+                      type="date"
+                      value={form.nomineeDob}
+                      onChange={(e) => setForm({ ...form, nomineeDob: e.target.value })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {!form.nomineeOptOut && isNomineeMinor && (
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-amber-900">Guardian Full Name (Mandatory for Minor)*</label>
+                    <input
+                      type="text"
+                      value={form.guardianName}
+                      onChange={(e) => setForm({ ...form, guardianName: sanitizeLegalName(e.target.value) })}
+                      className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-amber-900">Guardian Relationship</label>
+                    <input
+                      type="text"
+                      value={form.guardianRelationship}
+                      onChange={(e) => setForm({ ...form, guardianRelationship: e.target.value })}
+                      className="mt-1 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <label className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                <input
+                  type="checkbox"
+                  checked={form.dpdpConsent}
+                  onChange={(e) => setForm({ ...form, dpdpConsent: e.target.checked })}
+                  className="mt-0.5"
+                />
+                <span>DPDP Act 2023 Compliance: Explicit customer consent obtained for KYC verification, core banking ledger processing, and statutory credit/regulatory reporting.</span>
+              </label>
+            </div>
+          )}
+
+          {/* STEP 4: Review & Submit */}
+          {step === 4 && (
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+              <div className="flex items-center gap-2 font-bold text-slate-900">
+                <ShieldCheck className="h-5 w-5 text-emerald-600" />
+                <span>Ready for Checker Four-Eyes Approval</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div><span className="text-slate-500">Full Name:</span> <strong>{[normalizeTitleCase(form.firstName), normalizeTitleCase(form.middleName), normalizeTitleCase(form.lastName)].filter(Boolean).join(' ')}</strong></div>
+                <div><span className="text-slate-500">Mobile:</span> <strong>{form.mobileNumber}</strong></div>
+                <div><span className="text-slate-500">Account Type:</span> <strong>{form.accountType} ({form.schemeCode})</strong></div>
+                <div><span className="text-slate-500">Branch / Date:</span> <strong>SOL {form.branchCode} | {form.openingDate}</strong></div>
+                <div><span className="text-slate-500">PAN / Form 60:</span> <strong>{form.panOrForm60}</strong></div>
+                <div><span className="text-slate-500">Nominee:</span> <strong>{form.nomineeOptOut ? 'Opted Out' : `${normalizeTitleCase(form.nomineeName)} (${form.relationship})`}</strong></div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-4">
+          <button
+            type="button"
+            disabled={step === 0}
+            onClick={() => setStep((s) => Math.max(0, s - 1))}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-40"
+          >
+            <ChevronLeft className="h-4 w-4" /> Back
+          </button>
+          {step < STEPS.length - 1 ? (
+            <button
+              type="button"
+              onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
+              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-5 py-2 text-sm font-semibold text-white hover:bg-amber-700"
+            >
+              Next <ChevronRight className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={handleSubmit}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {submitting ? 'Submitting...' : 'Submit for Checker Approval'}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
-import { generateCBSAccountNumber, generateCustomerId, NotificationEventType } from '@nbfc/shared';
+import {
+  AccountOpeningSchema,
+  generateCBSAccountNumber,
+  generateCustomerId,
+  normalizeTitleCase,
+  NotificationEventType
+} from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 
 export const dynamic = 'force-dynamic';
@@ -127,6 +133,173 @@ export async function POST(request: Request) {
     const body = await request.json();
     const action = body.action || 'CREATE_APPLICATION';
     const supabase = getSupabaseAdminClient();
+
+    // -----------------------------------------------------------------
+    // ACTION: OPEN_STANDARD_ACCOUNT (5-Step Guided Account Opening)
+    // -----------------------------------------------------------------
+    if (action === 'OPEN_STANDARD_ACCOUNT') {
+      const parsed = AccountOpeningSchema.safeParse(body.payload);
+      if (!parsed.success) {
+        const firstIssue = parsed.error.issues[0];
+        return NextResponse.json(
+          {
+            success: false,
+            message: `${firstIssue?.path?.join('.') || 'Input'}: ${firstIssue?.message || 'Validation failed'}`,
+            issues: parsed.error.issues
+          },
+          { status: 400 }
+        );
+      }
+
+      const data = parsed.data;
+      const firstName = normalizeTitleCase(data.firstName);
+      const middleName = data.middleName ? normalizeTitleCase(data.middleName) : null;
+      const lastName = normalizeTitleCase(data.lastName);
+      const fullName = [firstName, middleName, lastName].filter(Boolean).join(' ');
+
+      // Resolve Maker UUID
+      let makerUuid: string | null = null;
+      if (body.makerId) {
+        const { data: u } = await supabase
+          .from('users')
+          .select('id')
+          .or(`staff_number.eq.${body.makerId},username.ilike.${body.makerId}`)
+          .limit(1)
+          .maybeSingle();
+        if (u) makerUuid = u.id;
+      }
+
+      // Check existing CIF by mobile number (1 CIF -> Many Accounts)
+      let customerId: string;
+      let cifNumber: string;
+      const { data: existingCust } = await supabase
+        .from('customers')
+        .select('id, cif_number')
+        .eq('phone', data.mobileNumber)
+        .limit(1)
+        .maybeSingle();
+
+      if (existingCust) {
+        customerId = existingCust.id;
+        cifNumber = existingCust.cif_number;
+      } else {
+        const seq = Math.floor(Date.now() / 1000) % 90000 + 10000;
+        cifNumber = generateCustomerId('1084', seq);
+        const { data: newCust, error: custErr } = await supabase
+          .from('customers')
+          .insert({
+            cif_number: cifNumber,
+            first_name: firstName,
+            middle_name: middleName,
+            last_name: lastName,
+            full_name: fullName,
+            father_or_spouse_name: normalizeTitleCase(data.fatherOrSpouseName),
+            phone: data.mobileNumber,
+            alternate_phone: data.alternatePhone || null,
+            email: data.email || null,
+            dob: data.dob,
+            gender: data.gender,
+            occupation: data.occupation,
+            annual_household_income: data.annualHouseholdIncome,
+            address_line: data.addressLine,
+            village_taluk: data.villageTaluk,
+            district: data.district,
+            state: data.state,
+            pincode: data.pincode,
+            pan_or_form60: data.panOrForm60,
+            ckyc_number: data.ckycNumber || null,
+            pep_declared: data.pepDeclared,
+            kyc_completion_status: 'COMPLETE',
+            consent_granted: true,
+            consent_granted_at: new Date().toISOString(),
+            created_by_user_id: makerUuid
+          })
+          .select('id')
+          .single();
+
+        if (custErr || !newCust) {
+          return NextResponse.json(
+            { success: false, message: custErr?.message || 'Failed to create customer CIF' },
+            { status: 500 }
+          );
+        }
+        customerId = newCust.id;
+      }
+
+      // Persist masked Aadhaar in KYC Vault if provided
+      if (body.maskedAadhaar) {
+        await supabase.from('kyc_documents').insert({
+          customer_id: customerId,
+          doc_type: 'AADHAAR',
+          masked_identifier: String(body.maskedAadhaar).trim(),
+          storage_path: `vault/kyc/${customerId}/aadhaar_masked.enc`,
+          encryption_algorithm: 'AES-256-GCM',
+          status: 'PENDING',
+          verification_notes: 'Captured in 5-step Standard Account Opening Wizard'
+        });
+      }
+
+      const accSeq = Math.floor(Date.now() / 100) % 900000 + 10000;
+      const accountNumber = generateCBSAccountNumber('1084', data.branchCode, '501', accSeq, false);
+
+      const { data: newAcc, error: accErr } = await supabase
+        .from('accounts')
+        .insert({
+          account_number: accountNumber,
+          legacy_account_number: data.legacyAccountNumber || null,
+          customer_id: customerId,
+          branch_code: data.branchCode,
+          scheme_code: data.schemeCode,
+          account_type: data.accountType,
+          mode_of_operation: data.modeOfOperation,
+          opening_date: data.openingDate,
+          status: 'PENDING_APPROVAL',
+          current_balance: 0.0,
+          maker_user_id: makerUuid
+        })
+        .select()
+        .single();
+
+      if (accErr || !newAcc) {
+        return NextResponse.json(
+          { success: false, message: accErr?.message || 'Failed to create CBS account' },
+          { status: 500 }
+        );
+      }
+
+      // Insert Mandatory Nominee / Opt-Out Record
+      await supabase.from('account_nominees').insert({
+        account_id: newAcc.id,
+        nominee_opt_out: data.nominee.nomineeOptOut,
+        nominee_name: data.nominee.nomineeOptOut ? null : normalizeTitleCase(data.nominee.nomineeName || ''),
+        relationship: data.nominee.nomineeOptOut ? null : data.nominee.relationship || null,
+        nominee_dob: data.nominee.nomineeOptOut ? null : data.nominee.nomineeDob || null,
+        guardian_name: data.nominee.nomineeOptOut ? null : (data.nominee.guardianName ? normalizeTitleCase(data.nominee.guardianName) : null),
+        guardian_relationship: data.nominee.nomineeOptOut ? null : data.nominee.guardianRelationship || null
+      });
+
+      await supabase.from('audit_logs').insert({
+        user_id: makerUuid,
+        category: 'ACCOUNT_OPENING',
+        action: 'STANDARD_ACCOUNT_SUBMITTED',
+        entity_type: 'ACCOUNT',
+        entity_id: accountNumber,
+        ip_address: '127.0.0.1',
+        payload_after: {
+          cifNumber,
+          accountNumber,
+          legacyAccountNumber: data.legacyAccountNumber || null,
+          accountType: data.accountType,
+          branchCode: data.branchCode
+        }
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: `Account ${accountNumber} (CIF: ${cifNumber}) submitted for Checker approval.`,
+        account: { ...newAcc, cifNumber, fullName }
+      });
+    }
 
     // -----------------------------------------------------------------
     // ACTION: CREATE_APPLICATION (Field Officer Maker Initiation)
