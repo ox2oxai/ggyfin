@@ -2,6 +2,7 @@
 -- Non-destructive, idempotent PostgreSQL / Supabase migration.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- 1. Safely expand enums
 DO $$ BEGIN
@@ -74,6 +75,13 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 CREATE INDEX IF NOT EXISTS idx_accounts_legacy_no ON accounts(legacy_account_number);
+CREATE INDEX IF NOT EXISTS idx_accounts_branch_status ON accounts(branch_code, status);
+CREATE INDEX IF NOT EXISTS idx_accounts_type_status ON accounts(account_type, status);
+CREATE INDEX IF NOT EXISTS idx_accounts_opening_date ON accounts(opening_date);
+CREATE INDEX IF NOT EXISTS idx_customers_name ON customers(last_name, first_name);
+CREATE INDEX IF NOT EXISTS idx_customers_geo ON customers(village_taluk, district);
+CREATE INDEX IF NOT EXISTS idx_customers_full_name_trgm ON customers USING gin (full_name gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS idx_transactions_account_created ON transactions(account_id, created_at DESC);
 
 -- 4. Extend loan_details
 ALTER TABLE loan_details
@@ -104,7 +112,7 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 -- 5. New Tables
 CREATE TABLE IF NOT EXISTS account_nominees (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  account_id uuid NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE,
   nominee_opt_out boolean NOT NULL DEFAULT false,
   nominee_name varchar(120),
   relationship varchar(40),
@@ -149,7 +157,7 @@ CREATE TABLE IF NOT EXISTS issued_cheques (
   notes text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT uq_cheque_book_leaf UNIQUE (cheque_book_id, cheque_number),
+  CONSTRAINT uq_cheque_book_leaf UNIQUE NULLS NOT DISTINCT (cheque_book_id, cheque_number),
   CONSTRAINT chk_cheque_four_eyes CHECK (authorized_by_user_id IS NULL OR maker_user_id IS DISTINCT FROM authorized_by_user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_issued_cheques_number ON issued_cheques(cheque_number);
@@ -157,7 +165,7 @@ CREATE INDEX IF NOT EXISTS idx_issued_cheques_status ON issued_cheques(status);
 
 CREATE TABLE IF NOT EXISTS fixed_deposits (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  account_id uuid NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE,
   fd_receipt_number varchar(30) NOT NULL UNIQUE,
   principal_amount numeric(15, 2) NOT NULL CHECK (principal_amount > 0),
   deposit_date date NOT NULL,
@@ -185,10 +193,11 @@ CREATE TABLE IF NOT EXISTS fixed_deposits (
 );
 CREATE INDEX IF NOT EXISTS idx_fd_account_id ON fixed_deposits(account_id);
 CREATE INDEX IF NOT EXISTS idx_fd_maturity_date ON fixed_deposits(maturity_date);
+CREATE INDEX IF NOT EXISTS idx_fd_open_maturity ON fixed_deposits(closed_date, maturity_date);
 
 CREATE TABLE IF NOT EXISTS recurring_deposits (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  account_id uuid NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE,
   rd_certificate_number varchar(30) NOT NULL UNIQUE,
   monthly_installment numeric(15, 2) NOT NULL CHECK (monthly_installment > 0),
   tenure_months integer NOT NULL CHECK (tenure_months > 0),
@@ -220,7 +229,8 @@ CREATE TABLE IF NOT EXISTS rd_installments (
   late_fee numeric(10, 2) NOT NULL DEFAULT 0.00,
   paid_date date,
   status varchar(20) NOT NULL DEFAULT 'PENDING',
-  transaction_id uuid REFERENCES transactions(id)
+  transaction_id uuid REFERENCES transactions(id),
+  CONSTRAINT uq_rd_inst_number UNIQUE (rd_id, installment_number)
 );
 CREATE INDEX IF NOT EXISTS idx_rd_inst_rd_id ON rd_installments(rd_id);
 
@@ -253,14 +263,16 @@ CREATE TABLE IF NOT EXISTS loan_repayment_schedule (
   closing_principal numeric(15, 2) NOT NULL,
   amount_paid numeric(15, 2) NOT NULL DEFAULT 0.00,
   paid_at timestamptz,
-  status varchar(20) NOT NULL DEFAULT 'PENDING'
+  status varchar(20) NOT NULL DEFAULT 'PENDING',
+  CONSTRAINT uq_loan_sched_installment UNIQUE (loan_account_id, installment_number)
 );
 CREATE INDEX IF NOT EXISTS idx_loan_sched_account_id ON loan_repayment_schedule(loan_account_id);
 CREATE INDEX IF NOT EXISTS idx_loan_sched_due_date ON loan_repayment_schedule(due_date);
+CREATE INDEX IF NOT EXISTS idx_loan_sched_status_due ON loan_repayment_schedule(status, due_date);
 
 CREATE TABLE IF NOT EXISTS pigmy_accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  account_id uuid NOT NULL UNIQUE REFERENCES accounts(id) ON DELETE CASCADE,
   assigned_agent_user_id uuid REFERENCES users(id),
   expected_daily_amount numeric(15, 2) NOT NULL CHECK (expected_daily_amount > 0),
   tenure_months integer NOT NULL DEFAULT 12,
@@ -295,6 +307,17 @@ CREATE TABLE IF NOT EXISTS pigmy_collections (
 );
 CREATE INDEX IF NOT EXISTS idx_pigmy_col_date ON pigmy_collections(collection_date);
 CREATE INDEX IF NOT EXISTS idx_pigmy_col_account ON pigmy_collections(pigmy_account_id);
+CREATE INDEX IF NOT EXISTS idx_pigmy_col_account_date ON pigmy_collections(pigmy_account_id, collection_date);
+CREATE INDEX IF NOT EXISTS idx_pigmy_col_agent_date ON pigmy_collections(collected_by_agent_id, collection_date);
+
+-- Post-creation Foreign Keys for loan_details -> issued_cheques / fixed_deposits
+DO $$ BEGIN
+  ALTER TABLE loan_details ADD CONSTRAINT fk_loan_issued_cheque FOREIGN KEY (issued_cheque_id) REFERENCES issued_cheques(id);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  ALTER TABLE loan_details ADD CONSTRAINT fk_loan_pledged_fd FOREIGN KEY (pledged_fd_id) REFERENCES fixed_deposits(id);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 CREATE TABLE IF NOT EXISTS gl_accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -338,8 +361,27 @@ CREATE TABLE IF NOT EXISTS db_audit_events (
 CREATE INDEX IF NOT EXISTS idx_db_audit_table ON db_audit_events(table_name, executed_at);
 CREATE INDEX IF NOT EXISTS idx_db_audit_bypass ON db_audit_events(is_bypass_suspected);
 
--- Enforce append-only immutability on audit tables
+-- Enforce append-only immutability on audit tables (even against privileged roles)
 REVOKE UPDATE, DELETE ON audit_logs, db_audit_events FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION prevent_audit_tampering()
+RETURNS TRIGGER AS $$
+BEGIN
+  RAISE EXCEPTION 'Audit Tampering Violation: % is strictly forbidden on immutable audit table %', TG_OP, TG_TABLE_NAME;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_audit_logs_immutable ON audit_logs;
+CREATE TRIGGER trg_audit_logs_immutable
+  BEFORE UPDATE OR DELETE ON audit_logs
+  FOR EACH ROW
+  EXECUTE FUNCTION prevent_audit_tampering();
+
+DROP TRIGGER IF EXISTS trg_db_audit_events_immutable ON db_audit_events;
+CREATE TRIGGER trg_db_audit_events_immutable
+  BEFORE UPDATE OR DELETE ON db_audit_events
+  FOR EACH ROW
+  EXECUTE FUNCTION prevent_audit_tampering();
 
 -- 7. DB-Level Financial Safety Triggers
 CREATE OR REPLACE FUNCTION prevent_nonzero_loan_closure()
@@ -360,9 +402,17 @@ CREATE TRIGGER trg_accounts_zero_balance_close
 
 CREATE OR REPLACE FUNCTION prevent_lien_fd_closure()
 RETURNS TRIGGER AS $$
+DECLARE
+  v_loan_status text;
 BEGIN
-  IF NEW.closed_date IS NOT NULL AND OLD.is_lien_marked = true THEN
+  IF NEW.closed_date IS NOT NULL AND (OLD.is_lien_marked = true OR NEW.is_lien_marked = true) THEN
     RAISE EXCEPTION 'Lien Lock Violation: Cannot close Fixed Deposit % while lien-marked against loan %', NEW.fd_receipt_number, NEW.lien_loan_account_id;
+  END IF;
+  IF OLD.is_lien_marked = true AND NEW.is_lien_marked = false AND OLD.lien_loan_account_id IS NOT NULL THEN
+    SELECT status::text INTO v_loan_status FROM accounts WHERE id = OLD.lien_loan_account_id;
+    IF v_loan_status IS DISTINCT FROM 'CLOSED' THEN
+      RAISE EXCEPTION 'Lien Lock Violation: Cannot release FD lien while linked loan % is still %', OLD.lien_loan_account_id, COALESCE(v_loan_status, 'ACTIVE');
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -374,7 +424,7 @@ CREATE TRIGGER trg_fd_lien_lock
   FOR EACH ROW
   EXECUTE FUNCTION prevent_lien_fd_closure();
 
--- 8. Zero-Bypass Hash-Chained Audit Trigger Function
+-- 8. Zero-Bypass Hash-Chained Audit Trigger Function (Concurrency-Safe)
 CREATE OR REPLACE FUNCTION audit_trigger_fn()
 RETURNS TRIGGER AS $$
 DECLARE
@@ -403,6 +453,9 @@ BEGIN
   IF v_app_user IS NULL THEN
     v_is_bypass := true;
   END IF;
+
+  -- Serialize hash-chain head read+write across concurrent transactions
+  PERFORM pg_advisory_xact_lock(hashtext('ggy_db_audit_events_chain'));
 
   SELECT COALESCE(row_hash, 'GENESIS_GGY_AUDIT_CHAIN')
     INTO v_prev_hash
@@ -441,19 +494,31 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- Attach zero-bypass audit triggers to all sensitive banking tables
+-- Master & contract tables audit INSERT/UPDATE/DELETE; high-volume append-only ledgers audit UPDATE/DELETE tampering
 DO $$
 DECLARE
   t text;
-  audited_tables text[] := ARRAY[
+  full_audited_tables text[] := ARRAY[
     'users', 'customers', 'kyc_documents', 'accounts', 'account_nominees',
     'loan_details', 'loan_guarantors', 'fixed_deposits', 'recurring_deposits',
-    'pigmy_accounts', 'pigmy_collections', 'issued_cheques', 'transactions', 'cash_receipts'
+    'pigmy_accounts', 'issued_cheques', 'cash_receipts'
+  ];
+  append_only_ledgers text[] := ARRAY[
+    'transactions', 'pigmy_collections', 'gl_journal_entries'
   ];
 BEGIN
-  FOREACH t IN ARRAY audited_tables LOOP
+  FOREACH t IN ARRAY full_audited_tables LOOP
     EXECUTE format('DROP TRIGGER IF EXISTS trg_audit_%I ON %I', t, t);
     EXECUTE format(
       'CREATE TRIGGER trg_audit_%I AFTER INSERT OR UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION audit_trigger_fn()',
+      t, t
+    );
+  END LOOP;
+
+  FOREACH t IN ARRAY append_only_ledgers LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_audit_%I ON %I', t, t);
+    EXECUTE format(
+      'CREATE TRIGGER trg_audit_%I AFTER UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION audit_trigger_fn()',
       t, t
     );
   END LOOP;

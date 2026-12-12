@@ -11,7 +11,9 @@ import {
   jsonb,
   bigserial,
   pgEnum,
-  index
+  index,
+  unique,
+  type AnyPgColumn
 } from 'drizzle-orm/pg-core';
 
 // 1. Staff User Roles
@@ -70,7 +72,9 @@ export const customers = pgTable('customers', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
 }, (table) => ({
-  idx_customers_phone: index('idx_customers_phone').on(table.phone)
+  idx_customers_phone: index('idx_customers_phone').on(table.phone),
+  idx_customers_name: index('idx_customers_name').on(table.lastName, table.firstName),
+  idx_customers_geo: index('idx_customers_geo').on(table.villageTaluk, table.district)
 }));
 
 // 3. KYC Documents Vault (Encrypted & Masked)
@@ -158,7 +162,10 @@ export const accounts = pgTable('accounts', {
 }, (table) => ({
   idx_accounts_customer_id: index('idx_accounts_customer_id').on(table.customerId),
   idx_accounts_status: index('idx_accounts_status').on(table.status),
-  idx_accounts_legacy_no: index('idx_accounts_legacy_no').on(table.legacyAccountNumber)
+  idx_accounts_legacy_no: index('idx_accounts_legacy_no').on(table.legacyAccountNumber),
+  idx_accounts_branch_status: index('idx_accounts_branch_status').on(table.branchCode, table.status),
+  idx_accounts_type_status: index('idx_accounts_type_status').on(table.accountType, table.status),
+  idx_accounts_opening_date: index('idx_accounts_opening_date').on(table.openingDate)
 }));
 
 // 5. Loan Specific Details
@@ -180,7 +187,7 @@ export const loanDetails = pgTable('loan_details', {
     .notNull(),
   disbursedAt: timestamp('disbursed_at', { withTimezone: true }),
   disbursementMode: varchar('disbursement_mode', { length: 25 }),
-  issuedChequeId: uuid('issued_cheque_id'),
+  issuedChequeId: uuid('issued_cheque_id').references((): AnyPgColumn => issuedCheques.id),
   firstEmiDate: date('first_emi_date'),
   maturityDate: date('maturity_date'),
   principalOutstanding: numeric('principal_outstanding', { precision: 15, scale: 2 }).default('0.00').notNull(),
@@ -190,7 +197,7 @@ export const loanDetails = pgTable('loan_details', {
   daysPastDue: integer('days_past_due').default(0).notNull(),
   assetClassification: varchar('asset_classification', { length: 30 }).default('STANDARD').notNull(),
   collateralType: varchar('collateral_type', { length: 30 }).default('UNSECURED').notNull(),
-  pledgedFdId: uuid('pledged_fd_id'),
+  pledgedFdId: uuid('pledged_fd_id').references((): AnyPgColumn => fixedDeposits.id),
   closedDate: date('closed_date'),
   closureType: varchar('closure_type', { length: 30 }),
   nocNumber: varchar('noc_number', { length: 40 }).unique()
@@ -212,7 +219,8 @@ export const transactions = pgTable('transactions', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, (table) => ({
   idx_transactions_account_id: index('idx_transactions_account_id').on(table.accountId),
-  idx_transactions_created_at: index('idx_transactions_created_at').on(table.createdAt)
+  idx_transactions_created_at: index('idx_transactions_created_at').on(table.createdAt),
+  idx_transactions_account_created: index('idx_transactions_account_created').on(table.accountId, table.createdAt)
 }));
 
 // 7. Cash Receipts (Dual Maker-Checker for Field Cash Collections)
@@ -381,7 +389,7 @@ export const creditSchemes = pgTable('credit_schemes', {
 // 16. Mandatory Account Nominees (RBI Banking & NBFC Norms)
 export const accountNominees = pgTable('account_nominees', {
   id: uuid('id').defaultRandom().primaryKey(),
-  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull(),
+  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull().unique(),
   nomineeOptOut: boolean('nominee_opt_out').default(false).notNull(),
   nomineeName: varchar('nominee_name', { length: 120 }),
   relationship: varchar('relationship', { length: 40 }),
@@ -462,7 +470,7 @@ export const issuedCheques = pgTable('issued_cheques', {
 // 18. Fixed Deposits (FD)
 export const fixedDeposits = pgTable('fixed_deposits', {
   id: uuid('id').defaultRandom().primaryKey(),
-  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull(),
+  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull().unique(),
   fdReceiptNumber: varchar('fd_receipt_number', { length: 30 }).notNull().unique(),
   principalAmount: numeric('principal_amount', { precision: 15, scale: 2 }).notNull(),
   depositDate: date('deposit_date').notNull(),
@@ -489,13 +497,14 @@ export const fixedDeposits = pgTable('fixed_deposits', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
 }, (table) => ({
   idx_fd_account_id: index('idx_fd_account_id').on(table.accountId),
-  idx_fd_maturity_date: index('idx_fd_maturity_date').on(table.maturityDate)
+  idx_fd_maturity_date: index('idx_fd_maturity_date').on(table.maturityDate),
+  idx_fd_open_maturity: index('idx_fd_open_maturity').on(table.closedDate, table.maturityDate)
 }));
 
 // 19. Recurring Deposits (RD)
 export const recurringDeposits = pgTable('recurring_deposits', {
   id: uuid('id').defaultRandom().primaryKey(),
-  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull(),
+  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull().unique(),
   rdCertificateNumber: varchar('rd_certificate_number', { length: 30 }).notNull().unique(),
   monthlyInstallment: numeric('monthly_installment', { precision: 15, scale: 2 }).notNull(),
   tenureMonths: integer('tenure_months').notNull(),
@@ -530,7 +539,8 @@ export const rdInstallments = pgTable('rd_installments', {
   status: varchar('status', { length: 20 }).default('PENDING').notNull(),
   transactionId: uuid('transaction_id').references(() => transactions.id)
 }, (table) => ({
-  idx_rd_inst_rd_id: index('idx_rd_inst_rd_id').on(table.rdId)
+  idx_rd_inst_rd_id: index('idx_rd_inst_rd_id').on(table.rdId),
+  uq_rd_inst_number: unique('uq_rd_inst_number').on(table.rdId, table.installmentNumber)
 }));
 
 // 20. Loan Guarantors & Repayment Schedule
@@ -567,13 +577,15 @@ export const loanRepaymentSchedule = pgTable('loan_repayment_schedule', {
   status: varchar('status', { length: 20 }).default('PENDING').notNull()
 }, (table) => ({
   idx_loan_sched_account_id: index('idx_loan_sched_account_id').on(table.loanAccountId),
-  idx_loan_sched_due_date: index('idx_loan_sched_due_date').on(table.dueDate)
+  idx_loan_sched_due_date: index('idx_loan_sched_due_date').on(table.dueDate),
+  idx_loan_sched_status_due: index('idx_loan_sched_status_due').on(table.status, table.dueDate),
+  uq_loan_sched_installment: unique('uq_loan_sched_installment').on(table.loanAccountId, table.installmentNumber)
 }));
 
 // 21. Pigmy / Daily Deposit Accounts & Collections
 export const pigmyAccounts = pgTable('pigmy_accounts', {
   id: uuid('id').defaultRandom().primaryKey(),
-  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull(),
+  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull().unique(),
   assignedAgentUserId: uuid('assigned_agent_user_id').references(() => users.id),
   expectedDailyAmount: numeric('expected_daily_amount', { precision: 15, scale: 2 }).notNull(),
   tenureMonths: integer('tenure_months').default(12).notNull(),
@@ -607,7 +619,9 @@ export const pigmyCollections = pgTable('pigmy_collections', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, (table) => ({
   idx_pigmy_col_date: index('idx_pigmy_col_date').on(table.collectionDate),
-  idx_pigmy_col_account: index('idx_pigmy_col_account').on(table.pigmyAccountId)
+  idx_pigmy_col_account: index('idx_pigmy_col_account').on(table.pigmyAccountId),
+  idx_pigmy_col_account_date: index('idx_pigmy_col_account_date').on(table.pigmyAccountId, table.collectionDate),
+  idx_pigmy_col_agent_date: index('idx_pigmy_col_agent_date').on(table.collectedByAgentId, table.collectionDate)
 }));
 
 // 22. Double-Entry General Ledger (Chart of Accounts & Journal Entries)
