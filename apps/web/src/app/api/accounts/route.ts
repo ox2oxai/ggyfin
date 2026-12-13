@@ -46,6 +46,7 @@ export async function GET(request: Request) {
           full_name,
           phone,
           address_line,
+          village_taluk,
           pincode,
           state,
           created_by_user_id,
@@ -73,11 +74,14 @@ export async function GET(request: Request) {
       query = query.eq('status', statusFilter);
     }
     if (searchLike) {
-      const { data: matchedCustomers } = await supabase
+      const { data: matchedCustomers, error: custSearchErr } = await supabase
         .from('customers')
         .select('id')
-        .or(`full_name.ilike.%${searchLike}%,cif_number.ilike.%${searchLike}%,address_line.ilike.%${searchLike}%`)
+        .or(`full_name.ilike.%${searchLike}%,cif_number.ilike.%${searchLike}%,address_line.ilike.%${searchLike}%,village_taluk.ilike.%${searchLike}%`)
         .limit(50);
+      if (custSearchErr) {
+        console.error('[API /api/accounts GET] Customer search error:', custSearchErr);
+      }
       const matchedCustIds = (matchedCustomers || []).map((c: any) => c.id).filter(Boolean);
       if (matchedCustIds.length > 0) {
         query = query.or(`account_number.ilike.%${searchLike}%,customer_id.in.(${matchedCustIds.join(',')})`);
@@ -129,7 +133,7 @@ export async function GET(request: Request) {
         customerId: cust?.cif_number || 'CIF-PENDING',
         borrowerName: cust?.full_name || 'Borrower',
         phone: cust?.phone || '',
-        taluk: cust?.address_line || 'Karnataka SOL',
+        taluk: cust?.village_taluk || cust?.address_line || 'Karnataka SOL',
         address: cust?.address_line || '',
         maskedAadhaar,
         product: loan?.loan_purpose || 'Micro-Enterprise Facility',

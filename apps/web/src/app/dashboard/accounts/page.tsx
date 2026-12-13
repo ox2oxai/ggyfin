@@ -127,18 +127,28 @@ export default function AccountsPage() {
     dpdpConsent: true
   });
   const [placeSuggestions, setPlaceSuggestions] = useState<string[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [createError, setCreateError] = useState('');
 
   React.useEffect(() => {
     if (!showCreateModal) return;
-    fetch('/api/places', { cache: 'no-store' })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && Array.isArray(data.places)) {
-          setPlaceSuggestions(data.places);
-        }
-      })
-      .catch(() => {});
-  }, [showCreateModal]);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      const qs = newBorrower.taluk.trim() ? `?q=${encodeURIComponent(newBorrower.taluk.trim())}` : '';
+      fetch(`/api/places${qs}`, { cache: 'no-store', signal: ctrl.signal })
+        .then((res) => res.json())
+        .then((data) => {
+          if (!ctrl.signal.aborted && data.success && Array.isArray(data.places)) {
+            setPlaceSuggestions(data.places);
+          }
+        })
+        .catch(() => {});
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [showCreateModal, newBorrower.taluk]);
 
   const t = {
     en: {
@@ -241,25 +251,32 @@ export default function AccountsPage() {
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setCreateError('');
 
     if (!isValidLegalName(newBorrower.name)) {
-      setSuccessToast('Borrower name must be 2-70 characters and contain only letters, spaces, dots, single quotes, or hyphens.');
+      setCreateError('Borrower name must be 2-70 characters and contain only letters, spaces, dots, single quotes, or hyphens.');
       return;
     }
 
     if (!isValidMobile(newBorrower.phone)) {
-      setSuccessToast('Borrower phone number must be exactly 10 digits starting with 6, 7, 8, or 9.');
+      setCreateError('Borrower phone number must be exactly 10 digits starting with 6, 7, 8, or 9.');
       return;
     }
 
     if (newBorrower.aadhaarMasked && !isValidAadhaarInput(newBorrower.aadhaarMasked)) {
-      setSuccessToast('Aadhaar must be formatted as XXXX-XXXX-1234 or 12 digits.');
+      setCreateError('Aadhaar must be formatted as XXXX-XXXX-1234 or 12 digits.');
+      return;
+    }
+
+    if (newBorrower.taluk.trim().length < 2) {
+      setCreateError('Please enter a valid Village / Taluk / District name (at least 2 characters).');
       return;
     }
 
     const principalNum = Number(newBorrower.principal);
     if (isNaN(principalNum) || principalNum < 10000 || principalNum > 200000) {
-      setSuccessToast('Sanction principal must be between ₹10,000 and ₹2,00,000.');
+      setCreateError('Sanction principal must be between ₹10,000 and ₹2,00,000.');
       return;
     }
 
@@ -272,6 +289,7 @@ export default function AccountsPage() {
       }
     } catch {}
 
+    setIsSubmitting(true);
     try {
       const res = await fetch('/api/accounts', {
         method: 'POST',
@@ -281,7 +299,7 @@ export default function AccountsPage() {
           borrowerName: newBorrower.name.trim(),
           phone: newBorrower.phone.trim(),
           maskedAadhaar: newBorrower.aadhaarMasked ? newBorrower.aadhaarMasked.trim() : 'XXXX-XXXX-8421',
-          taluk: newBorrower.taluk,
+          taluk: newBorrower.taluk.trim(),
           product: newBorrower.product,
           principal: principalNum,
           interestRate: Number(newBorrower.interestRate),
@@ -298,16 +316,30 @@ export default function AccountsPage() {
           target: data.account?.accountNumber || newBorrower.name,
           details: `New credit application submitted for ${newBorrower.name} (Principal: ₹${principalNum.toLocaleString('en-IN')}) into Checker Queue`
         });
-        await fetchAccounts();
+        await fetchAccounts(1);
+        setPage(1);
         setShowCreateModal(false);
         setSuccessToast(`Application for ${newBorrower.name} submitted into Checker Approval Queue! Assigned CBS A/C: ${data.account?.accountNumber || 'Generated'}`);
+        setNewBorrower({
+          name: '',
+          aadhaarMasked: '',
+          phone: '',
+          taluk: '',
+          product: 'Dairy Development Micro-Loan',
+          principal: 50000,
+          interestRate: 14.5,
+          tenureMonths: 12,
+          dpdpConsent: true
+        });
         setTimeout(() => setSuccessToast(''), 4000);
       } else {
-        setSuccessToast(data.message || 'Failed to submit application');
+        setCreateError(data.message || 'Failed to submit application');
       }
     } catch (err) {
       console.error(err);
-      setSuccessToast('Network error submitting loan application');
+      setCreateError('Network error submitting loan application');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -712,6 +744,11 @@ export default function AccountsPage() {
             </div>
 
             <form onSubmit={handleCreateSubmit} className="space-y-3.5 text-xs">
+              {createError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-800">
+                  {createError}
+                </div>
+              )}
               <div>
                 <label className="block font-bold text-forest-900 mb-1">{t.borrowerName}</label>
                 <input
@@ -842,9 +879,10 @@ export default function AccountsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl shadow-xs"
+                  disabled={isSubmitting}
+                  className="px-5 py-2 bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl shadow-xs disabled:opacity-50"
                 >
-                  {t.submitApplication}
+                  {isSubmitting ? 'Submitting...' : t.submitApplication}
                 </button>
               </div>
             </form>

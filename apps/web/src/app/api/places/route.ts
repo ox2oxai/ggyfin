@@ -35,10 +35,13 @@ export async function GET(request: Request) {
       custQuery = custQuery.or(`village_taluk.ilike.%${safeLike}%,address_line.ilike.%${safeLike}%`);
     }
 
-    const [{ data: custRows }, { data: branchRows }] = await Promise.all([
+    const [{ data: custRows, error: custErr }, { data: branchRows, error: branchErr }] = await Promise.all([
       custQuery,
       supabase.from('branches').select('name, address').eq('is_active', true).limit(20)
     ]);
+
+    if (custErr) console.error('[API /api/places GET] Customers query error:', custErr);
+    if (branchErr) console.error('[API /api/places GET] Branches query error:', branchErr);
 
     const placeSet = new Set<string>();
     for (const row of custRows || []) {

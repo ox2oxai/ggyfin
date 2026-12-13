@@ -2840,7 +2840,7 @@ export default function SuperAdminItDashboard() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
-                  {filteredAudits.length} Records
+                  {auditPagination?.totalCount ?? filteredAudits.length} Records
                 </span>
               </div>
             </div>
@@ -2889,7 +2889,10 @@ export default function SuperAdminItDashboard() {
                   Intended Admin Updates
                 </button>
                 <button
-                  onClick={() => setAuditCategoryFilter('OPERATIONAL_BANKING_EVENT')}
+                  onClick={() => {
+                    setAuditCategoryFilter('OPERATIONAL_BANKING_EVENT');
+                    setAuditPage(1);
+                  }}
                   className={`px-3 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
                     auditCategoryFilter === 'OPERATIONAL_BANKING_EVENT'
                       ? 'bg-emerald-700 text-white'
@@ -2899,7 +2902,10 @@ export default function SuperAdminItDashboard() {
                   Banking Operations
                 </button>
                 <button
-                  onClick={() => setAuditCategoryFilter('SECURITY_EVENT')}
+                  onClick={() => {
+                    setAuditCategoryFilter('SECURITY_EVENT');
+                    setAuditPage(1);
+                  }}
                   className={`px-3 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
                     auditCategoryFilter === 'SECURITY_EVENT'
                       ? 'bg-red-700 text-white'
@@ -3090,7 +3096,7 @@ export default function SuperAdminItDashboard() {
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
                 <span className="text-[10px] text-slate-400 font-bold uppercase block">Borrower Portal Entitlements</span>
                 <span className="font-extrabold font-mono text-slate-900 text-lg">
-                  {borrowersList.filter(b => b.portalEnabled).length} / {borrowersList.length}
+                  {borrowersList.filter(b => b.portalEnabled).length} / {borrowersPagination?.totalCount ?? borrowersList.length}
                 </span>
                 <span className="text-[10px] text-emerald-700 font-bold block">Self-service digital access active</span>
               </div>
