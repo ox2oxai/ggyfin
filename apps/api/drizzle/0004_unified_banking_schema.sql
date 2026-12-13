@@ -157,11 +157,12 @@ CREATE TABLE IF NOT EXISTS issued_cheques (
   notes text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT uq_cheque_book_leaf UNIQUE NULLS NOT DISTINCT (cheque_book_id, cheque_number),
+  CONSTRAINT uq_cheque_book_leaf UNIQUE (cheque_book_id, cheque_number),
   CONSTRAINT chk_cheque_four_eyes CHECK (authorized_by_user_id IS NULL OR maker_user_id IS DISTINCT FROM authorized_by_user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_issued_cheques_number ON issued_cheques(cheque_number);
 CREATE INDEX IF NOT EXISTS idx_issued_cheques_status ON issued_cheques(status);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_issued_cheque_no_book ON issued_cheques(cheque_number) WHERE cheque_book_id IS NULL;
 
 CREATE TABLE IF NOT EXISTS fixed_deposits (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -438,14 +439,17 @@ DECLARE
   v_now timestamptz := now();
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    v_new := to_jsonb(NEW);
+    v_new := to_jsonb(NEW) - 'password_hash';
     v_record_id := COALESCE(v_new->>'id', v_new->>'account_id', 'UNKNOWN');
   ELSIF TG_OP = 'UPDATE' THEN
-    v_old := to_jsonb(OLD);
-    v_new := to_jsonb(NEW);
+    v_old := to_jsonb(OLD) - 'password_hash';
+    v_new := to_jsonb(NEW) - 'password_hash';
+    IF v_old = v_new THEN
+      RETURN NEW;
+    END IF;
     v_record_id := COALESCE(v_new->>'id', v_new->>'account_id', 'UNKNOWN');
   ELSIF TG_OP = 'DELETE' THEN
-    v_old := to_jsonb(OLD);
+    v_old := to_jsonb(OLD) - 'password_hash';
     v_record_id := COALESCE(v_old->>'id', v_old->>'account_id', 'UNKNOWN');
   END IF;
 
@@ -523,3 +527,8 @@ BEGIN
     );
   END LOOP;
 END $$;
+
+-- Seed default Head Office Branch SOL 2020 if absent
+INSERT INTO branches (sol_id, name, type, address, manager, phone, email, operating_hours, is_active)
+VALUES ('2020', 'GGY Head Office Branch', 'HEAD_OFFICE', 'Maddur Main Road, Mandya, Karnataka', 'Branch Manager', '9845012345', 'branch2020@ggyfinance.in', '09:30 AM - 05:30 PM', true)
+ON CONFLICT (sol_id) DO NOTHING;

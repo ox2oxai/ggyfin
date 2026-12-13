@@ -9,7 +9,9 @@ import {
   IsoDateRegex,
   LegacyAccountRegex,
   LegalNameRegex,
-  StrictEmailRegex
+  StrictEmailRegex,
+  isValidCalendarDate,
+  isPastOrTodayDate
 } from './validation.js';
 import { Gender } from './customer.dto.js';
 
@@ -40,13 +42,23 @@ function calculateAgeYears(dobIso: string, referenceIso?: string): number {
   return age;
 }
 
+const ValidCalendarDateSchema = z
+  .string()
+  .regex(IsoDateRegex, 'Date must be YYYY-MM-DD')
+  .refine(isValidCalendarDate, 'Invalid calendar date');
+
+const PastOrTodayDateSchema = ValidCalendarDateSchema.refine(
+  isPastOrTodayDate,
+  'Date cannot be in the future'
+);
+
 // 1. Account Nominee Schema (Mandatory Nominee or Explicit Opt-Out)
 export const AccountNomineeSchema = z
   .object({
     nomineeOptOut: z.boolean().default(false),
     nomineeName: z.string().trim().max(120).regex(LegalNameRegex).optional().or(z.literal('')),
     relationship: z.string().trim().max(40).optional().or(z.literal('')),
-    nomineeDob: z.string().regex(IsoDateRegex, 'Nominee DOB must be YYYY-MM-DD').optional().or(z.literal('')),
+    nomineeDob: PastOrTodayDateSchema.optional().or(z.literal('')),
     guardianName: z.string().trim().max(120).regex(LegalNameRegex).optional().or(z.literal('')),
     guardianRelationship: z.string().trim().max(40).optional().or(z.literal(''))
   })
@@ -75,13 +87,13 @@ export const AccountOpeningSchema = z.object({
   middleName: z.string().trim().max(50).regex(LegalNameRegex, 'Invalid characters in middle name').optional().or(z.literal('')),
   lastName: z.string().trim().min(1, 'Last name is required').max(50).regex(LegalNameRegex, 'Invalid characters in last name'),
   fatherOrSpouseName: z.string().trim().min(2, 'Father/Spouse name is required').max(120).regex(LegalNameRegex),
-  dob: z.string().regex(IsoDateRegex, 'DOB must be YYYY-MM-DD'),
+  dob: PastOrTodayDateSchema,
   gender: z.nativeEnum(Gender),
   mobileNumber: z.string().regex(IndianMobileRegex, 'Must be a valid 10-digit Indian mobile starting with 6-9'),
   alternatePhone: z.string().regex(IndianMobileRegex, 'Invalid alternate mobile').optional().or(z.literal('')),
   email: z.string().trim().min(5).max(254).regex(StrictEmailRegex, 'Invalid email address').optional().or(z.literal('')),
   occupation: z.string().trim().min(2).max(60),
-  annualHouseholdIncome: z.number().min(0).max(100000000),
+  annualHouseholdIncome: z.number().finite().min(0).max(100000000),
   addressLine: z.string().trim().min(5, 'Address must be at least 5 characters').max(300),
   villageTaluk: z.string().trim().min(2).max(80),
   district: z.string().trim().min(2).max(80),
@@ -101,7 +113,7 @@ export const AccountOpeningSchema = z.object({
   accountType: z.enum(AccountTypeValues),
   schemeCode: z.string().trim().min(2).max(30),
   modeOfOperation: z.enum(ModeOfOperationValues).default('SELF'),
-  openingDate: z.string().regex(IsoDateRegex, 'Opening date must be YYYY-MM-DD'),
+  openingDate: PastOrTodayDateSchema,
   legacyAccountNumber: z.string().trim().regex(LegacyAccountRegex, 'Legacy account number must be 6-16 digits').optional().or(z.literal('')),
   nominee: AccountNomineeSchema
 });
@@ -116,8 +128,8 @@ export const IssueChequeSchema = z
     customerId: z.string().uuid().optional(),
     accountId: z.string().uuid().optional(),
     payeeName: z.string().trim().min(2).max(120).regex(LegalNameRegex, 'Payee name contains invalid characters'),
-    issuedDate: z.string().regex(IsoDateRegex, 'Issued date must be YYYY-MM-DD'),
-    amount: z.number().positive('Cheque amount must be positive').max(5000000, 'Amount exceeds single-cheque limit'),
+    issuedDate: ValidCalendarDateSchema,
+    amount: z.number().finite().positive('Cheque amount must be positive').max(5000000, 'Amount exceeds single-cheque limit'),
     purpose: z.enum(ChequePurposeValues),
     chequeType: z.enum(ChequeTypeValues).default('ACCOUNT_PAYEE'),
     notes: z.string().trim().max(300).optional()
@@ -137,10 +149,10 @@ export type IssueChequeInput = z.infer<typeof IssueChequeSchema>;
 // 4. Fixed Deposit Schema
 export const CreateFixedDepositSchema = z.object({
   accountId: z.string().uuid(),
-  principalAmount: z.number().min(1000, 'Minimum FD amount is ₹1,000').max(10000000),
-  depositDate: z.string().regex(IsoDateRegex),
+  principalAmount: z.number().finite().min(1000, 'Minimum FD amount is ₹1,000').max(10000000),
+  depositDate: ValidCalendarDateSchema,
   tenureMonths: z.number().int().min(1).max(120),
-  roiPercent: z.number().min(1).max(24),
+  roiPercent: z.number().finite().min(1).max(24),
   isSeniorCitizen: z.boolean().default(false),
   compoundingFrequency: z.enum(CompoundingFrequencyValues).default('QUARTERLY'),
   payoutMode: z.enum(FdPayoutModeValues).default('CUMULATIVE'),
@@ -151,10 +163,10 @@ export const CreateFixedDepositSchema = z.object({
 // 5. Recurring Deposit Schema
 export const CreateRecurringDepositSchema = z.object({
   accountId: z.string().uuid(),
-  monthlyInstallment: z.number().min(100, 'Minimum RD installment is ₹100').max(500000),
+  monthlyInstallment: z.number().finite().min(100, 'Minimum RD installment is ₹100').max(500000),
   tenureMonths: z.number().int().min(6).max(120),
-  roiPercent: z.number().min(1).max(24),
-  openingDate: z.string().regex(IsoDateRegex),
+  roiPercent: z.number().finite().min(1).max(24),
+  openingDate: ValidCalendarDateSchema,
   dueDayOfMonth: z.number().int().min(1).max(28).default(10)
 });
 
@@ -173,16 +185,16 @@ export const LoanGuarantorSchema = z.object({
 export const CreatePigmyAccountSchema = z.object({
   accountId: z.string().uuid(),
   assignedAgentUserId: z.string().uuid().optional(),
-  expectedDailyAmount: z.number().min(10, 'Minimum daily Pigmy amount is ₹10').max(50000),
+  expectedDailyAmount: z.number().finite().min(10, 'Minimum daily Pigmy amount is ₹10').max(50000),
   tenureMonths: z.number().int().min(6).max(60).default(12),
-  roiPercent: z.number().min(0).max(15).default(4.0),
-  openingDate: z.string().regex(IsoDateRegex)
+  roiPercent: z.number().finite().min(0).max(15).default(4.0),
+  openingDate: ValidCalendarDateSchema
 });
 
 export const RecordPigmyCollectionSchema = z.object({
   pigmyAccountId: z.string().uuid(),
-  collectionDate: z.string().regex(IsoDateRegex),
-  amount: z.number().min(0, 'Amount cannot be negative').max(200000, 'Exceeds Section 269ST ₹2,00,000 daily cash limit'),
+  collectionDate: PastOrTodayDateSchema,
+  amount: z.number().finite().min(0, 'Amount cannot be negative').max(200000, 'Exceeds Section 269ST ₹2,00,000 daily cash limit'),
   paymentMode: z.enum(['CASH', 'UPI']).default('CASH'),
   offlineClientId: z.string().trim().max(64).optional()
 });
@@ -193,12 +205,17 @@ export function roundInr(value: number): number {
 }
 
 /**
- * Computes RBI 3-month cheque expiry date from issued date (YYYY-MM-DD).
+ * Computes RBI 3-month cheque expiry date from issued date (YYYY-MM-DD),
+ * clamping month-end dates (e.g. Jan 31 + 3m = Apr 30) instead of rolling into the next month.
  */
 export function computeChequeExpiryDate(issuedDateIso: string): string {
-  const dt = new Date(`${issuedDateIso}T00:00:00Z`);
-  dt.setUTCMonth(dt.getUTCMonth() + 3);
-  return dt.toISOString().slice(0, 10);
+  const [y, m, d] = issuedDateIso.split('-').map(Number);
+  const targetTotalMonths = y * 12 + (m - 1) + 3;
+  const targetYear = Math.floor(targetTotalMonths / 12);
+  const targetMonthIndex = targetTotalMonths % 12;
+  const lastDayOfTargetMonth = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(d, lastDayOfTargetMonth);
+  return `${targetYear}-${String(targetMonthIndex + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
 }
 
 /**

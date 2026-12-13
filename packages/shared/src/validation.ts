@@ -45,10 +45,25 @@ export function normalizeTitleCase(input: string): string {
   return sanitizeLegalName(input)
     .trim()
     .replace(/\s+/g, ' ')
-    .split(' ')
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(' ');
+    .toLowerCase()
+    .replace(/(^|[\s.'-])([a-z])/g, (_, sep, ch) => `${sep}${ch.toUpperCase()}`);
+}
+
+/**
+ * Validates that an ISO YYYY-MM-DD string is a real calendar date (no 2026-02-30 or 2026-99-99).
+ */
+export function isValidCalendarDate(iso: string): boolean {
+  if (!IsoDateRegex.test((iso || '').trim())) return false;
+  const [y, m, d] = iso.split('-').map(Number);
+  if (m < 1 || m > 12 || d < 1) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+export function isPastOrTodayDate(iso: string): boolean {
+  if (!isValidCalendarDate(iso)) return false;
+  const todayIso = new Date().toISOString().slice(0, 10);
+  return iso <= todayIso;
 }
 
 export function sanitizeChequeNumber(input: string): string {
