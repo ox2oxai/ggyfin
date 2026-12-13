@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { UserRole } from '@nbfc/shared';
@@ -24,9 +24,6 @@ import { GGYBrandMark } from '../../components/brand-mark';
 import { recordAuditLog } from '../../lib/audit';
 import {
   StaffRecord,
-  DEFAULT_STAFF_DIRECTORY,
-  getStaffDirectoryAsync,
-  getStaffDirectorySync,
   saveStaffDirectory
 } from '../../lib/staff';
 
@@ -44,10 +41,6 @@ export default function LoginPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetError, setResetError] = useState('');
-
-  useEffect(() => {
-    getStaffDirectoryAsync().catch(() => {});
-  }, []);
 
   const routeByRole = (role: UserRole) => {
     switch (role) {
@@ -70,22 +63,6 @@ export default function LoginPage() {
         router.push('/dashboard/workspace');
     }
   };
-
-  // Live Detected Staff Preview
-  const matchedStaff = username.trim()
-    ? getStaffDirectorySync().find(
-        (u) =>
-          u.username.toLowerCase() === username.trim().toLowerCase() ||
-          (u.staffNumber && u.staffNumber.trim().toLowerCase() === username.trim().toLowerCase()) ||
-          (u.email && u.email.trim().toLowerCase() === username.trim().toLowerCase())
-      ) ||
-      DEFAULT_STAFF_DIRECTORY.find(
-        (u) =>
-          u.username.toLowerCase() === username.trim().toLowerCase() ||
-          (u.staffNumber && u.staffNumber.trim().toLowerCase() === username.trim().toLowerCase()) ||
-          (u.email && u.email.trim().toLowerCase() === username.trim().toLowerCase())
-      )
-    : null;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -308,7 +285,6 @@ export default function LoginPage() {
                 <label className="block text-xs font-bold text-slate-800">
                   Staff Identifier (Username, ID, or Email)
                 </label>
-                <span className="text-[10px] text-slate-400 font-mono">e.g. ngyaragatti or 202011</span>
               </div>
               <div className="relative rounded-xl">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -317,7 +293,7 @@ export default function LoginPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. ngyaragatti or 202011"
+                  placeholder="Enter username, staff ID, or email"
                   maxLength={80}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -325,19 +301,6 @@ export default function LoginPage() {
                 />
               </div>
             </div>
-
-            {/* Live Detected Staff Preview Badge */}
-            {matchedStaff && (
-              <div className="p-2.5 bg-orange-50/80 border border-orange-200/80 rounded-xl text-[11px] text-orange-950 flex items-center justify-between animate-in fade-in">
-                <div className="flex items-center gap-1.5 font-bold">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>{matchedStaff.fullName}</span>
-                </div>
-                <span className="font-mono text-[10px] bg-white px-2 py-0.5 rounded border border-orange-200 text-orange-700 font-extrabold">
-                  {matchedStaff.role} ({matchedStaff.branchCode})
-                </span>
-              </div>
-            )}
 
             <div>
               <label className="block text-xs font-bold text-slate-800 mb-1">
@@ -368,34 +331,7 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {/* Quick Fill Test Staff Pills */}
-            <div className="pt-1 pb-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
-                Quick Fill Test Staff:
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUsername('ngyaragatti');
-                    setPassword('GGYSecurePassword@2026');
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[11px] font-bold transition-all cursor-pointer"
-                >
-                  System Admin: @ngyaragatti (202011)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUsername('it_superadmin');
-                    setPassword('GGY#SuperAdminIT@2026!');
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition-all cursor-pointer"
-                >
-                  IT Superadmin: @it_superadmin (202010)
-                </button>
-              </div>
-            </div>
+
 
             <button
               type="submit"
