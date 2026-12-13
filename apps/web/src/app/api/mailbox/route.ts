@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
+import { requireStaffSession } from '../../../lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,8 +41,10 @@ const DEFAULT_INSTITUTIONAL_NOTICES = [
   }
 ];
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { data, error } = await supabase
       .from('audit_logs')
@@ -97,6 +100,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const {
       sender,

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { requireStaffSession } from '../../../../lib/server-auth';
 import { DEFAULT_GATEWAY_CONFIG, GatewayConfig } from '../../../../lib/gateway-config';
 
 export const dynamic = 'force-dynamic';
@@ -10,8 +11,10 @@ const NO_CACHE_HEADERS = {
   Expires: '0'
 };
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
 
     // Query most recent gateway configuration from audit_logs
@@ -43,6 +46,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const config = body.config as GatewayConfig;
 

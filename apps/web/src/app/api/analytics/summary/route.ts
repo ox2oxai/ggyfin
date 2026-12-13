@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { requireStaffSession } from '../../../../lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +12,8 @@ const NO_CACHE_HEADERS = {
 
 export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['SYSTEM_ADMIN', 'BRANCH_MANAGER', 'AUTHORIZER']);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
 
     const [

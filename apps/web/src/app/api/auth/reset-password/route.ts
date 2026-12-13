@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { requireStaffSession } from '../../../../lib/server-auth';
 import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
@@ -12,6 +13,8 @@ const NO_CACHE_HEADERS = {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const identifier = String(body.identifier || body.username || '').trim().toLowerCase();
     const currentPassword = String(body.currentPassword || '');

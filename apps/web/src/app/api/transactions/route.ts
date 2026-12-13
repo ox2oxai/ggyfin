@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
+import { requireStaffSession } from '../../../lib/server-auth';
 import { NotificationEventType } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 
@@ -13,6 +14,8 @@ const NO_CACHE_HEADERS = {
 
 export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { data, error } = await supabase
       .from('transactions')
@@ -78,6 +81,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const action = body.action;
     const supabase = getSupabaseAdminClient();

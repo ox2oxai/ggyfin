@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { requireStaffSession } from '../../../../lib/server-auth';
 import {
   CreditBureauBorrowerProfile,
   CreditBureauBatchConfig,
@@ -19,6 +20,8 @@ const NO_CACHE_HEADERS = {
 
 export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['SYSTEM_ADMIN', 'BRANCH_MANAGER', 'AUTHORIZER']);
+    if (auth.errorResponse) return auth.errorResponse;
     const { searchParams } = new URL(request.url);
     const exportType = searchParams.get('type') || 'CIBIL_TUDF';
     const cycleDate = searchParams.get('cycleDate') || new Date().toISOString().split('T')[0];

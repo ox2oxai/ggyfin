@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { requireStaffSession } from '../../../../lib/server-auth';
 import { DEFAULT_MUTUAL_FUNDS } from '../../../../lib/mutual-funds';
 
 export const dynamic = 'force-dynamic';
@@ -32,8 +33,10 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const now = new Date().toISOString();
     await supabase.from('mutual_fund_sync_logs').insert({
