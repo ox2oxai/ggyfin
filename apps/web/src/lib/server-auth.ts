@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
+import { GGYF_SUPABASE_CONFIG } from './supabase';
 
 export const STAFF_SESSION_COOKIE = 'ggy_staff_session';
 const SESSION_TTL_SECONDS = 12 * 60 * 60; // 12 hours
@@ -18,12 +19,12 @@ function getSigningSecret(): string {
     process.env.SESSION_SECRET ||
     process.env.JWT_SECRET ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.GGYF_SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.GGYF_SUPABASE_SECRET_KEY ||
+    GGYF_SUPABASE_CONFIG.serviceRoleKey ||
     '';
   if (!secret) {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('CRITICAL SECURITY CONFIG: SESSION_SECRET or JWT_SECRET must be set in production.');
-    }
-    return 'ggy-dev-local-session-secret-do-not-use-in-prod';
+    throw new Error('CRITICAL SECURITY CONFIG: SESSION_SECRET or service role key must be configured.');
   }
   return secret;
 }
