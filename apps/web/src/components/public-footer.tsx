@@ -57,7 +57,7 @@ export function PublicFooter() {
       schemesTitle: 'Credit Schemes',
       investmentsLink: 'Rural Wealth: Micro-SIP & FDs',
       branchesTitle: 'Branch Network',
-      contactAllLink: 'Branch Details & Nodal Office â†’',
+      contactAllLink: 'Branch Details & Nodal Office →',
       grievanceTitle: 'Head Office & Grievance',
       headOffice: config.headOfficeAddress || config.registeredOfficeAddress || 'Dhavaleshwar, Bagalakote Karnataka 587312',
       grievanceOfficer: `Principal Nodal Officer: ${config.nodalOfficerName || 'Sunil'}`,
@@ -71,28 +71,28 @@ export function PublicFooter() {
       terms: 'Terms & Conditions',
       fairPractices: 'Fair Practices Code',
       rbiReg: `Registration: ${config.registrationNumber || 'NBFC-ND/2026/7742'}`,
-      copyright: `Â© ${new Date().getFullYear()} ${config.organizationName || 'GGY Finance Ltd.'}. All rights reserved. 100% Data Sovereignty inside Indian Data Centers.`
+      copyright: `© ${new Date().getFullYear()} ${config.organizationName || 'GGY Finance Ltd.'}. All rights reserved. 100% Data Sovereignty inside Indian Data Centers.`
     },
     kn: {
-      brandDesc: 'à²—à³à²°à²¾à²®à³€à²£ à²¸à²£à³à²£ à²µà³à²¯à²¾à²ªà²¾à²°à²¿à²—à²³à³, à²¹à³ˆà²¨à³à²—à²¾à²°à²¿à²•à³† à²•à³à²Ÿà³à²‚à²¬à²—à²³à³ à²®à²¤à³à²¤à³ à²•à³à²¶à²²à²•à²°à³à²®à²¿à²—à²³à²¿à²—à³† à²ªà²¾à²°à²¦à²°à³à²¶à²• à²®à²¤à³à²¤à³ à²ªà³à²°à²¾à²®à²¾à²£à²¿à²• à²®à²¨à³†à²¬à²¾à²—à²¿à²² à²¸à²¾à²² à²¸à³‡à²µà³†.',
-      schemesTitle: 'à²¸à²¾à²² à²¯à³‹à²œà²¨à³†à²—à²³à³ (Schemes)',
-      investmentsLink: 'à²—à³à²°à²¾à²®à³€à²£ à²¹à³‚à²¡à²¿à²•à³†: à²®à³à²¯à³‚à²šà³à²¯à²²à³ à²«à²‚à²¡à³ & à²Žà²«à³â€Œà²¡à²¿',
-      branchesTitle: 'à²¶à²¾à²–à²¾ à²œà²¾à²² (Branches)',
-      contactAllLink: 'à²¶à²¾à²–à²¾ à²µà²¿à²µà²°à²—à²³à³ & à²¨à³Šà²¡à²²à³ à²•à²šà³‡à²°à²¿ â†’',
-      grievanceTitle: 'à²ªà³à²°à²§à²¾à²¨ à²•à²šà³‡à²°à²¿ & à²•à³à²‚à²¦à³à²•à³Šà²°à²¤à³†',
-      headOffice: config.headOfficeAddress || config.registeredOfficeAddress || 'à²§à²µà²³à³‡à²¶à³à²µà²°, à²¬à²¾à²—à²²à²•à³‹à²Ÿà³† à²•à²°à³à²¨à²¾à²Ÿà²• 587312',
-      grievanceOfficer: `à²®à³à²–à³à²¯ à²•à³à²‚à²¦à³à²•à³Šà²°à²¤à³† à²…à²§à²¿à²•à²¾à²°à²¿: ${config.nodalOfficerName || 'à²¸à³à²¨à³€à²²à³'}`,
-      tollFree: `à²¸à²¹à²¾à²¯à²µà²¾à²£à²¿: ${config.supportPhone || '1800-889-2020'}`,
+      brandDesc: 'ಗ್ರಾಮೀಣ ಸಣ್ಣ ವ್ಯಾಪಾರಿಗಳು, ಹೈನುಗಾರಿಕೆ ಕುಟುಂಬಗಳು ಮತ್ತು ಕುಶಲಕರ್ಮಿಗಳಿಗೆ ಪಾರದರ್ಶಕ ಮತ್ತು ಪ್ರಾಮಾಣಿಕ ಮನೆಬಾಗಿಲ ಸಾಲ ಸೇವೆ.',
+      schemesTitle: 'ಸಾಲ ಯೋಜನೆಗಳು (Schemes)',
+      investmentsLink: 'ಗ್ರಾಮೀಣ ಹೂಡಿಕೆ: ಮ್ಯೂಚುಯಲ್ ಫಂಡ್ & ಎಫ್‌ಡಿ',
+      branchesTitle: 'ಶಾಖಾ ಜಾಲ (Branches)',
+      contactAllLink: 'ಶಾಖಾ ವಿವರಗಳು & ನೊಡಲ್ ಕಚೇರಿ →',
+      grievanceTitle: 'ಪ್ರಧಾನ ಕಚೇರಿ & ಕುಂದುಕೊರತೆ',
+      headOffice: config.headOfficeAddress || config.registeredOfficeAddress || 'ಧವಳೇಶ್ವರ, ಬಾಗಲಕೋಟೆ ಕರ್ನಾಟಕ 587312',
+      grievanceOfficer: `ಮುಖ್ಯ ಕುಂದುಕೊರತೆ ಅಧಿಕಾರಿ: ${config.nodalOfficerName || 'ಸುನೀಲ್'}`,
+      tollFree: `ಸಹಾಯವಾಣಿ: ${config.supportPhone || '1800-889-2020'}`,
       email: config.supportEmail || 'support@ggyfinance.in',
-      escalation: 'à²®à³‡à²²à³à²®à²¨à²µà²¿: à²•à²¿à²°à³ à²¸à²¾à²² à²•à³à²‚à²¦à³à²•à³Šà²°à²¤à³† à²¨à²¿à²µà²¾à²°à²£à²¾ à²•à³‹à²¶',
-      portalAccess: 'à²†à²‚à²¤à²°à²¿à²• à²ªà³‹à²°à³à²Ÿà²²à³ à²ªà³à²°à²µà³‡à²¶',
-      borrowerLogin: 'à²—à³à²°à²¾à²¹à²•à²° à²ªà³‹à²°à³à²Ÿà²²à³',
-      staffLogin: 'à²¸à²¿à²¬à³à²¬à²‚à²¦à²¿ à²ªà³‹à²°à³à²Ÿà²²à³',
-      privacy: 'à²—à³Œà²ªà³à²¯à²¤à²¾ à²¨à³€à²¤à²¿ (DPDP 2023)',
-      terms: 'à²¨à²¿à²¯à²®à²—à²³à³ & à²·à²°à²¤à³à²¤à³à²—à²³à³',
-      fairPractices: 'à²ªà³à²°à²¾à²®à²¾à²£à²¿à²• à²¸à²¾à²² à²¨à³€à²¤à²¿',
-      rbiReg: `à²¨à³‹à²‚à²¦à²£à²¿: ${config.registrationNumber || 'NBFC-ND/2026/7742'}`,
-      copyright: `Â© ${new Date().getFullYear()} ${config.organizationName || 'à²œà²¿à²œà²¿à²µà³ˆ à²«à³ˆà²¨à²¾à²¨à³à²¸à³ (GGY Finance Ltd)'}. à²Žà²²à³à²² à²¹à²•à³à²•à³à²—à²³à²¨à³à²¨à³ à²•à²¾à²¯à³à²¦à²¿à²°à²¿à²¸à²²à²¾à²—à²¿à²¦à³†. à²­à²¾à²°à²¤à³€à²¯ à²¡à³‡à²Ÿà²¾ à²•à³‡à²‚à²¦à³à²°à²—à²³à²²à³à²²à²¿ à²¸à²‚à²ªà³‚à²°à³à²£ à²­à²¦à³à²°à²¤à³†.`
+      escalation: 'ಮೇಲ್ಮನವಿ: ಕಿರು ಸಾಲ ಕುಂದುಕೊರತೆ ನಿವಾರಣಾ ಕೋಶ',
+      portalAccess: 'ಆಂತರಿಕ ಪೋರ್ಟಲ್ ಪ್ರವೇಶ',
+      borrowerLogin: 'ಗ್ರಾಹಕರ ಪೋರ್ಟಲ್',
+      staffLogin: 'ಸಿಬ್ಬಂದಿ ಪೋರ್ಟಲ್',
+      privacy: 'ಗೌಪ್ಯತಾ ನೀತಿ (DPDP 2023)',
+      terms: 'ನಿಯಮಗಳು & ಷರತ್ತುಗಳು',
+      fairPractices: 'ಪ್ರಾಮಾಣಿಕ ಸಾಲ ನೀತಿ',
+      rbiReg: `ನೋಂದಣಿ: ${config.registrationNumber || 'NBFC-ND/2026/7742'}`,
+      copyright: `© ${new Date().getFullYear()} ${config.organizationName || 'ಜಿಜಿವೈ ಫೈನಾನ್ಸ್ (GGY Finance Ltd)'}. ಎಲ್ಲ ಹಕ್ಕುಗಳನ್ನು ಕಾಯ್ದಿರಿಸಲಾಗಿದೆ. ಭಾರತೀಯ ಡೇಟಾ ಕೇಂದ್ರಗಳಲ್ಲಿ ಸಂಪೂರ್ಣ ಭದ್ರತೆ.`
     }
   };
 
@@ -143,13 +143,13 @@ export function PublicFooter() {
             </li>
             <li className="pt-1">
               <Link href="/mutual-funds" className="text-amber-300 hover:text-white font-bold flex items-center gap-1">
-                <span>{lang === 'kn' ? 'à²®à³à²¯à³‚à²šà³à²¯à²²à³ à²«à²‚à²¡à³à²¸à³ à²ªà²°à²¿à²¶à³‹à²§à²¨à³†' : 'Mutual Fund Explorer (AMFI)'}</span>
+                <span>{lang === 'kn' ? 'ಮ್ಯೂಚುಯಲ್ ಫಂಡ್ಸ್ ಪರಿಶೋಧನೆ' : 'Mutual Fund Explorer (AMFI)'}</span>
                 <span>&rarr;</span>
               </Link>
             </li>
             <li className="pt-1">
               <Link href="/gallery" className="text-emerald-200 hover:text-white font-medium flex items-center gap-1">
-                <span>{lang === 'kn' ? 'à²®à²¾à²§à³à²¯à²® & à²¨à³ˆà²œ à²¯à²¶à³‹à²—à²¾à²¥à³†à²—à²³à³' : 'Media & Field Story Gallery'}</span>
+                <span>{lang === 'kn' ? 'ಮಾಧ್ಯಮ & ನೈಜ ಯಶೋಗಾಥೆಗಳು' : 'Media & Field Story Gallery'}</span>
                 <span>&rarr;</span>
               </Link>
             </li>
@@ -165,7 +165,7 @@ export function PublicFooter() {
             {activeBranches.map((b) => (
               <li key={b.branchCode} className="text-emerald-200">
                 <span className="font-bold text-white block">{b.name}</span>
-                <span className="text-[11px] text-emerald-300/80 block">SOL: {b.solId} â€¢ {b.phone}</span>
+                <span className="text-[11px] text-emerald-300/80 block">SOL: {b.solId} • {b.phone}</span>
               </li>
             ))}
             <li className="pt-1.5 border-t border-emerald-800/60">
@@ -183,7 +183,7 @@ export function PublicFooter() {
           </p>
           <div className="text-emerald-200 leading-relaxed text-xs space-y-1">
             <p className="text-[11px] text-emerald-100">
-              <strong className="text-white block">{lang === 'kn' ? 'à²ªà³à²°à²§à²¾à²¨ à²¨à³‹à²‚à²¦à²¾à²¯à²¿à²¤ à²•à²šà³‡à²°à²¿:' : 'Registered Head Office:'}</strong>
+              <strong className="text-white block">{lang === 'kn' ? 'ಪ್ರಧಾನ ನೋಂದಾಯಿತ ಕಚೇರಿ:' : 'Registered Head Office:'}</strong>
               {t.headOffice}
             </p>
             <p className="pt-1 border-t border-emerald-800/60">
@@ -240,11 +240,11 @@ export function PublicFooter() {
           <Link href="/privacy" className="hover:text-white transition-colors">
             {t.privacy}
           </Link>
-          <span>â€¢</span>
+          <span>•</span>
           <Link href="/terms" className="hover:text-white transition-colors">
             {t.terms}
           </Link>
-          <span>â€¢</span>
+          <span>•</span>
           <span className="text-emerald-400">{t.fairPractices}</span>
         </div>
       </div>

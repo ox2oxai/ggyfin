@@ -76,7 +76,7 @@ export function PublicHeader() {
 
   const labels = {
     en: {
-      topBar: config.platformTagline || 'National Micro-Lending Platform â€¢ Doorstep Financial Services',
+      topBar: config.platformTagline || 'National Micro-Lending Platform • Doorstep Financial Services',
       brandName: config.organizationName || 'GGY Finance',
       tagline: 'Micro Money Lending Platform',
       home: 'Home',
@@ -90,18 +90,18 @@ export function PublicHeader() {
       whatsappQuick: 'WhatsApp Advisory'
     },
     kn: {
-      topBar: 'à²°à²¾à²·à³à²Ÿà³à²°à³€à²¯ à²•à²¿à²°à³ à²¸à²¾à²² à²¸à³‡à²µà²¾ à²¸à²‚à²¸à³à²¥à³† â€¢ à²®à²¨à³†à²¬à²¾à²—à²¿à²² à²†à²°à³à²¥à²¿à²• à²¸à³‡à²µà³†',
-      brandName: config.organizationName || 'à²œà²¿à²œà²¿à²µà³ˆ à²«à³ˆà²¨à²¾à²¨à³à²¸à³ (GGY Finance)',
-      tagline: 'à²•à²¿à²°à³ à²¹à²£à²•à²¾à²¸à³ à²¸à²¾à²² à²µà³‡à²¦à²¿à²•à³† (Micro Money Lending Platform)',
-      home: 'à²®à³à²–à²ªà³à²Ÿ',
-      about: 'à²¨à²®à³à²® à²¬à²—à³à²—à³†',
-      investments: 'à²¹à³‚à²¡à²¿à²•à³†à²—à²³à³',
-      mutualFunds: 'à²®à³à²¯à³‚à²šà³à²¯à²²à³ à²«à²‚à²¡à³à²¸à³',
-      gallery: 'à²—à³à²¯à²¾à²²à²°à²¿',
-      contact: 'à²¸à²‚à²ªà²°à³à²•à²¿à²¸à²¿',
-      tollFree: `à²¸à²¹à²¾à²¯à²µà²¾à²£à²¿: ${config.supportPhone || '1800-889-2020'}`,
-      dpdp: 'DPDP à²•à²¾à²¯à³à²¦à³† 2023 à²…à²¨à³à²¸à²°à²£à³†',
-      whatsappQuick: 'à²µà²¾à²Ÿà³à²¸à²¾à²ªà³ à²¸à²¹à²¾à²¯'
+      topBar: 'ರಾಷ್ಟ್ರೀಯ ಕಿರು ಸಾಲ ಸೇವಾ ಸಂಸ್ಥೆ • ಮನೆಬಾಗಿಲ ಆರ್ಥಿಕ ಸೇವೆ',
+      brandName: config.organizationName || 'ಜಿಜಿವೈ ಫೈನಾನ್ಸ್ (GGY Finance)',
+      tagline: 'ಕಿರು ಹಣಕಾಸು ಸಾಲ ವೇದಿಕೆ (Micro Money Lending Platform)',
+      home: 'ಮುಖಪುಟ',
+      about: 'ನಮ್ಮ ಬಗ್ಗೆ',
+      investments: 'ಹೂಡಿಕೆಗಳು',
+      mutualFunds: 'ಮ್ಯೂಚುಯಲ್ ಫಂಡ್ಸ್',
+      gallery: 'ಗ್ಯಾಲರಿ',
+      contact: 'ಸಂಪರ್ಕಿಸಿ',
+      tollFree: `ಸಹಾಯವಾಣಿ: ${config.supportPhone || '1800-889-2020'}`,
+      dpdp: 'DPDP ಕಾಯ್ದೆ 2023 ಅನುಸರಣೆ',
+      whatsappQuick: 'ವಾಟ್ಸಾಪ್ ಸಹಾಯ'
     }
   };
 
@@ -118,11 +118,11 @@ export function PublicHeader() {
           </div>
           <div className="flex items-center gap-4 text-emerald-300/80 font-medium">
             <span>{t.dpdp}</span>
-            <span>â€¢</span>
+            <span>•</span>
             <a href="tel:18002094321" className="font-mono text-emerald-200 font-bold hover:underline">
               {t.tollFree}
             </a>
-            <span className="hidden md:inline">â€¢</span>
+            <span className="hidden md:inline">•</span>
             <a
               href={`https://wa.me/919845123450?text=${encodeURIComponent('Namaskara GGY Finance, I want information about Rural Loans, Investments, and Daily Piggy.')}`}
               target="_blank"
@@ -238,7 +238,7 @@ export function PublicHeader() {
                     : 'text-slate-700 hover:text-orange-600'
                 }`}
               >
-                à²•à²¨à³à²¨à²¡
+                ಕನ್ನಡ
               </button>
             </div>
 
@@ -269,7 +269,7 @@ export function PublicHeader() {
                 onClick={() => setLang('kn')}
                 className={`px-2 py-1 rounded ${lang === 'kn' ? 'bg-[#064e3b] text-white' : 'text-slate-700'}`}
               >
-                à²•à²¨à³à²¨
+                ಕನ್ನ
               </button>
             </div>
 

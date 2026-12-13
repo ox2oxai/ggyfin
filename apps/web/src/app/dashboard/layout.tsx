@@ -781,7 +781,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <span className="hidden md:inline">Home</span>
               </span>
             </Link>
-            <span className="text-xs text-white/60 hidden md:inline">â€¢</span>
+            <span className="text-xs text-white/60 hidden md:inline">•</span>
             <span className="hidden md:inline-flex text-xs bg-black/15 text-white py-0.5 px-2.5 rounded-full border border-white/25 font-medium shrink-0">
               Branch: <strong className="ml-1">{mounted ? (session?.branchCode || '2020') : '2020'}</strong>
             </span>
@@ -805,7 +805,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <Search className="w-3.5 h-3.5 text-white" />
               <span className="hidden xl:inline">Quick Jump...</span>
               <kbd className="hidden lg:inline px-1.5 py-0.2 rounded bg-black/20 text-[11px] font-mono text-white border border-white/20">
-                âŒ˜K
+                ⌘K
               </kbd>
             </button>
 
@@ -898,7 +898,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <div className="min-w-0">
                   <span className="font-bold text-sm block">Banking Modules</span>
                   <span className="text-[11px] text-amber-100 font-mono block truncate">
-                    {mounted ? `${session?.staffNumber || '202010'} â€¢ ${userRole}` : 'Staff'}
+                    {mounted ? `${session?.staffNumber || '202010'} • ${userRole}` : 'Staff'}
                   </span>
                 </div>
                 <button
@@ -931,7 +931,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
               <ShieldAlert className="w-6 h-6" />
             </div>
-            <h3 className="text-lg font-bold text-forest-900">Access Restricted â€” Segregation of Duties</h3>
+            <h3 className="text-lg font-bold text-forest-900">Access Restricted — Segregation of Duties</h3>
             <p className="text-xs text-forest-800/80 leading-relaxed">
               {userRole === UserRole.SUPER_ADMIN_IT ? (
                 <>
@@ -1217,11 +1217,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               oxtoox.com
             </a>
           </span>
-          <span className="text-emerald-300/80 hidden sm:inline">â€¢ Core Banking Workspace</span>
+          <span className="text-emerald-300/80 hidden sm:inline">• Core Banking Workspace</span>
         </div>
         <div className="flex items-center gap-3 text-emerald-200/80">
           <span className="hidden sm:inline">DPDP Act 2023 Compliant</span>
-          <span className="hidden sm:inline">â€¢</span>
+          <span className="hidden sm:inline">•</span>
           <span>
             Branch SOL: <strong className="text-amber-300 font-mono">{mounted ? (session?.branchCode || '2020') : '2020'}</strong>
           </span>

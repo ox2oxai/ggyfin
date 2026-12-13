@@ -283,7 +283,7 @@ export default function ChequesPage() {
                       Exp: {c.expiry_date} {c.isStale ? '(STALE)' : ''}
                     </div>
                   </td>
-                  <td className="px-4 py-3 font-bold">â‚¹{Number(c.amount).toLocaleString('en-IN')}</td>
+                  <td className="px-4 py-3 font-bold">₹{Number(c.amount).toLocaleString('en-IN')}</td>
                   <td className="px-4 py-3">
                     <span className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-800">{c.status}</span>
                   </td>
@@ -388,7 +388,7 @@ export default function ChequesPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold">Amount (â‚¹)*</label>
+                <label className="block text-xs font-bold">Amount (₹)*</label>
                 <input
                   type="number"
                   required

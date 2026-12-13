@@ -539,7 +539,7 @@ export default function StaffMailboxPage() {
                   onChange={(e) => setRecipient(e.target.value)}
                   className="w-full p-2.5 bg-white border border-clay rounded-xl text-xs font-semibold text-forest-900 focus:ring-2 focus:ring-saffron-500"
                 >
-                  <option value="all_staff">ðŸ“¢ Broadcast: All Branch Staff</option>
+                  <option value="all_staff">📢 Broadcast: All Branch Staff</option>
                   {staffDirectory.map((staff) => (
                     <option key={staff.username} value={staff.username}>
                       {staff.fullName} ({staff.role})

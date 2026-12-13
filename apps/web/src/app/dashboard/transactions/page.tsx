@@ -94,9 +94,9 @@ export default function TransactionsPage() {
           category: 'OPERATIONAL_BANKING_EVENT',
           action: 'NACH_BATCH_CLEARED',
           target: data.summary.batchRef,
-          details: `Monthly NPCI e-NACH clearing batch ${data.summary.batchRef} executed. Cleared ${data.summary.processedCount} accounts totaling â‚¹${data.summary.totalDebited.toLocaleString('en-IN')}`
+          details: `Monthly NPCI e-NACH clearing batch ${data.summary.batchRef} executed. Cleared ${data.summary.processedCount} accounts totaling ₹${data.summary.totalDebited.toLocaleString('en-IN')}`
         });
-        setToastMsg(`NPCI e-NACH Clearing Run Succeeded! Cleared â‚¹${data.summary.totalDebited.toLocaleString('en-IN')} across ${data.summary.processedCount} accounts.`);
+        setToastMsg(`NPCI e-NACH Clearing Run Succeeded! Cleared ₹${data.summary.totalDebited.toLocaleString('en-IN')} across ${data.summary.processedCount} accounts.`);
       } else {
         setToastMsg(data.message || 'NACH batch clearing failed.');
       }
@@ -226,34 +226,34 @@ export default function TransactionsPage() {
       activeLedgerCount: 'Total Transactions'
     },
     kn: {
-      title: 'à²²à³†à²¡à³à²œà²°à³ à²®à²¤à³à²¤à³ à²¹à²£à²•à²¾à²¸à³ à²µà²¹à²¿à²µà²¾à²Ÿà³à²—à²³à³ (Transactions & Ledger)',
-      subtitle: 'à²†à²°à³.à²¬à²¿.à² à²¨à²¿à²¯à²®à²¾à²µà²³à²¿à²—à²³ à²…à²¨à³à²µà²¯ à²¡à²¬à²²à³-à²Žà²‚à²Ÿà³à²°à²¿ à²œà²¨à²°à²²à³ à²²à³†à²¡à³à²œà²°à³ à²®à²¤à³à²¤à³ à²¯à³à²ªà²¿à² à²¤à³à²µà²°à²¿à²¤ à²œà²®à²¾ à²µà³à²¯à²µà²¸à³à²¥à³†.',
-      tabLedger: 'à²²à³†à²¡à³à²œà²°à³ à²µà³€à²•à³à²·à²£à³† (Ledger View)',
-      tabUpi: 'à²¯à³à²ªà²¿à² à²®à²°à³à²ªà²¾à²µà²¤à²¿ à²¸à²¿à²®à³à²¯à³à²²à³‡à²Ÿà²°à³ (UPI Repayment)',
-      tabCash: 'à²¨à²—à²¦à³ à²¸à²‚à²—à³à²°à²¹ à²®à²¤à³à²¤à³ à²ªà²°à²¿à²¶à³€à²²à²¨à³† (Cash Collection)',
-      colTxnId: 'à²µà²¹à²¿à²µà²¾à²Ÿà³ à²¸à²‚à²–à³à²¯à³† & à²‰à²²à³à²²à³‡à²–',
-      colDateTime: 'à²¦à²¿à²¨à²¾à²‚à²• & à²¸à²®à²¯',
-      colAccount: 'à²–à²¾à²¤à³† & à²¸à²¾à²²à²—à²¾à²°à²°à³',
-      colType: 'à²µà²¿à²§ (Type)',
-      colDebit: 'à²¡à³†à²¬à²¿à²Ÿà³ (à²–à²°à³à²šà³)',
-      colCredit: 'à²•à³à²°à³†à²¡à²¿à²Ÿà³ (à²œà²®à²¾)',
-      colBalance: 'à²ªà³à²°à²¸à³à²¤à³à²¤ à²¬à²¾à²•à²¿',
-      colDualControl: 'à²®à³‡à²•à²°à³ / à²šà³†à²•à³à²•à²°à³ à²¸à²¹à²¿',
-      colStatus: 'à²¸à³à²¥à²¿à²¤à²¿',
-      verifyCashBtn: 'à²¨à²—à²¦à³ à²ªà²°à²¿à²¶à³€à²²à²¿à²¸à²¿ (à²šà³†à²•à³à²•à²°à³)',
-      exportCsv: 'à²†à²¡à²¿à²Ÿà³ CSV à²¡à³Œà²¨à³â€Œà²²à³‹à²¡à³',
-      disbursement: 'à²¸à²¾à²² à²µà²¿à²¤à²°à²£à³† (Disbursement)',
-      upiRepayment: 'à²¯à³à²ªà²¿à² à²œà²®à²¾ (UPI Credit)',
-      cashRepayment: 'à²®à²¨à³†à²¬à²¾à²—à²¿à²²à²¿à²¨ à²¨à²—à²¦à³ à²œà²®à²¾',
-      upiSimulatorTitle: 'NPCI à²¯à³à²ªà²¿à² à²®à²°à³à²ªà²¾à²µà²¤à²¿ à²µà³†à²¬à³â€Œà²¹à³à²•à³ à²ªà³à²°à²•à³à²°à²¿à²¯à³†',
-      upiSimulatorDesc: 'PhonePe / GPay à²®à³‚à²²à²• à²¬à²‚à²¦ à²¯à³à²ªà²¿à² à²ªà²¾à²µà²¤à²¿à²¯à²¨à³à²¨à³ à²¤à²•à³à²·à²£à²µà³‡ à²–à²¾à²¤à³†à²—à³† à²œà²®à²¾ à²®à²¾à²¡à²¿ à²¬à²¾à²•à²¿ à²®à³Šà²¤à³à²¤à²µà²¨à³à²¨à³ à²•à²¡à²¿à²®à³† à²®à²¾à²¡à³à²¤à³à²¤à²¦à³†.',
-      fireUpiWebhook: 'à²¯à³à²ªà²¿à² à²ªà²¾à²µà²¤à²¿ à²¦à³ƒà²¢à³€à²•à²°à²¿à²¸à²¿',
-      cashEntryTitle: 'à²•à³à²·à³‡à²¤à³à²° à²¨à²—à²¦à³ à²°à²¶à³€à²¦à²¿ à²¦à²¾à²–à²²à²¿à²¸à²¿ (à²®à³‡à²•à²°à³)',
-      cashEntryDesc: 'à²«à³€à²²à³à²¡à³ à²†à²«à³€à²¸à²°à³ à²¸à²‚à²—à³à²°à²¹à²¿à²¸à²¿à²¦ à²¨à²—à²¦à²¨à³à²¨à³ à²¨à²®à³‚à²¦à²¿à²¸à³à²¤à³à²¤à²¾à²°à³†. à²¶à²¾à²–à²¾ à²µà³à²¯à²µà²¸à³à²¥à²¾à²ªà²•à²°à³ à²ªà²°à²¿à²¶à³€à²²à²¿à²¸à²¿à²¦ à²¨à²‚à²¤à²°à²µà³‡ à²–à²¾à²¤à³†à²—à³† à²œà²®à³†à²¯à²¾à²—à³à²¤à³à²¤à²¦à³†.',
-      submitCashEntry: 'à²¨à²—à²¦à³ à²¦à²¾à²–à²²à²¿à²¸à²¿',
-      totalDisbursed: 'à²’à²Ÿà³à²Ÿà³ à²¸à²¾à²² à²µà²¿à²¤à²°à²£à³†',
-      totalCollected: 'à²’à²Ÿà³à²Ÿà³ à²®à²°à³à²ªà²¾à²µà²¤à²¿ à²¸à²‚à²—à³à²°à²¹',
-      activeLedgerCount: 'à²’à²Ÿà³à²Ÿà³ à²µà²¹à²¿à²µà²¾à²Ÿà³à²—à²³à³'
+      title: 'ಲೆಡ್ಜರ್ ಮತ್ತು ಹಣಕಾಸು ವಹಿವಾಟುಗಳು (Transactions & Ledger)',
+      subtitle: 'ಆರ್.ಬಿ.ಐ ನಿಯಮಾವಳಿಗಳ ಅನ್ವಯ ಡಬಲ್-ಎಂಟ್ರಿ ಜನರಲ್ ಲೆಡ್ಜರ್ ಮತ್ತು ಯುಪಿಐ ತ್ವರಿತ ಜಮಾ ವ್ಯವಸ್ಥೆ.',
+      tabLedger: 'ಲೆಡ್ಜರ್ ವೀಕ್ಷಣೆ (Ledger View)',
+      tabUpi: 'ಯುಪಿಐ ಮರುಪಾವತಿ ಸಿಮ್ಯುಲೇಟರ್ (UPI Repayment)',
+      tabCash: 'ನಗದು ಸಂಗ್ರಹ ಮತ್ತು ಪರಿಶೀಲನೆ (Cash Collection)',
+      colTxnId: 'ವಹಿವಾಟು ಸಂಖ್ಯೆ & ಉಲ್ಲೇಖ',
+      colDateTime: 'ದಿನಾಂಕ & ಸಮಯ',
+      colAccount: 'ಖಾತೆ & ಸಾಲಗಾರರು',
+      colType: 'ವಿಧ (Type)',
+      colDebit: 'ಡೆಬಿಟ್ (ಖರ್ಚು)',
+      colCredit: 'ಕ್ರೆಡಿಟ್ (ಜಮಾ)',
+      colBalance: 'ಪ್ರಸ್ತುತ ಬಾಕಿ',
+      colDualControl: 'ಮೇಕರ್ / ಚೆಕ್ಕರ್ ಸಹಿ',
+      colStatus: 'ಸ್ಥಿತಿ',
+      verifyCashBtn: 'ನಗದು ಪರಿಶೀಲಿಸಿ (ಚೆಕ್ಕರ್)',
+      exportCsv: 'ಆಡಿಟ್ CSV ಡೌನ್‌ಲೋಡ್',
+      disbursement: 'ಸಾಲ ವಿತರಣೆ (Disbursement)',
+      upiRepayment: 'ಯುಪಿಐ ಜಮಾ (UPI Credit)',
+      cashRepayment: 'ಮನೆಬಾಗಿಲಿನ ನಗದು ಜಮಾ',
+      upiSimulatorTitle: 'NPCI ಯುಪಿಐ ಮರುಪಾವತಿ ವೆಬ್‌ಹುಕ್ ಪ್ರಕ್ರಿಯೆ',
+      upiSimulatorDesc: 'PhonePe / GPay ಮೂಲಕ ಬಂದ ಯುಪಿಐ ಪಾವತಿಯನ್ನು ತಕ್ಷಣವೇ ಖಾತೆಗೆ ಜಮಾ ಮಾಡಿ ಬಾಕಿ ಮೊತ್ತವನ್ನು ಕಡಿಮೆ ಮಾಡುತ್ತದೆ.',
+      fireUpiWebhook: 'ಯುಪಿಐ ಪಾವತಿ ದೃಢೀಕರಿಸಿ',
+      cashEntryTitle: 'ಕ್ಷೇತ್ರ ನಗದು ರಶೀದಿ ದಾಖಲಿಸಿ (ಮೇಕರ್)',
+      cashEntryDesc: 'ಫೀಲ್ಡ್ ಆಫೀಸರ್ ಸಂಗ್ರಹಿಸಿದ ನಗದನ್ನು ನಮೂದಿಸುತ್ತಾರೆ. ಶಾಖಾ ವ್ಯವಸ್ಥಾಪಕರು ಪರಿಶೀಲಿಸಿದ ನಂತರವೇ ಖಾತೆಗೆ ಜಮೆಯಾಗುತ್ತದೆ.',
+      submitCashEntry: 'ನಗದು ದಾಖಲಿಸಿ',
+      totalDisbursed: 'ಒಟ್ಟು ಸಾಲ ವಿತರಣೆ',
+      totalCollected: 'ಒಟ್ಟು ಮರುಪಾವತಿ ಸಂಗ್ರಹ',
+      activeLedgerCount: 'ಒಟ್ಟು ವಹಿವಾಟುಗಳು'
     }
   }[lang];
 
@@ -280,7 +280,7 @@ export default function TransactionsPage() {
 
     const upiAmount = Number(upiForm.amount);
     if (isNaN(upiAmount) || upiAmount <= 0 || upiAmount > 100000) {
-      setToastMsg('UPI repayment amount must be a positive number up to â‚¹1,00,000.');
+      setToastMsg('UPI repayment amount must be a positive number up to ₹1,00,000.');
       setTimeout(() => setToastMsg(''), 4000);
       return;
     }
@@ -305,10 +305,10 @@ export default function TransactionsPage() {
           category: 'OPERATIONAL_BANKING_EVENT',
           action: 'UPI_PAYMENT_CONFIRMED',
           target: upiForm.accountNumber,
-          details: `Repayment credit of â‚¹${upiAmount.toLocaleString('en-IN')} settled via UPI UTR ${upiForm.utr} for ${upiForm.borrowerName}`
+          details: `Repayment credit of ₹${upiAmount.toLocaleString('en-IN')} settled via UPI UTR ${upiForm.utr} for ${upiForm.borrowerName}`
         });
         setActiveTab('LEDGER');
-        setToastMsg(`â‚¹${upiAmount.toLocaleString('en-IN')} successfully credited via UPI UTR ${upiForm.utr}!`);
+        setToastMsg(`₹${upiAmount.toLocaleString('en-IN')} successfully credited via UPI UTR ${upiForm.utr}!`);
         setUpiForm({
           ...upiForm,
           utr: '2026111498' + Math.floor(1000 + Math.random() * 9000)
@@ -333,7 +333,7 @@ export default function TransactionsPage() {
 
     const cashAmount = Number(cashForm.amount);
     if (isNaN(cashAmount) || cashAmount <= 0 || cashAmount > 200000) {
-      setToastMsg('Cash collection amount must be between â‚¹1 and â‚¹2,00,000 (Statutory Income Tax Act Sec 269ST limit).');
+      setToastMsg('Cash collection amount must be between ₹1 and ₹2,00,000 (Statutory Income Tax Act Sec 269ST limit).');
       setTimeout(() => setToastMsg(''), 4000);
       return;
     }
@@ -360,10 +360,10 @@ export default function TransactionsPage() {
           category: 'OPERATIONAL_BANKING_EVENT',
           action: 'CASH_RECEIPT_RECORDED',
           target: cashForm.accountNumber,
-          details: `Field Officer recorded doorstep cash receipt ${cashForm.receiptNumber} for â‚¹${cashAmount.toLocaleString('en-IN')}`
+          details: `Field Officer recorded doorstep cash receipt ${cashForm.receiptNumber} for ₹${cashAmount.toLocaleString('en-IN')}`
         });
         setActiveTab('LEDGER');
-        setToastMsg(`Cash entry of â‚¹${cashAmount.toLocaleString('en-IN')} recorded for ${cashForm.borrowerName} (Pending Counter Verification)!`);
+        setToastMsg(`Cash entry of ₹${cashAmount.toLocaleString('en-IN')} recorded for ${cashForm.borrowerName} (Pending Counter Verification)!`);
         setCashForm({
           ...cashForm,
           receiptNumber: 'RCPT-KA-' + Math.floor(10000 + Math.random() * 90000)
@@ -407,9 +407,9 @@ export default function TransactionsPage() {
           category: 'OPERATIONAL_BANKING_EVENT',
           action: 'CASH_RECEIPT_VERIFIED',
           target: item.accountNumber,
-          details: `Branch Manager (${activeChecker}) verified and deposited field cash ${item.referenceId}. â‚¹${item.credit.toLocaleString('en-IN')} confirmed into branch SOL cash vault for ${item.borrowerName}`
+          details: `Branch Manager (${activeChecker}) verified and deposited field cash ${item.referenceId}. ₹${item.credit.toLocaleString('en-IN')} confirmed into branch SOL cash vault for ${item.borrowerName}`
         });
-        setToastMsg(`Manager verified cash collection ${item.referenceId}. â‚¹${item.credit} confirmed into branch SOL cash vault!`);
+        setToastMsg(`Manager verified cash collection ${item.referenceId}. ₹${item.credit} confirmed into branch SOL cash vault!`);
         setTimeout(() => setToastMsg(''), 5000);
       } else {
         setToastMsg(data.message || 'Failed to verify cash collection');
@@ -477,14 +477,14 @@ export default function TransactionsPage() {
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay">
           <p className="text-[11px] font-bold text-forest-800/70 uppercase">{t.totalDisbursed} (Debits)</p>
           <p className="text-2xl font-bold text-forest-900 mt-1">
-            â‚¹{totalDebit.toLocaleString('en-IN')}
+            ₹{totalDebit.toLocaleString('en-IN')}
           </p>
         </div>
 
         <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
           <p className="text-[11px] font-bold text-emerald-800 uppercase">{t.totalCollected} (Credits)</p>
           <p className="text-2xl font-bold text-emerald-700 mt-1">
-            â‚¹{totalCredit.toLocaleString('en-IN')}
+            ₹{totalCredit.toLocaleString('en-IN')}
           </p>
         </div>
 
@@ -624,15 +624,15 @@ export default function TransactionsPage() {
                         </td>
 
                         <td className="py-3 px-4 text-right font-mono font-bold text-terracotta-600">
-                          {item.debit > 0 ? `â‚¹${item.debit.toLocaleString('en-IN')}` : '-'}
+                          {item.debit > 0 ? `₹${item.debit.toLocaleString('en-IN')}` : '-'}
                         </td>
 
                         <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
-                          {item.credit > 0 ? `â‚¹${item.credit.toLocaleString('en-IN')}` : '-'}
+                          {item.credit > 0 ? `₹${item.credit.toLocaleString('en-IN')}` : '-'}
                         </td>
 
                         <td className="py-3 px-4 text-right font-mono font-bold text-forest-900">
-                          â‚¹{item.balanceAfter.toLocaleString('en-IN')}
+                          ₹{item.balanceAfter.toLocaleString('en-IN')}
                         </td>
 
                         <td className="py-3 px-4 text-[11px]">
@@ -717,7 +717,7 @@ export default function TransactionsPage() {
                   <option value="">-- Select Active Loan Account --</option>
                   {liveAccounts.map((acc) => (
                     <option key={acc.accountNumber} value={acc.accountNumber}>
-                      {acc.accountNumber} ({acc.borrowerName} â€¢ Balance: â‚¹{acc.balance.toLocaleString('en-IN')})
+                      {acc.accountNumber} ({acc.borrowerName} • Balance: ₹{acc.balance.toLocaleString('en-IN')})
                     </option>
                   ))}
                 </select>
@@ -745,7 +745,7 @@ export default function TransactionsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-bold text-forest-900 mb-1">Repayment Credit Amount (â‚¹)</label>
+                <label className="block font-bold text-forest-900 mb-1">Repayment Credit Amount (₹)</label>
                 <input
                   type="number"
                   min={100}
@@ -824,7 +824,7 @@ export default function TransactionsPage() {
                   <option value="">-- Select Active Loan Account --</option>
                   {liveAccounts.map((acc) => (
                     <option key={acc.accountNumber} value={acc.accountNumber}>
-                      {acc.accountNumber} ({acc.borrowerName} â€¢ Balance: â‚¹{acc.balance.toLocaleString('en-IN')})
+                      {acc.accountNumber} ({acc.borrowerName} • Balance: ₹{acc.balance.toLocaleString('en-IN')})
                     </option>
                   ))}
                 </select>
@@ -852,7 +852,7 @@ export default function TransactionsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-bold text-forest-900 mb-1">Cash Collected Amount (â‚¹)</label>
+                <label className="block font-bold text-forest-900 mb-1">Cash Collected Amount (₹)</label>
                 <input
                   type="number"
                   min={100}
@@ -901,7 +901,7 @@ export default function TransactionsPage() {
           <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold text-terracotta-600 bg-terracotta-50 px-2.5 py-1 rounded-full border border-terracotta-100 w-fit">
               <Building2 className="w-3.5 h-3.5" />
-              <span>National Automated Clearing House (NACH) â€¢ Recurring Direct Debit</span>
+              <span>National Automated Clearing House (NACH) • Recurring Direct Debit</span>
             </div>
             <h3 className="text-xl font-bold text-forest-900 tracking-tight">
               NPCI e-NACH Auto-Debit Batch Clearing Run
@@ -925,7 +925,7 @@ export default function TransactionsPage() {
             <div className="bg-emerald-50/70 p-5 rounded-2xl border border-emerald-200">
               <span className="text-[11px] font-bold text-emerald-800 uppercase">Estimated Monthly Clearing Volume</span>
               <p className="text-2xl font-bold text-emerald-700 mt-1">
-                â‚¹{liveAccounts.reduce((sum, a) => sum + (a.balance > 0 ? Math.min(5000, a.balance) : 0), 0).toLocaleString('en-IN')}
+                ₹{liveAccounts.reduce((sum, a) => sum + (a.balance > 0 ? Math.min(5000, a.balance) : 0), 0).toLocaleString('en-IN')}
               </p>
               <p className="text-[11px] text-emerald-800/70 mt-1">Aggregated installment demand across live accounts.</p>
             </div>
@@ -975,7 +975,7 @@ export default function TransactionsPage() {
                         Clearing Batch Complete: {nachBatchResult.batchRef}
                       </p>
                       <p className="text-xs text-emerald-800">
-                        Successfully debited <strong>{nachBatchResult.processedCount}</strong> accounts totaling <strong>â‚¹{nachBatchResult.totalDebited.toLocaleString('en-IN')}</strong>.
+                        Successfully debited <strong>{nachBatchResult.processedCount}</strong> accounts totaling <strong>₹{nachBatchResult.totalDebited.toLocaleString('en-IN')}</strong>.
                       </p>
                     </div>
                   </div>
@@ -1017,8 +1017,8 @@ export default function TransactionsPage() {
                             <td className="py-2 px-3 font-bold">{s.accountNumber}</td>
                             <td className="py-2 px-3 font-sans font-semibold">{s.borrowerName}</td>
                             <td className="py-2 px-3 text-[11px] text-emerald-800">{s.umrn}</td>
-                            <td className="py-2 px-3 text-right font-bold text-emerald-800">â‚¹{s.amount.toLocaleString('en-IN')}</td>
-                            <td className="py-2 px-3 text-right">â‚¹{s.balanceAfter.toLocaleString('en-IN')}</td>
+                            <td className="py-2 px-3 text-right font-bold text-emerald-800">₹{s.amount.toLocaleString('en-IN')}</td>
+                            <td className="py-2 px-3 text-right">₹{s.balanceAfter.toLocaleString('en-IN')}</td>
                             <td className="py-2 px-3">
                               <span className="bg-emerald-200 text-emerald-900 font-sans font-bold text-[11px] px-2 py-0.5 rounded-full">
                                 {s.status}

@@ -109,7 +109,7 @@ export default function CBSSettingsPage() {
       <div className="bg-sandstone-50 p-6 sm:p-8 rounded-3xl border border-clay shadow-xs space-y-3">
         <div className="inline-flex items-center gap-1.5 text-xs font-bold text-terracotta-600 bg-terracotta-50 px-2.5 py-1 rounded-full border border-terracotta-100">
           <Settings className="w-3.5 h-3.5" />
-          <span>Executive Administration â€¢ System & Bank Extensibility</span>
+          <span>Executive Administration • System & Bank Extensibility</span>
         </div>
         <h2 className="text-xl sm:text-2xl font-bold text-forest-900 tracking-tight">
           Core Banking (CBS) Account Numbering & CIF Configuration Studio

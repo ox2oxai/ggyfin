@@ -218,7 +218,7 @@ export default function AnalyticsPage() {
         <div>
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-forest-800 bg-sandstone-200 px-2.5 py-1 rounded-full border border-clay mb-2">
             <ShieldCheck className="w-3.5 h-3.5 text-terracotta-600" />
-            <span>Executive Portfolio Intelligence â€¢ Super Admin & Manager Console</span>
+            <span>Executive Portfolio Intelligence • Super Admin & Manager Console</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-forest-900">Portfolio Analytics & Reports</h2>
           <p className="text-xs text-forest-800/70 mt-0.5">
@@ -283,7 +283,7 @@ export default function AnalyticsPage() {
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-800/60 uppercase block">Gross AUM</span>
           <div className="text-xl font-bold text-forest-900 mt-1">
-            {summary ? summary.grossAumFormatted : 'â‚¹ 2.34 L'}
+            {summary ? summary.grossAumFormatted : '₹ 2.34 L'}
           </div>
           <div className="text-[11px] text-emerald-700 font-semibold mt-1 flex items-center gap-0.5">
             <ArrowUpRight className="w-3 h-3" />
@@ -308,7 +308,7 @@ export default function AnalyticsPage() {
           <div className="text-xl font-bold text-emerald-700 mt-1">
             {summary ? summary.collectionRatio : '99.2%'}
           </div>
-          <div className="text-[11px] text-forest-800/60 mt-1">Target: â‰¥ 98.5%</div>
+          <div className="text-[11px] text-forest-800/60 mt-1">Target: ≥ 98.5%</div>
         </div>
 
         {/* KPI 4: Gross NPA Ratio */}
@@ -324,7 +324,7 @@ export default function AnalyticsPage() {
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-800/60 uppercase block">Quarterly Turnover</span>
           <div className="text-xl font-bold text-forest-900 mt-1">
-            {summary ? summary.quarterlyTurnover : 'â‚¹ 0.26 L'}
+            {summary ? summary.quarterlyTurnover : '₹ 0.26 L'}
           </div>
           <div className="text-[11px] text-forest-800/60 mt-1">Repayments Realized</div>
         </div>
@@ -333,7 +333,7 @@ export default function AnalyticsPage() {
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-800/60 uppercase block">Est. Net Surplus</span>
           <div className="text-xl font-bold text-forest-900 mt-1">
-            {summary ? summary.estimatedNetProfit : 'â‚¹ 0.12 L'}
+            {summary ? summary.estimatedNetProfit : '₹ 0.12 L'}
           </div>
           <div className="text-[11px] text-emerald-700 font-semibold mt-1">Operational Margin</div>
         </div>
@@ -399,7 +399,7 @@ export default function AnalyticsPage() {
                       </td>
                       <td className="py-2 text-forest-800/70">{b.dpdWindow}</td>
                       <td className="py-2 font-bold">{b.accountCount}</td>
-                      <td className="py-2">â‚¹ {(b.exposure / 100000).toFixed(2)} L</td>
+                      <td className="py-2">₹ {(b.exposure / 100000).toFixed(2)} L</td>
                       <td className="py-2 font-bold text-emerald-700">{b.share}</td>
                       <td className="py-2 text-forest-800/60">{b.provisionRate}</td>
                     </tr>
@@ -412,7 +412,7 @@ export default function AnalyticsPage() {
                       </td>
                       <td className="py-2 text-forest-800/70">0 Days</td>
                       <td className="py-2 font-bold">{summary ? summary.activeBorrowers : 4}</td>
-                      <td className="py-2">{summary ? summary.grossAumFormatted : 'â‚¹ 2.34 L'}</td>
+                      <td className="py-2">{summary ? summary.grossAumFormatted : '₹ 2.34 L'}</td>
                       <td className="py-2 font-bold text-emerald-700">100.0%</td>
                       <td className="py-2 text-forest-800/60">0.25%</td>
                     </tr>
@@ -422,7 +422,7 @@ export default function AnalyticsPage() {
                       </td>
                       <td className="py-2 text-forest-800/70">1-30 Days</td>
                       <td className="py-2 font-bold">0</td>
-                      <td className="py-2">â‚¹ 0.00 L</td>
+                      <td className="py-2">₹ 0.00 L</td>
                       <td className="py-2 font-bold text-amber-800">0.00%</td>
                       <td className="py-2 text-forest-800/60">0.25%</td>
                     </tr>
@@ -451,7 +451,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Dairy & Animal Husbandry</span>
-                <span>42% (â‚¹ 2.02 Cr)</span>
+                <span>42% (₹ 2.02 Cr)</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '42%' }} className="bg-terracotta-500 h-full rounded-full"></div>
@@ -461,7 +461,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Kirana & Retail Inventory</span>
-                <span>28% (â‚¹ 1.35 Cr)</span>
+                <span>28% (₹ 1.35 Cr)</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '28%' }} className="bg-forest-800 h-full rounded-full"></div>
@@ -471,7 +471,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Two-Wheeler & Mobility</span>
-                <span>18% (â‚¹ 0.87 Cr)</span>
+                <span>18% (₹ 0.87 Cr)</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '18%' }} className="bg-amber-600 h-full rounded-full"></div>
@@ -481,7 +481,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Farm Solar & Machinery</span>
-                <span>12% (â‚¹ 0.58 Cr)</span>
+                <span>12% (₹ 0.58 Cr)</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '12%' }} className="bg-emerald-700 h-full rounded-full"></div>
@@ -527,7 +527,7 @@ export default function AnalyticsPage() {
             <p className="text-[11px] text-forest-800/60 mt-0.5">District: Mandya</p>
             <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
               <span>AUM Exposure:</span>
-              <span className="font-bold">â‚¹ 1.64 Cr</span>
+              <span className="font-bold">₹ 1.64 Cr</span>
             </div>
             <div className="flex justify-between text-emerald-700 font-semibold mt-1">
               <span>Collection Ratio:</span>
@@ -543,7 +543,7 @@ export default function AnalyticsPage() {
             <p className="text-[11px] text-forest-800/60 mt-0.5">District: Ramanagara</p>
             <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
               <span>AUM Exposure:</span>
-              <span className="font-bold">â‚¹ 1.25 Cr</span>
+              <span className="font-bold">₹ 1.25 Cr</span>
             </div>
             <div className="flex justify-between text-emerald-700 font-semibold mt-1">
               <span>Collection Ratio:</span>
@@ -559,7 +559,7 @@ export default function AnalyticsPage() {
             <p className="text-[11px] text-forest-800/60 mt-0.5">District: Mysuru</p>
             <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
               <span>AUM Exposure:</span>
-              <span className="font-bold">â‚¹ 1.06 Cr</span>
+              <span className="font-bold">₹ 1.06 Cr</span>
             </div>
             <div className="flex justify-between text-emerald-700 font-semibold mt-1">
               <span>Collection Ratio:</span>
@@ -575,7 +575,7 @@ export default function AnalyticsPage() {
             <p className="text-[11px] text-forest-800/60 mt-0.5">District: Ramanagara</p>
             <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
               <span>AUM Exposure:</span>
-              <span className="font-bold">â‚¹ 0.87 Cr</span>
+              <span className="font-bold">₹ 0.87 Cr</span>
             </div>
             <div className="flex justify-between text-emerald-700 font-semibold mt-1">
               <span>Collection Ratio:</span>
@@ -598,7 +598,7 @@ export default function AnalyticsPage() {
             </p>
           </div>
           <span className="text-[11px] font-bold text-forest-800 bg-sandstone-200 px-3 py-1 rounded-full border border-clay">
-            Member Code: NBFC002020 â€¢ Cycle Date: 2026-11-30
+            Member Code: NBFC002020 • Cycle Date: 2026-11-30
           </span>
         </div>
 
@@ -845,7 +845,7 @@ export default function AnalyticsPage() {
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-forest-800 bg-sandstone-200 px-2.5 py-1 rounded-full border border-clay mb-2">
               <Lock className="w-3.5 h-3.5 text-terracotta-600" />
-              <span>Dual-Control Governance â€¢ CEO &amp; Executive Oversight</span>
+              <span>Dual-Control Governance • CEO &amp; Executive Oversight</span>
             </div>
             <h3 className="font-bold text-lg text-forest-900">
               Institutional Governance &amp; Immutable Audit Trail

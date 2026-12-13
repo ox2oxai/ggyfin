@@ -136,7 +136,7 @@ export default function StaffWorkspacePage() {
             Hello, {username}!
           </h2>
           <p className="text-xs text-forest-800/80 mt-0.5">
-            Operational Station: <strong>{session?.branchCode || 'KA-BLR-01'}</strong> â€¢ Role: <strong>{role}</strong>
+            Operational Station: <strong>{session?.branchCode || 'KA-BLR-01'}</strong> • Role: <strong>{role}</strong>
           </p>
         </div>
 
@@ -159,7 +159,7 @@ export default function StaffWorkspacePage() {
             <div className="bg-white p-5 rounded-2xl border border-clay">
               <p className="text-[11px] font-bold uppercase text-forest-800/60">Today's Collections Recorded</p>
               <p className="text-2xl font-bold text-forest-900 mt-1">
-                {totalCollectedToday > 0 ? `â‚¹${totalCollectedToday.toLocaleString('en-IN')}` : 'â‚¹0'}
+                {totalCollectedToday > 0 ? `₹${totalCollectedToday.toLocaleString('en-IN')}` : '₹0'}
               </p>
               <div className="mt-2 flex items-center justify-between text-[11px] text-forest-800/70">
                 <span>Total Settled Credits</span>
@@ -225,7 +225,7 @@ export default function StaffWorkspacePage() {
                         <span className="font-mono text-[11px] bg-sandstone-200 px-1.5 py-0.5 rounded text-forest-800">{loan.accountNumber}</span>
                         <span className="text-emerald-700 text-[11px] font-bold bg-emerald-50 px-2 py-0.5 rounded-full">Active Loan</span>
                       </div>
-                      <p className="text-[11px] text-forest-800/70 mt-1">{loan.taluk} â€¢ Outstanding Balance: â‚¹{loan.balance?.toLocaleString('en-IN')}</p>
+                      <p className="text-[11px] text-forest-800/70 mt-1">{loan.taluk} • Outstanding Balance: ₹{loan.balance?.toLocaleString('en-IN')}</p>
                     </div>
                     <Link
                       href="/dashboard/field"
@@ -271,7 +271,7 @@ export default function StaffWorkspacePage() {
               </h3>
               <p className="text-xs text-forest-800/70 mt-0.5">
                 {pendingApps.length > 0
-                  ? `${pendingApps[0].customerName} (${pendingApps[0].loanPurpose} â€¢ â‚¹${pendingApps[0].principalAmount?.toLocaleString('en-IN')}) awaits your audit.`
+                  ? `${pendingApps[0].customerName} (${pendingApps[0].loanPurpose} • ₹${pendingApps[0].principalAmount?.toLocaleString('en-IN')}) awaits your audit.`
                   : 'All loan applications reviewed. No pending files in branch queue.'}
               </p>
             </div>
@@ -292,14 +292,14 @@ export default function StaffWorkspacePage() {
             <div className="bg-white p-5 rounded-2xl border border-clay">
               <p className="text-[11px] font-bold uppercase text-forest-800/60">Cash Awaiting Verification</p>
               <p className="text-2xl font-bold text-amber-700 mt-1">
-                â‚¹{unverifiedCashTotal.toLocaleString('en-IN')}
+                ₹{unverifiedCashTotal.toLocaleString('en-IN')}
               </p>
               <p className="text-[11px] text-forest-800/70 mt-1">{unverifiedCashTxns.length} Field Deposits Pending</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
               <p className="text-[11px] font-bold uppercase text-forest-800/60">Branch Vault Cash Balance</p>
               <p className="text-2xl font-bold text-forest-900 mt-1">
-                â‚¹{Math.max(50000, unverifiedCashTotal * 2).toLocaleString('en-IN')}
+                ₹{Math.max(50000, unverifiedCashTotal * 2).toLocaleString('en-IN')}
               </p>
               <p className="text-[11px] text-emerald-700 mt-1">Within Insured Vault Limit</p>
             </div>
@@ -315,7 +315,7 @@ export default function StaffWorkspacePage() {
               <h3 className="font-bold text-sm text-forest-900">Dual-Control Cash Sign-off</h3>
               <p className="text-xs text-forest-800/70 mt-0.5">
                 {unverifiedCashTxns.length > 0
-                  ? `Field Officer ${unverifiedCashTxns[0].makerId} has submitted physical receipt ${unverifiedCashTxns[0].referenceId} (â‚¹${unverifiedCashTxns[0].credit?.toLocaleString('en-IN')}) for counter verification.`
+                  ? `Field Officer ${unverifiedCashTxns[0].makerId} has submitted physical receipt ${unverifiedCashTxns[0].referenceId} (₹${unverifiedCashTxns[0].credit?.toLocaleString('en-IN')}) for counter verification.`
                   : 'All field cash collections are reconciled and verified. Zero unverified cash deposits in branch vault.'}
               </p>
             </div>
@@ -335,7 +335,7 @@ export default function StaffWorkspacePage() {
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
             <div className="bg-white p-5 rounded-2xl border border-clay">
               <p className="text-[11px] font-bold uppercase text-forest-800/60">Total Portfolio AUM</p>
-              <p className="text-2xl font-bold text-forest-900 mt-1">â‚¹48.5 Cr</p>
+              <p className="text-2xl font-bold text-forest-900 mt-1">₹48.5 Cr</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
               <p className="text-[11px] font-bold uppercase text-forest-800/60">Gross NPA (90+ DPD)</p>

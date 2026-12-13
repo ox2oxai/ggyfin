@@ -158,11 +158,11 @@ export default function DbSecurityAndGlPanel() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <div className="text-[11px] font-bold text-slate-500">Total Debits</div>
-            <div className="mt-1 text-lg font-bold text-slate-900">â‚¹{(glData?.trialBalance?.totalDebits ?? 0).toLocaleString('en-IN')}</div>
+            <div className="mt-1 text-lg font-bold text-slate-900">₹{(glData?.trialBalance?.totalDebits ?? 0).toLocaleString('en-IN')}</div>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <div className="text-[11px] font-bold text-slate-500">Total Credits</div>
-            <div className="mt-1 text-lg font-bold text-slate-900">â‚¹{(glData?.trialBalance?.totalCredits ?? 0).toLocaleString('en-IN')}</div>
+            <div className="mt-1 text-lg font-bold text-slate-900">₹{(glData?.trialBalance?.totalCredits ?? 0).toLocaleString('en-IN')}</div>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <div className="text-[11px] font-bold text-slate-500">Trial Balance Invariant</div>
@@ -189,7 +189,7 @@ export default function DbSecurityAndGlPanel() {
                     <td className="px-4 py-2 font-mono font-bold">{a.gl_code}</td>
                     <td className="px-4 py-2 font-semibold">{a.gl_name}</td>
                     <td className="px-4 py-2"><span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold">{a.gl_category}</span></td>
-                    <td className="px-4 py-2 text-right font-mono font-bold">â‚¹{Number(a.current_balance || 0).toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-2 text-right font-mono font-bold">₹{Number(a.current_balance || 0).toLocaleString('en-IN')}</td>
                   </tr>
                 ))}
               </tbody>

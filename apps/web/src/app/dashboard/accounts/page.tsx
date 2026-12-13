@@ -179,12 +179,12 @@ export default function AccountsPage() {
       phoneField: 'Mobile Number (+91)',
       talukField: 'Operational Taluk / District',
       productField: 'Loan Product',
-      principalField: 'Sanction Amount (â‚¹10,000 - â‚¹2,00,000)',
+      principalField: 'Sanction Amount (₹10,000 - ₹2,00,000)',
       rateField: 'Interest Rate (% p.a. Reducing Balance)',
       tenureField: 'Repayment Tenure (Months)',
       consentNotice: 'I hereby confirm explicit DPDP Act 2023 consent obtained for digital credit evaluation.',
       submitApplication: 'Submit for Checker 4-Eyes Approval',
-      zeroBalanceRule: 'Zero-Balance Rule: An account can only be formally closed when the outstanding balance is exactly â‚¹0.00.',
+      zeroBalanceRule: 'Zero-Balance Rule: An account can only be formally closed when the outstanding balance is exactly ₹0.00.',
       closeSuccess: 'Loan account successfully closed. Tamper-evident No Objection Certificate (NOC) generated.',
       suspendModalTitle: 'Suspend Account (Dual-Control Lock)',
       suspendReasonPrompt: 'Specify mandatory regulatory or operational justification for account suspension:',
@@ -195,47 +195,47 @@ export default function AccountsPage() {
       nocStatement: 'This certifies that the loan facility has been fully satisfied with ZERO outstanding liability. The borrower is cleared for new credit facilities.'
     },
     kn: {
-      title: 'à²¸à²¾à²² à²–à²¾à²¤à³†à²—à²³à³ à²®à²¤à³à²¤à³ à²¨à²¿à²°à³à²µà²¹à²£à³† (Loan Accounts)',
-      subtitle: 'à²°à²¾à²·à³à²Ÿà³à²°à³€à²¯ à²•à²¿à²°à³ à²¸à²¾à²² à²¨à²¿à²¯à²®à²¾à²µà²³à²¿à²—à²³à³ à²®à²¤à³à²¤à³ DPDP à²•à²¾à²¯à³à²¦à³† 2023 à²° à²…à²¨à³à²µà²¯ à²¡à³à²¯à³à²¯à²²à³-à²•à²‚à²Ÿà³à²°à³‹à²²à³ à²•à³‹à²°à³ à²¬à³à²¯à²¾à²‚à²•à²¿à²‚à²—à³ à²²à³†à²¡à³à²œà²°à³.',
-      createBtn: 'à²¹à³Šà²¸ à²¸à²¾à²² à²…à²°à³à²œà²¿ (New Loan Application)',
-      searchPlaceholder: 'à²¸à²¾à²²à²—à²¾à²°à²° à²¹à³†à²¸à²°à³, à²–à²¾à²¤à³† à²¸à²‚à²–à³à²¯à³† à²…à²¥à²µà²¾ à²¤à²¾à²²à³‚à²•à²¿à²¨ à²®à³‚à²²à²• à²¹à³à²¡à³à²•à²¿...',
-      all: 'à²Žà²²à³à²²à²¾ à²–à²¾à²¤à³†à²—à²³à³',
-      pending: 'à²…à²¨à³à²®à³‹à²¦à²¨à³† à²¬à²¾à²•à²¿',
-      active: 'à²¸à²•à³à²°à²¿à²¯ à²¸à²¾à²²à²—à²³à³',
-      suspended: 'à²…à²®à²¾à²¨à²¤à³à²—à³Šà²‚à²¡à²¿à²¦à³†',
-      closed: 'à²®à³à²•à³à²¤à²¾à²¯à²—à³Šà²‚à²¡à²¿à²¦à³†',
-      colAcc: 'à²–à²¾à²¤à³† à²¸à²‚à²–à³à²¯à³†',
-      colBorrower: 'à²¸à²¾à²²à²—à²¾à²°à²°à³ & à²¤à²¾à²²à³‚à²•à³',
-      colProduct: 'à²¯à³‹à²œà²¨à³† & à²®à³Šà²¤à³à²¤',
-      colBalance: 'à²¬à²¾à²•à²¿ à²®à³Šà²¤à³à²¤',
-      colStatus: 'à²¸à³à²¥à²¿à²¤à²¿',
-      colActions: 'à²•à³à²°à²®à²—à²³à³',
-      suspendAction: 'à²…à²®à²¾à²¨à²¤à³',
-      reactivateAction: 'à²®à²°à³à²¸à²•à³à²°à²¿à²¯à²—à³Šà²³à²¿à²¸à²¿',
-      closeAction: 'à²¸à²¾à²² à²®à³à²•à³à²¤à²¾à²¯ (NOC)',
-      deleteAction: 'à²…à²³à²¿à²¸à²¿ / à²®à²¾à²¹à²¿à²¤à²¿',
-      makerSignature: 'à²®à³‡à²•à²°à³',
-      checkerSignature: 'à²šà³†à²•à³à²•à²°à³',
-      createModalTitle: 'à²¹à³Šà²¸ à²¸à²¾à²² à²–à²¾à²¤à³† à²¸à²²à³à²²à²¿à²•à³† (à²®à³‡à²•à²°à³)',
-      borrowerName: 'à²¸à²¾à²²à²—à²¾à²°à²° à²ªà³‚à²°à³à²£ à²¹à³†à²¸à²°à³ (à²•à³†à²µà³ˆà²¸à²¿ à²ªà³à²°à²•à²¾à²°)',
-      aadhaarField: 'à²®à²°à³†à²®à²¾à²¡à²¿à²¦ à²†à²§à²¾à²°à³ (XXXX-XXXX-1234)',
-      phoneField: 'à²®à³Šà²¬à³ˆà²²à³ à²¸à²‚à²–à³à²¯à³† (+91)',
-      talukField: 'à²•à²¾à²°à³à²¯à²¾à²šà²°à²£à³†à²¯ à²¤à²¾à²²à³‚à²•à³ / à²œà²¿à²²à³à²²à³†',
-      productField: 'à²¸à²¾à²²à²¦ à²¯à³‹à²œà²¨à³†',
-      principalField: 'à²¸à²¾à²²à²¦ à²®à³Šà²¤à³à²¤ (â‚¹10,000 - â‚¹2,00,000)',
-      rateField: 'à²¬à²¡à³à²¡à²¿ à²¦à²° (% à²µà²¾à²°à³à²·à²¿à²•)',
-      tenureField: 'à²®à²°à³à²ªà²¾à²µà²¤à²¿ à²…à²µà²§à²¿ (à²¤à²¿à²‚à²—à²³à³)',
-      consentNotice: 'DPDP à²•à²¾à²¯à³à²¦à³† 2023 à²° à²ªà³à²°à²•à²¾à²° à²¸à²¾à²² à²®à³Œà²²à³à²¯à²®à²¾à²ªà²¨à²•à³à²•à²¾à²—à²¿ à²¸à³à²ªà²·à³à²Ÿ à²’à²ªà³à²ªà²¿à²—à³† à²ªà²¡à³†à²¯à²²à²¾à²—à²¿à²¦à³†.',
-      submitApplication: 'à²šà³†à²•à³à²•à²°à³ à²…à²¨à³à²®à³‹à²¦à²¨à³†à²—à³† à²¸à²²à³à²²à²¿à²¸à²¿',
-      zeroBalanceRule: 'à²¶à³‚à²¨à³à²¯-à²¬à²¾à²•à²¿ à²¨à²¿à²¯à²®: à²¸à²¾à²²à²¦ à²¬à²¾à²•à²¿ à²®à³Šà²¤à³à²¤ à²¸à²‚à²ªà³‚à²°à³à²£à²µà²¾à²—à²¿ â‚¹0.00 à²‡à²¦à³à²¦à²¾à²— à²®à²¾à²¤à³à²° à²–à²¾à²¤à³†à²¯à²¨à³à²¨à³ à²®à³à²•à³à²¤à²¾à²¯à²—à³Šà²³à²¿à²¸à²¬à²¹à³à²¦à³.',
-      closeSuccess: 'à²¸à²¾à²²à²¦ à²–à²¾à²¤à³† à²¯à²¶à²¸à³à²µà²¿à²¯à²¾à²—à²¿ à²®à³à²•à³à²¤à²¾à²¯à²—à³Šà²‚à²¡à²¿à²¦à³†. à²¬à²¾à²•à²¿ à²‡à²²à³à²² à²ªà³à²°à²®à²¾à²£à²ªà²¤à³à²° (NOC) à²¸à²¿à²¦à³à²§à²µà²¾à²—à²¿à²¦à³†.',
-      suspendModalTitle: 'à²–à²¾à²¤à³† à²…à²®à²¾à²¨à²¤à³ (Dual-Control Lock)',
-      suspendReasonPrompt: 'à²–à²¾à²¤à³† à²…à²®à²¾à²¨à²¤à³à²—à³Šà²³à²¿à²¸à²²à³ à²¨à²¿à²¯à²‚à²¤à³à²°à²£à²¾ à²•à²¾à²°à²£à²µà²¨à³à²¨à³ à²¨à²®à³‚à²¦à²¿à²¸à²¿:',
-      confirmSuspend: 'à²…à²®à²¾à²¨à²¤à³ à²¦à³ƒà²¢à³€à²•à²°à²¿à²¸à²¿',
-      deleteModalTitle: 'DPDP à²¦à²¤à³à²¤à²¾à²‚à²¶ à²¸à²‚à²°à²•à³à²·à²£à³† à²®à²¤à³à²¤à³ à²¨à²¿à²¯à²®à²¾à²µà²³à²¿ à²®à²¾à²¹à²¿à²¤à²¿',
-      deleteExplanation: 'DPDP à²•à²¾à²¯à³à²¦à³† 2023 à²®à²¤à³à²¤à³ à²²à³†à²•à³à²•à²ªà²°à²¿à²¶à³‹à²§à²¨à²¾ à²¨à²¿à²¯à²®à²—à²³ à²ªà³à²°à²•à²¾à²°, à²¸à²¾à²²à²¦ à²²à³†à²•à³à²•à²ªà²¤à³à²° à²¦à²¾à²–à²²à³†à²—à²³à²¨à³à²¨à³ à²•à²¨à²¿à²·à³à²  8 à²µà²°à³à²·à²—à²³ à²•à²¾à²² à²…à²³à²¿à²¸à²²à³ à²…à²µà²•à²¾à²¶à²µà²¿à²²à³à²². à²¸à²¾à²² à²¶à³‚à²¨à³à²¯ à²¬à²¾à²•à²¿à²¯à³Šà²‚à²¦à²¿à²—à³† à²®à³à²•à³à²¤à²¾à²¯à²—à³Šà²‚à²¡ à²¨à²‚à²¤à²° à²•à³†à²µà³ˆà²¸à²¿ à²µà²¿à²µà²°à²—à²³à²¨à³à²¨à³ à²¨à²¿à²¯à²®à²¾à²¨à³à²¸à²¾à²° à²Žà²¨à³â€Œà²•à³à²°à²¿à²ªà³à²Ÿà³ à²®à²¾à²¡à²²à²¾à²—à³à²¤à³à²¤à²¦à³†.',
-      closeNocTitle: 'à²¬à²¾à²•à²¿ à²‡à²²à³à²² à²ªà³à²°à²®à²¾à²£à²ªà²¤à³à²° (No Objection Certificate - NOC)',
-      nocStatement: 'à²ˆ à²¸à²¾à²²à²µà³ à²¶à³‚à²¨à³à²¯ à²¬à²¾à²•à²¿à²¯à³Šà²‚à²¦à²¿à²—à³† à²¸à²‚à²ªà³‚à²°à³à²£à²µà²¾à²—à²¿ à²®à²°à³à²ªà²¾à²µà²¤à²¿à²¯à²¾à²—à²¿à²¦à³à²¦à³, à²¯à²¾à²µà³à²¦à³‡ à²¬à²¾à²•à²¿ à²‡à²°à³à²µà³à²¦à²¿à²²à³à²²à²µà³†à²‚à²¦à³ à²ªà³à²°à²®à²¾à²£à³€à²•à²°à²¿à²¸à²²à²¾à²—à²¿à²¦à³†.'
+      title: 'ಸಾಲ ಖಾತೆಗಳು ಮತ್ತು ನಿರ್ವಹಣೆ (Loan Accounts)',
+      subtitle: 'ರಾಷ್ಟ್ರೀಯ ಕಿರು ಸಾಲ ನಿಯಮಾವಳಿಗಳು ಮತ್ತು DPDP ಕಾಯ್ದೆ 2023 ರ ಅನ್ವಯ ಡ್ಯುಯಲ್-ಕಂಟ್ರೋಲ್ ಕೋರ್ ಬ್ಯಾಂಕಿಂಗ್ ಲೆಡ್ಜರ್.',
+      createBtn: 'ಹೊಸ ಸಾಲ ಅರ್ಜಿ (New Loan Application)',
+      searchPlaceholder: 'ಸಾಲಗಾರರ ಹೆಸರು, ಖಾತೆ ಸಂಖ್ಯೆ ಅಥವಾ ತಾಲೂಕಿನ ಮೂಲಕ ಹುಡುಕಿ...',
+      all: 'ಎಲ್ಲಾ ಖಾತೆಗಳು',
+      pending: 'ಅನುಮೋದನೆ ಬಾಕಿ',
+      active: 'ಸಕ್ರಿಯ ಸಾಲಗಳು',
+      suspended: 'ಅಮಾನತುಗೊಂಡಿದೆ',
+      closed: 'ಮುಕ್ತಾಯಗೊಂಡಿದೆ',
+      colAcc: 'ಖಾತೆ ಸಂಖ್ಯೆ',
+      colBorrower: 'ಸಾಲಗಾರರು & ತಾಲೂಕು',
+      colProduct: 'ಯೋಜನೆ & ಮೊತ್ತ',
+      colBalance: 'ಬಾಕಿ ಮೊತ್ತ',
+      colStatus: 'ಸ್ಥಿತಿ',
+      colActions: 'ಕ್ರಮಗಳು',
+      suspendAction: 'ಅಮಾನತು',
+      reactivateAction: 'ಮರುಸಕ್ರಿಯಗೊಳಿಸಿ',
+      closeAction: 'ಸಾಲ ಮುಕ್ತಾಯ (NOC)',
+      deleteAction: 'ಅಳಿಸಿ / ಮಾಹಿತಿ',
+      makerSignature: 'ಮೇಕರ್',
+      checkerSignature: 'ಚೆಕ್ಕರ್',
+      createModalTitle: 'ಹೊಸ ಸಾಲ ಖಾತೆ ಸಲ್ಲಿಕೆ (ಮೇಕರ್)',
+      borrowerName: 'ಸಾಲಗಾರರ ಪೂರ್ಣ ಹೆಸರು (ಕೆವೈಸಿ ಪ್ರಕಾರ)',
+      aadhaarField: 'ಮರೆಮಾಡಿದ ಆಧಾರ್ (XXXX-XXXX-1234)',
+      phoneField: 'ಮೊಬೈಲ್ ಸಂಖ್ಯೆ (+91)',
+      talukField: 'ಕಾರ್ಯಾಚರಣೆಯ ತಾಲೂಕು / ಜಿಲ್ಲೆ',
+      productField: 'ಸಾಲದ ಯೋಜನೆ',
+      principalField: 'ಸಾಲದ ಮೊತ್ತ (₹10,000 - ₹2,00,000)',
+      rateField: 'ಬಡ್ಡಿ ದರ (% ವಾರ್ಷಿಕ)',
+      tenureField: 'ಮರುಪಾವತಿ ಅವಧಿ (ತಿಂಗಳು)',
+      consentNotice: 'DPDP ಕಾಯ್ದೆ 2023 ರ ಪ್ರಕಾರ ಸಾಲ ಮೌಲ್ಯಮಾಪನಕ್ಕಾಗಿ ಸ್ಪಷ್ಟ ಒಪ್ಪಿಗೆ ಪಡೆಯಲಾಗಿದೆ.',
+      submitApplication: 'ಚೆಕ್ಕರ್ ಅನುಮೋದನೆಗೆ ಸಲ್ಲಿಸಿ',
+      zeroBalanceRule: 'ಶೂನ್ಯ-ಬಾಕಿ ನಿಯಮ: ಸಾಲದ ಬಾಕಿ ಮೊತ್ತ ಸಂಪೂರ್ಣವಾಗಿ ₹0.00 ಇದ್ದಾಗ ಮಾತ್ರ ಖಾತೆಯನ್ನು ಮುಕ್ತಾಯಗೊಳಿಸಬಹುದು.',
+      closeSuccess: 'ಸಾಲದ ಖಾತೆ ಯಶಸ್ವಿಯಾಗಿ ಮುಕ್ತಾಯಗೊಂಡಿದೆ. ಬಾಕಿ ಇಲ್ಲ ಪ್ರಮಾಣಪತ್ರ (NOC) ಸಿದ್ಧವಾಗಿದೆ.',
+      suspendModalTitle: 'ಖಾತೆ ಅಮಾನತು (Dual-Control Lock)',
+      suspendReasonPrompt: 'ಖಾತೆ ಅಮಾನತುಗೊಳಿಸಲು ನಿಯಂತ್ರಣಾ ಕಾರಣವನ್ನು ನಮೂದಿಸಿ:',
+      confirmSuspend: 'ಅಮಾನತು ದೃಢೀಕರಿಸಿ',
+      deleteModalTitle: 'DPDP ದತ್ತಾಂಶ ಸಂರಕ್ಷಣೆ ಮತ್ತು ನಿಯಮಾವಳಿ ಮಾಹಿತಿ',
+      deleteExplanation: 'DPDP ಕಾಯ್ದೆ 2023 ಮತ್ತು ಲೆಕ್ಕಪರಿಶೋಧನಾ ನಿಯಮಗಳ ಪ್ರಕಾರ, ಸಾಲದ ಲೆಕ್ಕಪತ್ರ ದಾಖಲೆಗಳನ್ನು ಕನಿಷ್ಠ 8 ವರ್ಷಗಳ ಕಾಲ ಅಳಿಸಲು ಅವಕಾಶವಿಲ್ಲ. ಸಾಲ ಶೂನ್ಯ ಬಾಕಿಯೊಂದಿಗೆ ಮುಕ್ತಾಯಗೊಂಡ ನಂತರ ಕೆವೈಸಿ ವಿವರಗಳನ್ನು ನಿಯಮಾನುಸಾರ ಎನ್‌ಕ್ರಿಪ್ಟ್ ಮಾಡಲಾಗುತ್ತದೆ.',
+      closeNocTitle: 'ಬಾಕಿ ಇಲ್ಲ ಪ್ರಮಾಣಪತ್ರ (No Objection Certificate - NOC)',
+      nocStatement: 'ಈ ಸಾಲವು ಶೂನ್ಯ ಬಾಕಿಯೊಂದಿಗೆ ಸಂಪೂರ್ಣವಾಗಿ ಮರುಪಾವತಿಯಾಗಿದ್ದು, ಯಾವುದೇ ಬಾಕಿ ಇರುವುದಿಲ್ಲವೆಂದು ಪ್ರಮಾಣೀಕರಿಸಲಾಗಿದೆ.'
     }
   }[lang];
 
@@ -276,7 +276,7 @@ export default function AccountsPage() {
 
     const principalNum = Number(newBorrower.principal);
     if (isNaN(principalNum) || principalNum < 10000 || principalNum > 200000) {
-      setCreateError('Sanction principal must be between â‚¹10,000 and â‚¹2,00,000.');
+      setCreateError('Sanction principal must be between ₹10,000 and ₹2,00,000.');
       return;
     }
 
@@ -314,7 +314,7 @@ export default function AccountsPage() {
           category: 'OPERATIONAL_BANKING_EVENT',
           action: 'LOAN_APPLICATION_SUBMITTED',
           target: data.account?.accountNumber || newBorrower.name,
-          details: `New credit application submitted for ${newBorrower.name} (Principal: â‚¹${principalNum.toLocaleString('en-IN')}) into Checker Queue`
+          details: `New credit application submitted for ${newBorrower.name} (Principal: ₹${principalNum.toLocaleString('en-IN')}) into Checker Queue`
         });
         await fetchAccounts(1);
         setPage(1);
@@ -407,7 +407,7 @@ export default function AccountsPage() {
     setCloseError('');
     if (acc.balance > 0) {
       setCloseError(
-        `Cannot close account with outstanding balance of â‚¹${acc.balance.toLocaleString('en-IN')}. Full repayment is required before issuing NOC.`
+        `Cannot close account with outstanding balance of ₹${acc.balance.toLocaleString('en-IN')}. Full repayment is required before issuing NOC.`
       );
       setShowCloseModal(true);
     } else {
@@ -600,7 +600,7 @@ export default function AccountsPage() {
                     <div className="text-[11px] text-forest-800/60 font-sans mt-0.5">
                       {t.makerSignature}: <span className="font-semibold">{acc.makerId}</span>
                       {acc.checkerId && (
-                        <span> â€¢ {t.checkerSignature}: {acc.checkerId}</span>
+                        <span> • {t.checkerSignature}: {acc.checkerId}</span>
                       )}
                     </div>
                   </td>
@@ -608,20 +608,20 @@ export default function AccountsPage() {
                   <td className="py-3.5 px-4">
                     <p className="font-bold text-forest-900">{acc.borrowerName}</p>
                     <p className="text-[11px] text-forest-800/70">
-                      {acc.maskedAadhaar} â€¢ {acc.taluk}
+                      {acc.maskedAadhaar} • {acc.taluk}
                     </p>
                   </td>
 
                   <td className="py-3.5 px-4">
                     <p className="font-semibold text-forest-900">{acc.product}</p>
                     <p className="text-[11px] text-forest-800/70">
-                      â‚¹{acc.principal.toLocaleString('en-IN')} â€¢ {acc.interestRate}% â€¢ {acc.tenureMonths}m
+                      ₹{acc.principal.toLocaleString('en-IN')} • {acc.interestRate}% • {acc.tenureMonths}m
                     </p>
                   </td>
 
                   <td className="py-3.5 px-4">
                     <p className={`font-mono font-bold text-sm ${acc.balance === 0 ? 'text-emerald-700' : 'text-forest-900'}`}>
-                      â‚¹{acc.balance.toLocaleString('en-IN')}
+                      ₹{acc.balance.toLocaleString('en-IN')}
                     </p>
                     {acc.balance === 0 && acc.status === 'CLOSED' && (
                       <span className="text-[11px] text-emerald-700 font-bold">Zero-Balance (NOC Issued)</span>
@@ -825,7 +825,7 @@ export default function AccountsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block font-bold text-forest-900 mb-1">Sanction (â‚¹)</label>
+                  <label className="block font-bold text-forest-900 mb-1">Sanction (₹)</label>
                   <input
                     type="number"
                     min={10000}
@@ -949,7 +949,7 @@ export default function AccountsPage() {
               <p>
                 Outstanding Balance:{' '}
                 <strong className={selectedAccount.balance > 0 ? 'text-red-600 font-mono text-sm' : 'text-emerald-700 font-mono text-sm'}>
-                  â‚¹{selectedAccount.balance.toLocaleString('en-IN')}
+                  ₹{selectedAccount.balance.toLocaleString('en-IN')}
                 </strong>
               </p>
             </div>
@@ -994,7 +994,7 @@ export default function AccountsPage() {
           <div className="bg-sandstone-50 rounded-3xl border-2 border-forest-900 max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="text-center border-b-2 border-forest-900/20 pb-4">
               <p className="text-xs uppercase font-bold tracking-widest text-terracotta-600">
-                GGY Finance â€¢ Institutional Credit Certificate
+                GGY Finance • Institutional Credit Certificate
               </p>
               <h2 className="text-xl font-bold text-forest-900 mt-1">{t.closeNocTitle}</h2>
               <p className="text-[11px] font-mono text-forest-800/70 mt-0.5">Certificate Ref: NOC-2026-{selectedAccount.id.toUpperCase()}</p>
@@ -1006,15 +1006,15 @@ export default function AccountsPage() {
                 <p>Borrower Name: <strong>{selectedAccount.borrowerName}</strong></p>
                 <p>Aadhaar Masked: <strong>{selectedAccount.maskedAadhaar}</strong></p>
                 <p>Loan Facility Ref: <strong>{selectedAccount.accountNumber}</strong></p>
-                <p>Sanctioned Principal: <strong>â‚¹{selectedAccount.principal.toLocaleString('en-IN')}</strong></p>
-                <p>Outstanding Balance: <strong className="text-emerald-700">â‚¹0.00 (NIL)</strong></p>
+                <p>Sanctioned Principal: <strong>₹{selectedAccount.principal.toLocaleString('en-IN')}</strong></p>
+                <p>Outstanding Balance: <strong className="text-emerald-700">₹0.00 (NIL)</strong></p>
                 <p>Closure Date: <strong>{selectedAccount.closedAt || new Date().toISOString().slice(0, 10)}</strong></p>
               </div>
             </div>
 
             <div className="pt-2 flex justify-between items-center border-t border-clay">
               <div className="text-[11px] text-forest-800/60 font-mono">
-                Digitally Sealed â€¢ SHA-256 Verified
+                Digitally Sealed • SHA-256 Verified
               </div>
               <div className="flex gap-2">
                 <button

@@ -1280,21 +1280,21 @@ export default function SuperAdminItDashboard() {
       let result = '';
       if (gateway === 'EMAIL') {
         result = gateways.email.enabled && gateways.email.smtpHost
-          ? `SMTP Handshake to ${gateways.email.smtpHost}:${gateways.email.smtpPort} Succeeded (42ms) â€¢ TLS 1.3 Verified`
+          ? `SMTP Handshake to ${gateways.email.smtpHost}:${gateways.email.smtpPort} Succeeded (42ms) • TLS 1.3 Verified`
           : 'Warning: SMTP Gateway is disabled or unconfigured in settings.';
       } else if (gateway === 'WHATSAPP') {
         result = gateways.whatsapp.enabled && gateways.whatsapp.wabaId
-          ? `Meta Cloud API v20.0 Verified (88ms) â€¢ WABA ID ${gateways.whatsapp.wabaId} Active`
+          ? `Meta Cloud API v20.0 Verified (88ms) • WABA ID ${gateways.whatsapp.wabaId} Active`
           : 'Warning: WhatsApp Business API is disabled or missing credentials.';
       } else if (gateway === 'SMS') {
         result = gateways.sms.enabled && gateways.sms.dltEntityId
-          ? `TRAI DLT Entity ID ${gateways.sms.dltEntityId} Validated â€¢ Header '${gateways.sms.senderHeader}' Approved`
+          ? `TRAI DLT Entity ID ${gateways.sms.dltEntityId} Validated • Header '${gateways.sms.senderHeader}' Approved`
           : 'Warning: TRAI DLT SMS Gateway is disabled or missing Entity ID.';
       } else if (gateway === 'STORAGE') {
-        result = `KYC Storage (${gateways.storage.provider}) Connected â€¢ AES-256-GCM Envelope Encryption Verified`;
+        result = `KYC Storage (${gateways.storage.provider}) Connected • AES-256-GCM Envelope Encryption Verified`;
       } else if (gateway === 'WEBHOOK') {
         result = gateways.webhooks.enabled && (gateways.webhooks.loanEventsUrl || gateways.webhooks.repaymentEventsUrl)
-          ? `Core Banking Webhooks Active â€¢ Endpoints Reachable (200 OK) â€¢ HMAC SHA-256 Signing Verified`
+          ? `Core Banking Webhooks Active • Endpoints Reachable (200 OK) • HMAC SHA-256 Signing Verified`
           : 'Warning: Webhook integration is disabled or no endpoints configured.';
       }
 
@@ -1389,7 +1389,7 @@ export default function SuperAdminItDashboard() {
       <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-orange-700 text-white p-6 sm:p-8 rounded-3xl shadow-md space-y-3 relative overflow-hidden">
         <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-white">
           <Shield className="w-3.5 h-3.5 text-amber-200" />
-          <span>Super Admin IT â€¢ Technical Systems Controller</span>
+          <span>Super Admin IT • Technical Systems Controller</span>
         </div>
         <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
           Digital Banking Infrastructure &amp; Staff Access Hub
@@ -1571,7 +1571,7 @@ export default function SuperAdminItDashboard() {
                             )}
                           </p>
                           <p className="text-[11px] text-slate-500 font-mono">@{user.username}</p>
-                          <p className="text-[11px] text-slate-500">{user.email} â€¢ {user.phone}</p>
+                          <p className="text-[11px] text-slate-500">{user.email} • {user.phone}</p>
                         </div>
                       </td>
 
@@ -1891,7 +1891,7 @@ export default function SuperAdminItDashboard() {
                         Official Merchant QR
                       </span>
                       <span className="text-[11px] font-mono text-slate-400">
-                        {instConfig.upiMerchantCode || '6012'} â€¢ NPCI Verified
+                        {instConfig.upiMerchantCode || '6012'} • NPCI Verified
                       </span>
                     </div>
 
@@ -2113,7 +2113,7 @@ export default function SuperAdminItDashboard() {
                   <div className="text-xs text-slate-600 space-y-1.5 font-medium pt-2 border-t border-slate-200/60">
                     <p className="truncate"><strong>Address:</strong> {branch.address}</p>
                     <p><strong>Branch Manager:</strong> {branch.manager}</p>
-                    <p><strong>Contact:</strong> {branch.phone} â€¢ {branch.email}</p>
+                    <p><strong>Contact:</strong> {branch.phone} • {branch.email}</p>
                     <p><strong>Hours:</strong> {branch.operatingHours}</p>
                   </div>
                 </div>
@@ -2224,7 +2224,7 @@ export default function SuperAdminItDashboard() {
                     </div>
                     <div className="bg-slate-50 p-2 rounded-xl">
                       <span className="text-[11px] text-slate-400 font-bold block uppercase">Loan Limits</span>
-                      <span className="text-xs font-bold text-slate-900">â‚¹{(scheme.minAmount/1000)}k - â‚¹{(scheme.maxAmount/1000)}k</span>
+                      <span className="text-xs font-bold text-slate-900">₹{(scheme.minAmount/1000)}k - ₹{(scheme.maxAmount/1000)}k</span>
                     </div>
                     <div className="bg-slate-50 p-2 rounded-xl">
                       <span className="text-[11px] text-slate-400 font-bold block uppercase">Tenure</span>
@@ -2815,7 +2815,7 @@ export default function SuperAdminItDashboard() {
                 <span className="text-xs font-bold text-slate-500 uppercase">Fastify Core API</span>
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
               </div>
-              <p className="text-lg font-bold text-slate-950">Port 4000 â€¢ Healthy</p>
+              <p className="text-lg font-bold text-slate-950">Port 4000 • Healthy</p>
               <div className="text-[11px] text-slate-600 space-y-1 font-mono pt-1">
                 <p>Liveness: 200 UP</p>
                 <p>Readiness: 200 READY</p>
@@ -3088,7 +3088,7 @@ export default function SuperAdminItDashboard() {
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
                 <span className="text-[11px] text-slate-400 font-bold uppercase block">Total Capital Sanctioned</span>
                 <span className="font-bold font-mono text-slate-900 text-lg">
-                  â‚¹{borrowersList.reduce((acc, b) => acc + b.totalSanctioned, 0).toLocaleString('en-IN')}
+                  ₹{borrowersList.reduce((acc, b) => acc + b.totalSanctioned, 0).toLocaleString('en-IN')}
                 </span>
                 <span className="text-[11px] text-slate-500 font-bold block">Across all facilities</span>
               </div>
@@ -3096,7 +3096,7 @@ export default function SuperAdminItDashboard() {
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
                 <span className="text-[11px] text-slate-400 font-bold uppercase block">Outstanding AUM Exposure</span>
                 <span className="font-bold font-mono text-orange-600 text-lg">
-                  â‚¹{borrowersList.reduce((acc, b) => acc + b.totalBalance, 0).toLocaleString('en-IN')}
+                  ₹{borrowersList.reduce((acc, b) => acc + b.totalBalance, 0).toLocaleString('en-IN')}
                 </span>
                 <span className="text-[11px] text-orange-800/80 font-bold block">Active credit ledgers</span>
               </div>
@@ -3164,7 +3164,7 @@ export default function SuperAdminItDashboard() {
                             <Shield className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                             <span className="font-mono font-bold text-slate-900">{b.maskedAadhaar}</span>
                           </div>
-                          <span className="text-[11px] text-emerald-700 font-bold block mt-0.5">UIDAI Masked â€¢ Verified</span>
+                          <span className="text-[11px] text-emerald-700 font-bold block mt-0.5">UIDAI Masked • Verified</span>
                         </td>
 
                         <td className="py-3 px-4">
@@ -3174,10 +3174,10 @@ export default function SuperAdminItDashboard() {
 
                         <td className="py-3 px-4">
                           <span className="font-mono font-bold text-slate-900 block">
-                            â‚¹{b.totalBalance.toLocaleString('en-IN')}
+                            ₹{b.totalBalance.toLocaleString('en-IN')}
                           </span>
                           <span className="text-[11px] text-slate-500">
-                            Sanctioned: â‚¹{b.totalSanctioned.toLocaleString('en-IN')} ({b.activeLoansCount} Active)
+                            Sanctioned: ₹{b.totalSanctioned.toLocaleString('en-IN')} ({b.activeLoansCount} Active)
                           </span>
                         </td>
 
@@ -3201,7 +3201,7 @@ export default function SuperAdminItDashboard() {
                                 : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
                             }`}
                           >
-                            {b.portalEnabled ? 'âœ“ Enabled' : 'âœ• Restricted'}
+                            {b.portalEnabled ? '✓ Enabled' : '✕ Restricted'}
                           </button>
                         </td>
 
@@ -3253,7 +3253,7 @@ export default function SuperAdminItDashboard() {
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-700 bg-purple-50 px-2.5 py-1 rounded-full border border-purple-200 mb-2">
                   <FlaskConical className="w-3.5 h-3.5 text-purple-600" />
-                  <span>Continuous Verification &amp; Test Isolation Engine â€¢ RBI &amp; DPDP Invariant Assurance</span>
+                  <span>Continuous Verification &amp; Test Isolation Engine • RBI &amp; DPDP Invariant Assurance</span>
                 </div>
                 <h3 className="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
                   Automated Regression Test Suite
@@ -3377,7 +3377,7 @@ export default function SuperAdminItDashboard() {
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 shadow-xs">
                 <span className="text-[11px] font-bold uppercase text-slate-500 block">Execution Latency</span>
                 <div className="text-xl font-bold text-slate-900 mt-1 font-mono">
-                  {regressionResult ? `${regressionResult.durationMs} ms` : 'â€”'}
+                  {regressionResult ? `${regressionResult.durationMs} ms` : '—'}
                 </div>
                 <span className="text-[11px] text-slate-500 font-medium block mt-1">
                   Real-time assertion timing
@@ -3523,12 +3523,12 @@ export default function SuperAdminItDashboard() {
                                   </div>
                                   {test.assertionDetails && (
                                     <p className="text-[11px] text-slate-500 mt-1 font-mono">
-                                      âœ” {test.assertionDetails}
+                                      ✔ {test.assertionDetails}
                                     </p>
                                   )}
                                   {test.error && (
                                     <p className="text-[11px] text-rose-700 font-bold mt-1 font-mono">
-                                      âœ– {test.error}
+                                      ✖ {test.error}
                                     </p>
                                   )}
                                 </div>
@@ -3909,7 +3909,7 @@ export default function SuperAdminItDashboard() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-800 mb-1">Min Sanction (â‚¹)</label>
+                  <label className="block text-slate-800 mb-1">Min Sanction (₹)</label>
                   <input
                     type="number"
                     min="1000"
@@ -3921,7 +3921,7 @@ export default function SuperAdminItDashboard() {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-800 mb-1">Max Sanction (â‚¹)</label>
+                  <label className="block text-slate-800 mb-1">Max Sanction (₹)</label>
                   <input
                     type="number"
                     min="5000"
@@ -4252,7 +4252,7 @@ export default function SuperAdminItDashboard() {
                   <input
                     type="text"
                     disabled
-                    value="â‚¹2,00,000 (Statutory Cap)"
+                    value="₹2,00,000 (Statutory Cap)"
                     className="w-full p-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 font-bold"
                   />
                 </div>
@@ -4303,7 +4303,7 @@ export default function SuperAdminItDashboard() {
                 <CreditCard className="w-5 h-5 text-orange-600" />
                 <div>
                   <h3 className="text-lg font-bold text-slate-950">Linked Loan Facilities</h3>
-                  <p className="text-xs text-slate-500">CIF: {selectedBorrower.cifNumber} â€¢ {selectedBorrower.fullName}</p>
+                  <p className="text-xs text-slate-500">CIF: {selectedBorrower.cifNumber} • {selectedBorrower.fullName}</p>
                 </div>
               </div>
               <button
@@ -4338,15 +4338,15 @@ export default function SuperAdminItDashboard() {
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs pt-1">
                       <div>
                         <span className="text-[11px] text-slate-400 block">Sanction Principal</span>
-                        <span className="font-mono font-bold text-slate-900">â‚¹{acc.principal.toLocaleString('en-IN')}</span>
+                        <span className="font-mono font-bold text-slate-900">₹{acc.principal.toLocaleString('en-IN')}</span>
                       </div>
                       <div>
                         <span className="text-[11px] text-slate-400 block">Current Balance</span>
-                        <span className="font-mono font-bold text-orange-600">â‚¹{acc.balance.toLocaleString('en-IN')}</span>
+                        <span className="font-mono font-bold text-orange-600">₹{acc.balance.toLocaleString('en-IN')}</span>
                       </div>
                       <div>
                         <span className="text-[11px] text-slate-400 block">Monthly Installment</span>
-                        <span className="font-mono font-bold text-slate-900">â‚¹{acc.emiAmount.toLocaleString('en-IN')}</span>
+                        <span className="font-mono font-bold text-slate-900">₹{acc.emiAmount.toLocaleString('en-IN')}</span>
                       </div>
                       <div>
                         <span className="text-[11px] text-slate-400 block">Tenure / Rate</span>
