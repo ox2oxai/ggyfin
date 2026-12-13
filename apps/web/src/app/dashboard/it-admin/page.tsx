@@ -13,6 +13,7 @@ import {
   isValidUsername
 } from '@nbfc/shared';
 import { recordAuditLog, getNextStaffNumber } from '../../../lib/audit';
+import DbSecurityAndGlPanel from '../../../components/it-admin/DbSecurityAndGlPanel';
 import {
   DEFAULT_STAFF_DIRECTORY,
   getStaffDirectoryAsync,
@@ -165,7 +166,7 @@ interface AuditEvent {
 const DEFAULT_SUPER_ADMIN_STAFF: StaffUser[] = DEFAULT_STAFF_DIRECTORY as StaffUser[];
 
 export default function SuperAdminItDashboard() {
-  const [activeTab, setActiveTab] = useState<'staff' | 'institution' | 'schemes' | 'branches' | 'gateways' | 'telemetry' | 'mutual-funds' | 'borrowers' | 'regression'>('institution');
+  const [activeTab, setActiveTab] = useState<'staff' | 'institution' | 'schemes' | 'branches' | 'gateways' | 'telemetry' | 'mutual-funds' | 'borrowers' | 'regression' | 'db-security'>('institution');
   
   // Regression Test Suite & Test Data Isolation State
   const [regressionCatalog, setRegressionCatalog] = useState<any[]>([]);
@@ -1447,6 +1448,18 @@ export default function SuperAdminItDashboard() {
         >
           <FlaskConical className="w-4 h-4" />
           <span>Regression Test Suite</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('db-security')}
+          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
+            activeTab === 'db-security'
+              ? 'bg-slate-900 text-white shadow-xs font-black'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <Shield className="w-4 h-4" />
+          <span>DB Security &amp; GL</span>
         </button>
       </div>
 
@@ -3487,6 +3500,9 @@ export default function SuperAdminItDashboard() {
           </div>
         </section>
       )}
+
+      {/* TAB 10: DB SECURITY HASH-CHAIN & DOUBLE-ENTRY GL */}
+      {activeTab === 'db-security' && <DbSecurityAndGlPanel />}
 
       {/* ======================================================== */}
       {/* PROVISION NEW STAFF MODAL */}

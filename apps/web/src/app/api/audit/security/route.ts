@@ -1,0 +1,50 @@
+import { NextResponse } from 'next/server';
+import { getSupabaseAdminClient } from '../../../../lib/supabase';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * GET /api/audit/security
+ * Verifies DB-level hash-chained audit events and surfaces any direct-SQL bypass alerts.
+ */
+export async function GET() {
+  try {
+    const supabase = getSupabaseAdminClient();
+    const { data, error } = await supabase
+      .from('db_audit_events')
+      .select('*')
+      .order('id', { ascending: false })
+      .limit(100);
+
+    if (error) {
+      return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    }
+
+    const events = data || [];
+    const bypassEvents = events.filter((e: any) => e.is_bypass_suspected);
+
+    // Verify prev_hash -> row_hash continuity on the fetched window (ordered ascending)
+    const asc = [...events].reverse();
+    let chainIntact = true;
+    let brokenAtId: number | null = null;
+    for (let i = 1; i < asc.length; i++) {
+      if (asc[i].id === asc[i - 1].id + 1 && asc[i].prev_hash !== asc[i - 1].row_hash) {
+        chainIntact = false;
+        brokenAtId = asc[i].id;
+        break;
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      chainIntact,
+      brokenAtId,
+      totalEventsSampled: events.length,
+      bypassCount: bypassEvents.length,
+      events
+    });
+  } catch (err: any) {
+    console.error('[API /api/audit/security GET] Error:', err);
+    return NextResponse.json({ success: false, message: 'Failed to inspect DB audit security events' }, { status: 500 });
+  }
+}

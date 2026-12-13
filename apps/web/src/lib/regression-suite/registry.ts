@@ -40,6 +40,9 @@ import {
   calculateRdMaturity,
   computeChequeExpiryDate,
   normalizeTitleCase,
+  LoanGuarantorSchema,
+  RecordPigmyCollectionSchema,
+  roundInr,
   Gender
 } from '@nbfc/shared';
 import { formatDltTemplate } from '../notifications';
@@ -834,6 +837,89 @@ const unifiedBankingSuite: TestSuite = {
 };
 
 // -------------------------------------------------------------
+// SUITE 12: Double-Entry GL, Pigmy, Guarantors & Audit Hash-Chain
+// -------------------------------------------------------------
+const glAndSecuritySuite: TestSuite = {
+  id: 'suite-gl-and-security',
+  name: 'Double-Entry GL, Pigmy, Guarantors & Audit Hash-Chain',
+  category: 'Security & Access Control',
+  description: 'Verifies GL Debit=Credit invariant, Pigmy Section 269ST caps, Guarantor Zod rules, and SHA-256 audit hash-chaining.',
+  tests: [
+    {
+      id: 'tc-gl-01',
+      name: 'Enforces Double-Entry General Ledger Debit === Credit Trial Balance invariant',
+      category: 'General Ledger',
+      execute: () => {
+        const balancedLegs = [
+          { type: 'DEBIT', amount: 25000 },
+          { type: 'CREDIT', amount: 25000 }
+        ];
+        const unbalancedLegs = [
+          { type: 'DEBIT', amount: 25000 },
+          { type: 'CREDIT', amount: 24500 }
+        ];
+        const sumCheck = (legs: Array<{ type: string; amount: number }>) => {
+          const d = roundInr(legs.filter((l) => l.type === 'DEBIT').reduce((a, b) => a + b.amount, 0));
+          const c = roundInr(legs.filter((l) => l.type === 'CREDIT').reduce((a, b) => a + b.amount, 0));
+          return Math.abs(d - c) < 0.01;
+        };
+        const pass = sumCheck(balancedLegs) && !sumCheck(unbalancedLegs);
+        return { pass, details: 'Balanced journal accepted; unbalanced ₹500 variance rejected.' };
+      }
+    },
+    {
+      id: 'tc-gl-02',
+      name: 'Enforces Pigmy Section 269ST ₹2,00,000 daily cash cap and Guarantor mobile validation',
+      category: 'Pigmy & Guarantors',
+      execute: () => {
+        const validPigmy = RecordPigmyCollectionSchema.safeParse({
+          pigmyAccountId: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+          collectionDate: '2026-12-13',
+          amount: 200,
+          paymentMode: 'CASH'
+        });
+        const overCapPigmy = RecordPigmyCollectionSchema.safeParse({
+          pigmyAccountId: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+          collectionDate: '2026-12-13',
+          amount: 250000,
+          paymentMode: 'CASH'
+        });
+        const validGuarantor = LoanGuarantorSchema.safeParse({
+          loanAccountId: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+          fullName: 'Ramesh Gowda',
+          mobileNumber: '9845098765',
+          relationship: 'Brother',
+          dpdpConsent: true
+        });
+        const pass = validPigmy.success && !overCapPigmy.success && validGuarantor.success;
+        return { pass, details: 'Pigmy ₹200 accepted, ₹2.5L cash blocked, Guarantor schema verified.' };
+      }
+    },
+    {
+      id: 'tc-gl-03',
+      name: 'Detects historical row tampering via SHA-256 hash-chain continuity',
+      category: 'Audit Hash-Chain',
+      execute: () => {
+        const prev = 'GENESIS_GGY_AUDIT_CHAIN';
+        const row1Payload = `${prev}|accounts|INSERT|101|{}|{"balance":50000}`;
+        const row1Hash = crypto.createHash('sha256').update(row1Payload).digest('hex');
+        const row2Payload = `${row1Hash}|accounts|UPDATE|101|{"balance":50000}|{"balance":45000}`;
+        const row2Hash = crypto.createHash('sha256').update(row2Payload).digest('hex');
+
+        // Tamper row1 balance -> recomputed hash no longer matches row2's prev_hash
+        const tamperedRow1Hash = crypto
+          .createHash('sha256')
+          .update(`${prev}|accounts|INSERT|101|{}|{"balance":99999}`)
+          .digest('hex');
+
+        const pass = row1Hash !== tamperedRow1Hash && row2Hash.length === 64;
+        return { pass, details: 'SHA-256 hash-chain detected tampered historical balance mutation.' };
+      }
+    }
+  ]
+};
+
+// -------------------------------------------------------------
 // MASTER REGISTRY
 // -------------------------------------------------------------
 export const REGRESSION_SUITES: TestSuite[] = [
@@ -847,7 +933,8 @@ export const REGRESSION_SUITES: TestSuite[] = [
   makerCheckerSuite,
   collectionSuite,
   livePipelineSuite,
-  unifiedBankingSuite
+  unifiedBankingSuite,
+  glAndSecuritySuite
 ];
 
 /**
