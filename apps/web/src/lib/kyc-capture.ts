@@ -7,7 +7,7 @@
 export const ALLOWED_KYC_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export const ALLOWED_ID_PROOF_TYPES = [...ALLOWED_KYC_IMAGE_TYPES, 'application/pdf'] as const;
 export const MAX_RAW_KYC_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB raw before client compression
-export const MAX_RAW_KYC_PDF_BYTES = 2 * 1024 * 1024; // 2 MB for PDF documents
+export const MAX_RAW_KYC_PDF_BYTES = 500 * 1024; // 500 KB max raw PDF (fits 750K base64 payload limit)
 export const MAX_COMPRESSED_DATA_URL_CHARS = 750_000; // ~550 KB binary max payload per doc
 
 export interface KycFileValidationResult {
@@ -45,10 +45,12 @@ export function validateKycFileMeta(
 
   const maxBytes = isPdf ? MAX_RAW_KYC_PDF_BYTES : MAX_RAW_KYC_IMAGE_BYTES;
   if (file.size > maxBytes) {
-    const maxMb = Math.round(maxBytes / (1024 * 1024));
+    const limitLabel = maxBytes >= 1024 * 1024
+      ? `${Math.round(maxBytes / (1024 * 1024))}MB`
+      : `${Math.round(maxBytes / 1024)}KB`;
     return {
       valid: false,
-      error: `File size exceeds ${maxMb}MB limit. Please capture a clearer/smaller ${isPdf ? 'PDF' : 'photo'}.`
+      error: `File size exceeds ${limitLabel} limit. Please capture a clearer/smaller ${isPdf ? 'PDF' : 'photo'}.`
     };
   }
 

@@ -99,6 +99,7 @@ export default function FieldOfficerPage() {
   const idProofFileInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const cameraModalOpenRef = useRef(false);
 
   // Status
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -244,6 +245,7 @@ export default function FieldOfficerPage() {
   };
 
   const closeCameraModal = () => {
+    cameraModalOpenRef.current = false;
     stopCameraStream();
     setShowCameraModal(false);
     setCameraError(null);
@@ -253,6 +255,7 @@ export default function FieldOfficerPage() {
     setSelfieError(null);
     setCameraError(null);
     setCameraStreamReady(false);
+    cameraModalOpenRef.current = true;
     setShowCameraModal(true);
 
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -265,13 +268,20 @@ export default function FieldOfficerPage() {
         video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false
       });
+      if (!cameraModalOpenRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       mediaStreamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => {});
-        setCameraStreamReady(true);
+        if (videoRef.current.videoWidth > 0) {
+          setCameraStreamReady(true);
+        }
       }
     } catch (err: any) {
+      if (!cameraModalOpenRef.current) return;
       const msg =
         err?.name === 'NotAllowedError'
           ? 'Camera permission was denied. Allow camera access or use "Choose / Native Camera" below.'
@@ -419,6 +429,11 @@ export default function FieldOfficerPage() {
     // If offline, enqueue directly without network call
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const queued = enqueueLoanApplication(payload);
+      if (queued.lastError) {
+        setIsSubmitting(false);
+        alert(`Offline Storage Error: ${queued.lastError}`);
+        return;
+      }
       resetOnboardingForm();
       setSubmitSuccess(true);
       setIsSubmitting(false);
@@ -1799,6 +1814,11 @@ export default function FieldOfficerPage() {
                   autoPlay
                   playsInline
                   muted
+                  onLoadedMetadata={() => {
+                    if (videoRef.current && videoRef.current.videoWidth > 0) {
+                      setCameraStreamReady(true);
+                    }
+                  }}
                   className="w-full h-full object-cover"
                 />
                 {!cameraStreamReady && (

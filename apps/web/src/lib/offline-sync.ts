@@ -165,7 +165,7 @@ export function enqueueCollectionReceipt(
   const dateSegment = timestamp.split('T')[0].replace(/-/g, '');
   const serial = Math.floor(1000 + Math.random() * 9000);
   const receiptNumber = `REC-OFFLINE-${dateSegment}-${serial}`;
-  const id = `COL-OFFLINE-${Date.now().toString().slice(-6)}`;
+  const id = `COL-OFFLINE-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
 
   const item: QueuedCollectionReceipt = {
     id,

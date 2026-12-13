@@ -556,7 +556,7 @@ export async function POST(request: Request) {
       const safeProofName = String(idProofFileName || 'masked_id_proof').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 64);
 
       // Check if Aadhaar KYC document already exists for this customer
-      const { data: existingKyc } = await supabase
+      const { data: existingKyc, error: existingKycErr } = await supabase
         .from('kyc_documents')
         .select('id')
         .eq('customer_id', targetCust.id)
@@ -564,30 +564,73 @@ export async function POST(request: Request) {
         .limit(1)
         .maybeSingle();
 
+      if (existingKycErr) {
+        if (isNewCustomer) {
+          await supabase.from('customers').delete().eq('id', targetCust.id);
+        }
+        return NextResponse.json(
+          { success: false, message: `KYC lookup failed: ${existingKycErr.message}` },
+          { status: 500 }
+        );
+      }
+
+      const aadhaarPayload = {
+        customer_id: targetCust.id,
+        doc_type: 'AADHAAR',
+        masked_identifier: cleanMaskedAadhaar,
+        storage_path: idProofDataUrl
+          ? `vault/kyc/${targetCust.id}/id_proof_${safeProofName}.enc`
+          : `vault/kyc/${targetCust.id}/aadhaar_masked.enc`,
+        encryption_algorithm: 'AES-256-GCM',
+        status: 'VERIFIED',
+        verification_notes: idProofDataUrl
+          ? `Masked ID proof captured in field (${safeProofName}, ${Math.round((idProofDataUrl.length * 3) / 4 / 1024)} KB)`
+          : 'Verified during digital application creation'
+      };
+
       if (!existingKyc) {
-        await supabase.from('kyc_documents').insert({
-          customer_id: targetCust.id,
-          doc_type: 'AADHAAR',
-          masked_identifier: cleanMaskedAadhaar,
-          storage_path: idProofDataUrl
-            ? `vault/kyc/${targetCust.id}/id_proof_${safeProofName}.enc`
-            : `vault/kyc/${targetCust.id}/aadhaar_masked.enc`,
-          encryption_algorithm: 'AES-256-GCM',
-          status: 'VERIFIED',
-          verification_notes: idProofDataUrl
-            ? `Masked ID proof captured in field (${safeProofName}, ${Math.round((idProofDataUrl.length * 3) / 4 / 1024)} KB)`
-            : 'Verified during digital application creation'
-        });
+        const { error: aadhaarInsertErr } = await supabase.from('kyc_documents').insert(aadhaarPayload);
+        if (aadhaarInsertErr) {
+          if (isNewCustomer) {
+            await supabase.from('customers').delete().eq('id', targetCust.id);
+          }
+          return NextResponse.json(
+            { success: false, message: `Failed to store Aadhaar KYC record: ${aadhaarInsertErr.message}` },
+            { status: 500 }
+          );
+        }
+      } else if (idProofDataUrl) {
+        const { error: aadhaarUpdateErr } = await supabase
+          .from('kyc_documents')
+          .update(aadhaarPayload)
+          .eq('id', existingKyc.id);
+        if (aadhaarUpdateErr) {
+          return NextResponse.json(
+            { success: false, message: `Failed to update masked ID proof record: ${aadhaarUpdateErr.message}` },
+            { status: 500 }
+          );
+        }
       }
 
       if (selfieDataUrl) {
-        const { data: existingSelfie } = await supabase
+        const { data: existingSelfie, error: selfieLookupErr } = await supabase
           .from('kyc_documents')
           .select('id')
           .eq('customer_id', targetCust.id)
           .eq('doc_type', 'CUSTOMER_PHOTO')
           .limit(1)
           .maybeSingle();
+
+        if (selfieLookupErr) {
+          if (isNewCustomer) {
+            await supabase.from('kyc_documents').delete().eq('customer_id', targetCust.id);
+            await supabase.from('customers').delete().eq('id', targetCust.id);
+          }
+          return NextResponse.json(
+            { success: false, message: `Selfie KYC lookup failed: ${selfieLookupErr.message}` },
+            { status: 500 }
+          );
+        }
 
         const selfiePayload = {
           customer_id: targetCust.id,
@@ -599,10 +642,19 @@ export async function POST(request: Request) {
           verification_notes: `Live customer selfie captured in field (${Math.round((selfieDataUrl.length * 3) / 4 / 1024)} KB)`
         };
 
-        if (existingSelfie) {
-          await supabase.from('kyc_documents').update(selfiePayload).eq('id', existingSelfie.id);
-        } else {
-          await supabase.from('kyc_documents').insert(selfiePayload);
+        const { error: selfiePersistErr } = existingSelfie
+          ? await supabase.from('kyc_documents').update(selfiePayload).eq('id', existingSelfie.id)
+          : await supabase.from('kyc_documents').insert(selfiePayload);
+
+        if (selfiePersistErr) {
+          if (isNewCustomer) {
+            await supabase.from('kyc_documents').delete().eq('customer_id', targetCust.id);
+            await supabase.from('customers').delete().eq('id', targetCust.id);
+          }
+          return NextResponse.json(
+            { success: false, message: `Failed to store customer selfie KYC record: ${selfiePersistErr.message}` },
+            { status: 500 }
+          );
         }
       }
 

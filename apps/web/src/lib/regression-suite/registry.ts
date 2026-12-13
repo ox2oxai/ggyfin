@@ -632,7 +632,8 @@ const kycVaultSuite: TestSuite = {
       execute: () => {
         const validSelfieMeta = validateKycFileMeta({ name: 'selfie.jpg', type: 'image/jpeg', size: 120_000 }, false);
         const rejectedSelfiePdf = validateKycFileMeta({ name: 'selfie.pdf', type: 'application/pdf', size: 50_000 }, false);
-        const validIdPdf = validateKycFileMeta({ name: 'aadhaar.pdf', type: 'application/pdf', size: 500_000 }, true);
+        const validIdPdf = validateKycFileMeta({ name: 'aadhaar.pdf', type: 'application/pdf', size: 450_000 }, true);
+        const oversizedIdPdf = validateKycFileMeta({ name: 'aadhaar_large.pdf', type: 'application/pdf', size: 600_000 }, true);
         const oversizedIdImg = validateKycFileMeta({ name: 'id.png', type: 'image/png', size: 6 * 1024 * 1024 }, true);
         const validImgUrl = isValidKycDataUrl('data:image/jpeg;base64,/9j/4AAQSkZJRg==', false);
         const rejectedScriptUrl = isValidKycDataUrl('data:text/html;base64,PHNjcmlwdD4=', true);
@@ -641,6 +642,7 @@ const kycVaultSuite: TestSuite = {
           validSelfieMeta.valid &&
           !rejectedSelfiePdf.valid &&
           validIdPdf.valid &&
+          !oversizedIdPdf.valid &&
           !oversizedIdImg.valid &&
           validImgUrl &&
           !rejectedScriptUrl;
@@ -649,7 +651,7 @@ const kycVaultSuite: TestSuite = {
           pass,
           details: pass
             ? 'KYC selfie & masked ID proof MIME, size, and base64 Data URL guards verified.'
-            : `KYC capture validation failed: selfie=${validSelfieMeta.valid}, rejectPdfSelfie=${!rejectedSelfiePdf.valid}, idPdf=${validIdPdf.valid}, rejectOversize=${!oversizedIdImg.valid}, imgUrl=${validImgUrl}, rejectHtml=${!rejectedScriptUrl}.`
+            : `KYC capture validation failed: selfie=${validSelfieMeta.valid}, rejectPdfSelfie=${!rejectedSelfiePdf.valid}, idPdf=${validIdPdf.valid}, rejectOversizePdf=${!oversizedIdPdf.valid}, rejectOversizeImg=${!oversizedIdImg.valid}, imgUrl=${validImgUrl}, rejectHtml=${!rejectedScriptUrl}.`
         };
       }
     }
