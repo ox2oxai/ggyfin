@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
+import { requireStaffSession } from '../../../lib/server-auth';
 import {
   AccountOpeningSchema,
   AadhaarMaskRegex,
@@ -20,6 +21,8 @@ const NO_CACHE_HEADERS = {
 
 export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
     const statusFilter = searchParams.get('status');
@@ -131,6 +134,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const action = body.action || 'CREATE_APPLICATION';
     const supabase = getSupabaseAdminClient();
@@ -181,18 +186,8 @@ export async function POST(request: Request) {
         }
       }
 
-      // Resolve Maker UUID (strictly sanitized against PostgREST filter injection)
-      let makerUuid: string | null = null;
-      const rawMaker = String(body.makerId || '').replace(/[^a-zA-Z0-9_-]/g, '');
-      if (rawMaker) {
-        const { data: u } = await supabase
-          .from('users')
-          .select('id')
-          .or(`staff_number.eq.${rawMaker},username.ilike.${rawMaker}`)
-          .limit(1)
-          .maybeSingle();
-        if (u) makerUuid = u.id;
-      }
+      // Derive Maker UUID strictly from verified server session
+      const makerUuid = auth.session.userId;
 
       // Check existing CIF by mobile number (1 CIF -> Many Accounts)
       let customerId: string = '';

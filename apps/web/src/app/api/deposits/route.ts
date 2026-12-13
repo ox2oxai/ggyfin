@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
+import { requireStaffSession } from '../../../lib/server-auth';
 import {
   CreateFixedDepositSchema,
   CreateRecurringDepositSchema,
@@ -22,8 +23,10 @@ function addMonthsIso(startIso: string, months: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const [{ data: fds, error: fdErr }, { data: rds, error: rdErr }] = await Promise.all([
       supabase
@@ -54,6 +57,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const action = body.action || 'CREATE_FD';
     const supabase = getSupabaseAdminClient();

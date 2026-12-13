@@ -1,0 +1,154 @@
+import crypto from 'crypto';
+import { NextResponse } from 'next/server';
+
+export const STAFF_SESSION_COOKIE = 'ggy_staff_session';
+const SESSION_TTL_SECONDS = 12 * 60 * 60; // 12 hours
+
+export interface VerifiedStaffSession {
+  userId: string;
+  staffNumber: string;
+  username: string;
+  role: string;
+  branchCode: string;
+  exp: number;
+}
+
+function getSigningSecret(): string {
+  const secret =
+    process.env.SESSION_SECRET ||
+    process.env.JWT_SECRET ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    '';
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('CRITICAL SECURITY CONFIG: SESSION_SECRET or JWT_SECRET must be set in production.');
+    }
+    return 'ggy-dev-local-session-secret-do-not-use-in-prod';
+  }
+  return secret;
+}
+
+function toBase64Url(input: Buffer | string): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+}
+
+function fromBase64Url(input: string): Buffer {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((input.length + 3) % 4);
+  return Buffer.from(padded, 'base64');
+}
+
+export function signStaffToken(payload: Omit<VerifiedStaffSession, 'exp'>): string {
+  const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
+  const body: VerifiedStaffSession = { ...payload, exp };
+  const encoded = toBase64Url(JSON.stringify(body));
+  const sig = toBase64Url(crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest());
+  return `${encoded}.${sig}`;
+}
+
+export function verifyStaffToken(token: string): VerifiedStaffSession | null {
+  try {
+    const parts = (token || '').split('.');
+    if (parts.length !== 2) return null;
+    const [encoded, providedSig] = parts;
+    const expectedSig = toBase64Url(
+      crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest()
+    );
+
+    const a = Buffer.from(providedSig, 'utf8');
+    const b = Buffer.from(expectedSig, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return null;
+    }
+
+    const decoded = JSON.parse(fromBase64Url(encoded).toString('utf8')) as VerifiedStaffSession;
+    if (!decoded?.userId || !decoded?.role || !decoded?.exp) return null;
+    if (decoded.exp < Math.floor(Date.now() / 1000)) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+export function attachStaffSessionCookie(response: NextResponse, token: string): NextResponse {
+  response.cookies.set(STAFF_SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: SESSION_TTL_SECONDS
+  });
+  return response;
+}
+
+export function clearStaffSessionCookie(response: NextResponse): NextResponse {
+  response.cookies.set(STAFF_SESSION_COOKIE, '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 0
+  });
+  return response;
+}
+
+function extractCookieValue(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) return null;
+  const pairs = cookieHeader.split(';');
+  for (const pair of pairs) {
+    const idx = pair.indexOf('=');
+    if (idx === -1) continue;
+    const k = pair.slice(0, idx).trim();
+    if (k === name) {
+      return decodeURIComponent(pair.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
+/**
+ * Verifies the server-signed HttpOnly staff session cookie (or Bearer token).
+ * Returns either { session } or { errorResponse } (401/403).
+ */
+export function requireStaffSession(
+  request: Request,
+  allowedRoles?: string[]
+): { session: VerifiedStaffSession; errorResponse?: never } | { session?: never; errorResponse: NextResponse } {
+  const authHeader = request.headers.get('authorization');
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  const cookieToken = extractCookieValue(request.headers.get('cookie'), STAFF_SESSION_COOKIE);
+  const token = cookieToken || bearerToken;
+
+  if (!token) {
+    return {
+      errorResponse: NextResponse.json(
+        { success: false, message: 'Authentication required. Please sign in again.' },
+        { status: 401 }
+      )
+    };
+  }
+
+  const session = verifyStaffToken(token);
+  if (!session) {
+    return {
+      errorResponse: NextResponse.json(
+        { success: false, message: 'Invalid or expired session. Please sign in again.' },
+        { status: 401 }
+      )
+    };
+  }
+
+  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(session.role)) {
+    return {
+      errorResponse: NextResponse.json(
+        { success: false, message: `Access denied for role ${session.role}.` },
+        { status: 403 }
+      )
+    };
+  }
+
+  return { session };
+}

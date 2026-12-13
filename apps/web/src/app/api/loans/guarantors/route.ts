@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { requireStaffSession } from '../../../../lib/server-auth';
 import { LoanGuarantorSchema, normalizeTitleCase, sanitizeDigits } from '@nbfc/shared';
 
 export const dynamic = 'force-dynamic';
@@ -10,6 +11,8 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
     const loanAccountId = searchParams.get('loanAccountId');
@@ -56,6 +59,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const parsed = LoanGuarantorSchema.safeParse(body);
     if (!parsed.success) {

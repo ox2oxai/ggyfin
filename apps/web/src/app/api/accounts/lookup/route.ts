@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { requireStaffSession } from '../../../../lib/server-auth';
 import { isValidMobile, sanitizeDigits } from '@nbfc/shared';
 
 export const dynamic = 'force-dynamic';
@@ -10,6 +11,8 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const { searchParams } = new URL(request.url);
     const rawPhone = searchParams.get('phone') || '';
     const rawCif = (searchParams.get('cif') || '').trim();

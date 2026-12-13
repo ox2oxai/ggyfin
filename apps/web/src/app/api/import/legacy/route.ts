@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { requireStaffSession } from '../../../../lib/server-auth';
 import {
   generateCBSAccountNumber,
   generateCustomerId,
@@ -40,6 +41,8 @@ function parseFlexibleDate(raw: string): string | null {
  */
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['BRANCH_MANAGER', 'SYSTEM_ADMIN', 'SUPER_ADMIN_IT']);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const dryRun: boolean = body.dryRun !== false;
     const rows: LegacyRowInput[] = Array.isArray(body.rows) ? body.rows : [];

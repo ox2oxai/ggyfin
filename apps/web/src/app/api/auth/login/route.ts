@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { attachStaffSessionCookie, signStaffToken } from '../../../../lib/server-auth';
 import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +14,8 @@ const NO_CACHE_HEADERS = {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const identifier = String(body.identifier || body.username || '').trim().toLowerCase();
+    const rawIdentifier = String(body.identifier || body.username || '').trim().toLowerCase();
+    const identifier = rawIdentifier.replace(/[^a-z0-9@._+-]/g, '');
     const password = String(body.password || '');
 
     if (!identifier || !password) {
@@ -113,7 +115,15 @@ export async function POST(request: Request) {
       ip_address: '127.0.0.1'
     });
 
-    return NextResponse.json({
+    const token = signStaffToken({
+      userId: user.id,
+      staffNumber: user.staff_number || '202010',
+      username: user.username,
+      role: user.role,
+      branchCode: user.branch_code || '2020'
+    });
+
+    const res = NextResponse.json({
       success: true,
       message: 'Authentication successful',
       user: {
@@ -128,6 +138,8 @@ export async function POST(request: Request) {
       },
       mustResetPassword: false
     }, { headers: NO_CACHE_HEADERS });
+
+    return attachStaffSessionCookie(res, token);
   } catch (err: any) {
     console.error('[API /api/auth/login] Internal error:', err);
     return NextResponse.json(

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
+import { requireStaffSession } from '../../../lib/server-auth';
 import { roundInr } from '@nbfc/shared';
 
 export const dynamic = 'force-dynamic';
@@ -15,8 +16,10 @@ const DEFAULT_COA = [
   { gl_code: '5001', gl_name: 'Deposit Interest Expense (FD/RD/Pigmy)', gl_category: 'EXPENSE' }
 ];
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN', 'BRANCH_MANAGER', 'AUTHORIZER']);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const [{ data: accounts, error: aErr }, { data: entries, error: eErr }, { data: allLedgerSums, error: sErr }] =
       await Promise.all([
@@ -61,6 +64,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN', 'BRANCH_MANAGER']);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const action = body.action || 'POST_BALANCED_JOURNAL';
     const supabase = getSupabaseAdminClient();

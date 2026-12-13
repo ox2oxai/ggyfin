@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { purgeTestData } from '../../../../lib/test-isolation';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { requireStaffSession } from '../../../../lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,8 @@ const NO_CACHE_HEADERS = {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT']);
+    if (auth.errorResponse) return auth.errorResponse;
     let body: any = {};
     try {
       body = await request.json();

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
+import { requireStaffSession } from '../../../lib/server-auth';
 import {
   CreatePigmyAccountSchema,
   RecordPigmyCollectionSchema,
@@ -35,6 +36,8 @@ async function resolveUserUuid(supabase: any, staffOrId?: string | null): Promis
  */
 export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
     const rawMonth = (searchParams.get('month') || '').trim();
@@ -120,6 +123,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const action = body.action || 'RECORD_COLLECTION';
     const supabase = getSupabaseAdminClient();
@@ -158,10 +163,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400 });
       }
 
-      const agentUuid = await resolveUserUuid(supabase, body.agentId);
-      if (!agentUuid) {
-        return NextResponse.json({ success: false, message: 'Valid Field Agent ID is required.' }, { status: 400 });
-      }
+      const agentUuid = auth.session.userId;
 
       const p = parsed.data;
       const receiptNumber = `PGM-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`;
@@ -227,9 +229,12 @@ export async function POST(request: Request) {
 
     if (action === 'VERIFY_EOD_BATCH') {
       const collectionId = String(body.collectionId || '');
-      const managerUuid = await resolveUserUuid(supabase, body.managerId);
-      if (!collectionId || !managerUuid) {
-        return NextResponse.json({ success: false, message: 'Collection ID and Manager ID required.' }, { status: 400 });
+      const managerUuid = auth.session.userId;
+      if (!['BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN'].includes(auth.session.role)) {
+        return NextResponse.json({ success: false, message: 'Only Branch Manager or Authorizer can verify EOD collections.' }, { status: 403 });
+      }
+      if (!collectionId) {
+        return NextResponse.json({ success: false, message: 'Collection ID is required.' }, { status: 400 });
       }
 
       const { data: existing } = await supabase.from('pigmy_collections').select('*').eq('id', collectionId).single();

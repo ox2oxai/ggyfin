@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireStaffSession } from '../../../../lib/server-auth';
 import {
   REGRESSION_SUITES,
   runFullRegressionSuite
@@ -12,8 +13,10 @@ const NO_CACHE_HEADERS = {
   Expires: '0'
 };
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT']);
+    if (auth.errorResponse) return auth.errorResponse;
     const catalog = REGRESSION_SUITES.map((s) => ({
       id: s.id,
       name: s.name,
@@ -44,6 +47,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT']);
+    if (auth.errorResponse) return auth.errorResponse;
     let body: any = {};
     try {
       body = await request.json();

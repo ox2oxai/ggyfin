@@ -220,7 +220,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     };
   }, [pathname, router]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {}
     localStorage.removeItem('nbfc_staff_session');
     router.push('/login');
   };

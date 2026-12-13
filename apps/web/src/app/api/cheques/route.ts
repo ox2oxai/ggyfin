@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
+import { requireStaffSession } from '../../../lib/server-auth';
 import {
   IssueChequeSchema,
   computeChequeExpiryDate,
@@ -32,6 +33,8 @@ async function resolveUserUuid(supabase: any, staffOrId?: string | null): Promis
 
 export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
     const statusFilter = searchParams.get('status');
@@ -80,6 +83,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const action = body.action || 'ISSUE_CHEQUE';
     const supabase = getSupabaseAdminClient();
@@ -138,10 +143,7 @@ export async function POST(request: Request) {
         );
       }
 
-      const makerUuid = await resolveUserUuid(supabase, body.makerId);
-      if (!makerUuid) {
-        return NextResponse.json({ success: false, message: 'Valid Maker staff session is required.' }, { status: 400 });
-      }
+      const makerUuid = auth.session.userId;
 
       const p = parsed.data;
       const expiryDate = computeChequeExpiryDate(p.issuedDate);
@@ -230,9 +232,9 @@ export async function POST(request: Request) {
     // 3. Authorize / Clear / Stop Payment / Cancel (Four-Eyes Checker Enforced)
     if (['AUTHORIZE_CHEQUE', 'MARK_CLEARED', 'STOP_PAYMENT', 'CANCEL_CHEQUE'].includes(action)) {
       const chequeId = String(body.chequeId || '');
-      const checkerUuid = await resolveUserUuid(supabase, body.checkerId);
-      if (!chequeId || !checkerUuid) {
-        return NextResponse.json({ success: false, message: 'Cheque ID and valid Checker ID are required.' }, { status: 400 });
+      const checkerUuid = auth.session.userId;
+      if (!chequeId) {
+        return NextResponse.json({ success: false, message: 'Cheque ID is required.' }, { status: 400 });
       }
 
       const { data: existing, error: fetchErr } = await supabase
