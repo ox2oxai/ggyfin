@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
-import { requireStaffSession } from '../../../../lib/server-auth';
+import {
+  attachStaffSessionCookie,
+  escapePostgrestLike,
+  requireStaffSession,
+  signStaffToken,
+  verifyPasswordResetToken
+} from '../../../../lib/server-auth';
 import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
@@ -13,9 +19,13 @@ const NO_CACHE_HEADERS = {
 
 export async function POST(request: Request) {
   try {
-    const auth = requireStaffSession(request);
-    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
+    const resetToken = typeof body.resetToken === 'string' ? body.resetToken.trim() : '';
+    const resetSession = resetToken ? verifyPasswordResetToken(resetToken) : null;
+    const auth = resetSession ? { session: resetSession, errorResponse: undefined } : requireStaffSession(request);
+    if (auth.errorResponse) return auth.errorResponse;
+    const activeSession = auth.session;
+
     const rawIdentifier = String(body.identifier || body.username || '').trim().toLowerCase();
     const identifier = rawIdentifier.replace(/[^a-z0-9@._+-]/g, '');
     const currentPassword = String(body.currentPassword || '');
@@ -49,12 +59,13 @@ export async function POST(request: Request) {
     }
 
     const supabase = getSupabaseAdminClient();
+    const safeLike = escapePostgrestLike(identifier);
 
     // Query user by username, staff number, or email
     const { data: user, error } = await supabase
       .from('users')
       .select('id, staff_number, username, full_name, email, phone, password_hash, role, branch_code, is_active')
-      .or(`username.ilike.${identifier},staff_number.eq.${identifier},email.ilike.${identifier}`)
+      .or(`username.ilike.${safeLike},staff_number.eq.${identifier},email.ilike.${safeLike}`)
       .limit(1)
       .maybeSingle();
 
@@ -65,10 +76,24 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!user.is_active) {
+      return NextResponse.json(
+        { success: false, message: 'Account is suspended and cannot reset its password.' },
+        { status: 403, headers: NO_CACHE_HEADERS }
+      );
+    }
+
     const isSelf =
-      auth.session.userId === user.id ||
-      auth.session.username.toLowerCase() === String(user.username || '').toLowerCase();
-    const isSuperAdmin = auth.session.role === 'SUPER_ADMIN_IT';
+      activeSession.userId === user.id ||
+      activeSession.username.toLowerCase() === String(user.username || '').toLowerCase();
+    const isSuperAdmin = !resetSession && activeSession.role === 'SUPER_ADMIN_IT';
+
+    if (resetSession && !isSelf) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden: Scoped reset token is only valid for your own account.' },
+        { status: 403, headers: NO_CACHE_HEADERS }
+      );
+    }
 
     if (!isSelf && !isSuperAdmin) {
       return NextResponse.json(
@@ -130,27 +155,30 @@ export async function POST(request: Request) {
     }
 
     // Record audit log
-    await supabase.from('audit_logs').insert({
+    const { error: auditErr } = await supabase.from('audit_logs').insert({
       action: isSelf ? 'PASSWORD_RESET_COMPLETED' : 'PASSWORD_RESET_ISSUED',
       entity_type: 'STAFF_USER',
       entity_id: user.staff_number || user.username,
-      user_id: auth.session.userId,
+      user_id: activeSession.userId,
       category: 'INTENDED_ADMIN_UPDATE',
       payload_after: {
-        userRole: auth.session.role,
-        actorUsername: auth.session.username,
-        actorStaffNumber: auth.session.staffNumber,
+        userRole: activeSession.role,
+        actorUsername: activeSession.username,
+        actorStaffNumber: activeSession.staffNumber,
         targetUsername: user.username,
         targetStaffNumber: user.staff_number,
         mustResetPassword: nextMustReset,
         details: isSelf
           ? `Confidential password rotated by staff member @${user.username}`
-          : `Temporary password issued by @${auth.session.username} for @${user.username}`
+          : `Temporary password issued by @${activeSession.username} for @${user.username}`
       },
       ip_address: '127.0.0.1'
     });
+    if (auditErr) {
+      console.error('[API /api/auth/reset-password] Audit insert error:', auditErr);
+    }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       message: 'Password rotated successfully. You may now authenticate with your new password.',
       user: {
@@ -162,6 +190,20 @@ export async function POST(request: Request) {
         branchCode: user.branch_code
       }
     }, { headers: NO_CACHE_HEADERS });
+
+    // Upgrade scoped password-reset session to full HttpOnly staff session after self-rotation
+    if (isSelf) {
+      const fullToken = signStaffToken({
+        userId: user.id,
+        staffNumber: user.staff_number || '202010',
+        username: user.username,
+        role: user.role,
+        branchCode: user.branch_code || '2020'
+      });
+      return attachStaffSessionCookie(response, fullToken);
+    }
+
+    return response;
   } catch (err: any) {
     console.error('[API /api/auth/reset-password] Error:', err);
     return NextResponse.json(

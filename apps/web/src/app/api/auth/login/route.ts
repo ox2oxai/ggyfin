@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
-import { attachStaffSessionCookie, signStaffToken } from '../../../../lib/server-auth';
+import {
+  attachStaffSessionCookie,
+  clearStaffSessionCookie,
+  escapePostgrestLike,
+  signPasswordResetToken,
+  signStaffToken
+} from '../../../../lib/server-auth';
 import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
@@ -27,11 +33,13 @@ export async function POST(request: Request) {
 
     const supabase = getSupabaseAdminClient();
 
+    const safeLike = escapePostgrestLike(identifier);
+
     // Query user by username, numeric staff_number, or institutional email
     const { data: user, error } = await supabase
       .from('users')
       .select('id, staff_number, username, full_name, email, phone, password_hash, role, branch_code, is_active, must_reset_password')
-      .or(`username.ilike.${identifier},staff_number.eq.${identifier},email.ilike.${identifier}`)
+      .or(`username.ilike.${safeLike},staff_number.eq.${identifier},email.ilike.${safeLike}`)
       .limit(1)
       .maybeSingle();
 
@@ -45,14 +53,14 @@ export async function POST(request: Request) {
 
     if (!user) {
       return NextResponse.json(
-        { success: false, message: 'Invalid credentials. Staff username, staff ID, or email not found in directory.' },
+        { success: false, message: 'Invalid credentials. Please verify your identifier and password.' },
         { status: 401, headers: NO_CACHE_HEADERS }
       );
     }
 
     if (!user.is_active) {
       // Record security event
-      await supabase.from('audit_logs').insert({
+      const { error: auditErr } = await supabase.from('audit_logs').insert({
         action: 'SUSPENDED_LOGIN_BLOCKED',
         entity_type: 'STAFF_USER',
         entity_id: user.staff_number || user.username,
@@ -66,6 +74,7 @@ export async function POST(request: Request) {
         },
         ip_address: '127.0.0.1'
       });
+      if (auditErr) console.error('[API /api/auth/login] Audit insert error (SUSPENDED_LOGIN_BLOCKED):', auditErr);
 
       return NextResponse.json(
         { success: false, message: 'Your account access has been suspended by the Super IT Admin. Please contact IT support.' },
@@ -78,7 +87,7 @@ export async function POST(request: Request) {
 
     if (!passwordMatch) {
       // Record security event
-      await supabase.from('audit_logs').insert({
+      const { error: auditErr } = await supabase.from('audit_logs').insert({
         action: 'FAILED_LOGIN_ATTEMPT',
         entity_type: 'STAFF_USER',
         entity_id: user.staff_number || user.username,
@@ -92,15 +101,16 @@ export async function POST(request: Request) {
         },
         ip_address: '127.0.0.1'
       });
+      if (auditErr) console.error('[API /api/auth/login] Audit insert error (FAILED_LOGIN_ATTEMPT):', auditErr);
 
       return NextResponse.json(
-        { success: false, message: 'Invalid password. Please verify your credentials.' },
+        { success: false, message: 'Invalid credentials. Please verify your identifier and password.' },
         { status: 401, headers: NO_CACHE_HEADERS }
       );
     }
 
     // Record successful login audit log
-    await supabase.from('audit_logs').insert({
+    const { error: loginAuditErr } = await supabase.from('audit_logs').insert({
       action: 'USER_LOGIN',
       entity_type: 'STAFF_USER',
       entity_id: user.staff_number || user.username,
@@ -110,10 +120,44 @@ export async function POST(request: Request) {
         userRole: user.role,
         actorUsername: user.username,
         actorStaffNumber: user.staff_number,
+        mustResetPassword: Boolean(user.must_reset_password),
         details: `Staff user @${user.username} (${user.full_name}) authenticated into ${user.role} workspace`
       },
       ip_address: '127.0.0.1'
     });
+    if (loginAuditErr) console.error('[API /api/auth/login] Audit insert error (USER_LOGIN):', loginAuditErr);
+
+    const userPayload = {
+      id: user.id,
+      staffNumber: user.staff_number || '202010',
+      username: user.username,
+      fullName: user.full_name,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+      branchCode: user.branch_code || '2020'
+    };
+
+    if (user.must_reset_password) {
+      const resetToken = signPasswordResetToken({
+        userId: user.id,
+        staffNumber: user.staff_number || '202010',
+        username: user.username,
+        role: user.role,
+        branchCode: user.branch_code || '2020'
+      });
+      const res = NextResponse.json(
+        {
+          success: true,
+          message: 'Password rotation required before workspace access.',
+          user: userPayload,
+          mustResetPassword: true,
+          resetToken
+        },
+        { headers: NO_CACHE_HEADERS }
+      );
+      return clearStaffSessionCookie(res);
+    }
 
     const token = signStaffToken({
       userId: user.id,
@@ -123,21 +167,15 @@ export async function POST(request: Request) {
       branchCode: user.branch_code || '2020'
     });
 
-    const res = NextResponse.json({
-      success: true,
-      message: 'Authentication successful',
-      user: {
-        id: user.id,
-        staffNumber: user.staff_number || '202010',
-        username: user.username,
-        fullName: user.full_name,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-        branchCode: user.branch_code || '2020'
+    const res = NextResponse.json(
+      {
+        success: true,
+        message: 'Authentication successful',
+        user: userPayload,
+        mustResetPassword: false
       },
-      mustResetPassword: Boolean(user.must_reset_password)
-    }, { headers: NO_CACHE_HEADERS });
+      { headers: NO_CACHE_HEADERS }
+    );
 
     return attachStaffSessionCookie(res, token);
   } catch (err: any) {

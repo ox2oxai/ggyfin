@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const supabase = getSupabaseAdminClient();
     const { data, error } = await supabase
       .from('users')
-      .select('id, staff_number, username, full_name, email, phone, role, branch_code, is_active, created_at')
+      .select('id, staff_number, username, full_name, email, phone, role, branch_code, is_active, must_reset_password, created_at')
       .order('staff_number', { ascending: true });
 
     if (!error && Array.isArray(data)) {
@@ -32,6 +32,7 @@ export async function GET(request: Request) {
         role: u.role,
         branchCode: u.branch_code,
         isActive: u.is_active,
+        mustResetPassword: Boolean(u.must_reset_password),
         createdAt: u.created_at
       }));
 
@@ -109,7 +110,7 @@ export async function POST(request: Request) {
       const { data, error } = await supabase
         .from('users')
         .upsert(recordsToUpsert, { onConflict: 'username' })
-        .select('id, staff_number, username, full_name, email, phone, role, branch_code, is_active, created_at');
+        .select('id, staff_number, username, full_name, email, phone, role, branch_code, is_active, must_reset_password, created_at');
 
       if (error) {
         console.error('[API /api/staff] Batch upsert error:', error);
@@ -126,6 +127,7 @@ export async function POST(request: Request) {
         role: u.role,
         branchCode: u.branch_code,
         isActive: u.is_active,
+        mustResetPassword: Boolean(u.must_reset_password),
         createdAt: u.created_at
       }));
 

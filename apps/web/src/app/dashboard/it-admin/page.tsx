@@ -587,6 +587,7 @@ export default function SuperAdminItDashboard() {
   const [gateways, setGateways] = useState<GatewayConfig>(DEFAULT_GATEWAY_CONFIG);
 
   const [testingGateway, setTestingGateway] = useState<string | null>(null);
+  const [resettingUserId, setResettingUserId] = useState<string | null>(null);
   const [gatewayTestResult, setGatewayTestResult] = useState<{ [key: string]: string }>({});
 
   // Flash banner clear helper
@@ -934,6 +935,7 @@ export default function SuperAdminItDashboard() {
   };
 
   const handleResetUserPassword = async (userId: string) => {
+    if (resettingUserId) return;
     const user = staffList.find((u) => u.id === userId);
     if (!user) return;
 
@@ -943,6 +945,7 @@ export default function SuperAdminItDashboard() {
     }
 
     const generatedTempPassword = `GGY#Temp${Math.floor(100000 + Math.random() * 900000)}!`;
+    setResettingUserId(userId);
 
     try {
       const res = await fetch('/api/auth/reset-password', {
@@ -991,6 +994,8 @@ export default function SuperAdminItDashboard() {
       );
     } catch {
       notifyError(`Network error while resetting password for '${user.username}'.`);
+    } finally {
+      setResettingUserId(null);
     }
   };
 
@@ -1626,10 +1631,11 @@ export default function SuperAdminItDashboard() {
                           <>
                             <button
                               onClick={() => handleResetUserPassword(user.id)}
-                              className="py-1 px-2.5 rounded-lg text-[11px] font-bold border border-orange-300 bg-orange-50 text-orange-800 hover:bg-orange-100 transition-colors cursor-pointer"
+                              disabled={resettingUserId === user.id}
+                              className="py-1 px-2.5 rounded-lg text-[11px] font-bold border border-orange-300 bg-orange-50 text-orange-800 hover:bg-orange-100 transition-colors cursor-pointer disabled:opacity-50"
                               title="Reissue temporary password with forced first-login reset"
                             >
-                              Reset Password
+                              {resettingUserId === user.id ? 'Resetting...' : 'Reset Password'}
                             </button>
 
                             <button

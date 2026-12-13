@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { escapePostgrestLike } from '../../../../lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,15 +25,24 @@ export async function POST(request: Request) {
     }
 
     const supabase = getSupabaseAdminClient();
-    const { data: user } = await supabase
+    const safeLike = escapePostgrestLike(identifier);
+    const { data: user, error: queryErr } = await supabase
       .from('users')
       .select('id, staff_number, username, role, is_active')
-      .or(`username.ilike.${identifier},staff_number.eq.${identifier},email.ilike.${identifier}`)
+      .or(`username.ilike.${safeLike},staff_number.eq.${identifier},email.ilike.${safeLike}`)
       .limit(1)
       .maybeSingle();
 
+    if (queryErr) {
+      console.error('[API /api/auth/forgot-password] Query error:', queryErr);
+      return NextResponse.json(
+        { success: false, message: 'Unable to submit reset request right now. Please try again.' },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
+    }
+
     if (user && user.is_active) {
-      await supabase.from('audit_logs').insert({
+      const { error: auditErr } = await supabase.from('audit_logs').insert({
         action: 'PASSWORD_RESET_REQUESTED',
         entity_type: 'STAFF_USER',
         entity_id: user.staff_number || user.username,
@@ -47,6 +57,9 @@ export async function POST(request: Request) {
         },
         ip_address: '127.0.0.1'
       });
+      if (auditErr) {
+        console.error('[API /api/auth/forgot-password] Audit insert error:', auditErr);
+      }
     }
 
     // Always return uniform message to prevent account enumeration

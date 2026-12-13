@@ -22,10 +22,7 @@ import {
 } from 'lucide-react';
 import { GGYBrandMark } from '../../components/brand-mark';
 import { recordAuditLog } from '../../lib/audit';
-import {
-  StaffRecord,
-  saveStaffDirectory
-} from '../../lib/staff';
+import { StaffRecord } from '../../lib/staff';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -41,6 +38,8 @@ export default function LoginPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetError, setResetError] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [isResetting, setIsResetting] = useState(false);
 
   // Forgot Password Request Modal State
   const [isForgotModalOpen, setIsForgotModalOpen] = useState(false);
@@ -98,6 +97,7 @@ export default function LoginPage() {
 
       if (data.mustResetPassword) {
         setPendingUser(user);
+        setResetToken(data.resetToken || '');
         setIsResetModalOpen(true);
         setIsLoading(false);
         return;
@@ -149,7 +149,8 @@ export default function LoginPage() {
       return;
     }
 
-    if (!pendingUser) return;
+    if (!pendingUser || isResetting) return;
+    setIsResetting(true);
 
     try {
       const res = await fetch('/api/auth/reset-password', {
@@ -158,7 +159,8 @@ export default function LoginPage() {
         body: JSON.stringify({
           identifier: pendingUser.username,
           currentPassword: password,
-          newPassword
+          newPassword,
+          resetToken
         })
       });
 
@@ -183,10 +185,13 @@ export default function LoginPage() {
         })
       );
 
+      setResetToken('');
       setIsResetModalOpen(false);
       routeByRole(pendingUser.role);
     } catch {
       setResetError('Failed to update password. Please try again.');
+    } finally {
+      setIsResetting(false);
     }
   };
 
@@ -464,6 +469,7 @@ export default function LoginPage() {
                   onClick={() => {
                     setIsResetModalOpen(false);
                     setPendingUser(null);
+                    setResetToken('');
                     setNewPassword('');
                     setConfirmPassword('');
                     setResetError('');
@@ -474,9 +480,10 @@ export default function LoginPage() {
                 </button>
                 <button
                   type="submit"
-                  className="w-full sm:w-2/3 py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-md transition-all text-center cursor-pointer min-h-[44px]"
+                  disabled={isResetting}
+                  className="w-full sm:w-2/3 py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-md transition-all text-center cursor-pointer min-h-[44px] disabled:opacity-50"
                 >
-                  Save Password &amp; Open Workspace &rarr;
+                  {isResetting ? 'Saving Password...' : <>Save Password &amp; Open Workspace &rarr;</>}
                 </button>
               </div>
             </form>

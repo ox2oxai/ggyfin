@@ -1,9 +1,9 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { GGYF_SUPABASE_CONFIG } from './supabase';
 
 export const STAFF_SESSION_COOKIE = 'ggy_staff_session';
 const SESSION_TTL_SECONDS = 12 * 60 * 60; // 12 hours
+const RESET_TOKEN_TTL_SECONDS = 10 * 60; // 10 minutes
 
 export interface VerifiedStaffSession {
   userId: string;
@@ -11,7 +11,15 @@ export interface VerifiedStaffSession {
   username: string;
   role: string;
   branchCode: string;
+  purpose?: 'staff_session' | 'password_reset';
   exp: number;
+}
+
+/**
+ * Escapes PostgREST ILIKE wildcards (%, _, \) so user input cannot match arbitrary records.
+ */
+export function escapePostgrestLike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
 function getSigningSecret(): string {
@@ -21,10 +29,9 @@ function getSigningSecret(): string {
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.GGYF_SUPABASE_SERVICE_ROLE_KEY ||
     process.env.GGYF_SUPABASE_SECRET_KEY ||
-    GGYF_SUPABASE_CONFIG.serviceRoleKey ||
     '';
   if (!secret) {
-    throw new Error('CRITICAL SECURITY CONFIG: SESSION_SECRET or service role key must be configured.');
+    throw new Error('CRITICAL SECURITY CONFIG: SESSION_SECRET or service role key env var must be configured.');
   }
   return secret;
 }
@@ -42,15 +49,23 @@ function fromBase64Url(input: string): Buffer {
   return Buffer.from(padded, 'base64');
 }
 
-export function signStaffToken(payload: Omit<VerifiedStaffSession, 'exp'>): string {
+export function signStaffToken(payload: Omit<VerifiedStaffSession, 'exp' | 'purpose'>): string {
   const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
-  const body: VerifiedStaffSession = { ...payload, exp };
+  const body: VerifiedStaffSession = { ...payload, purpose: 'staff_session', exp };
   const encoded = toBase64Url(JSON.stringify(body));
   const sig = toBase64Url(crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest());
   return `${encoded}.${sig}`;
 }
 
-export function verifyStaffToken(token: string): VerifiedStaffSession | null {
+export function signPasswordResetToken(payload: Omit<VerifiedStaffSession, 'exp' | 'purpose'>): string {
+  const exp = Math.floor(Date.now() / 1000) + RESET_TOKEN_TTL_SECONDS;
+  const body: VerifiedStaffSession = { ...payload, purpose: 'password_reset', exp };
+  const encoded = toBase64Url(JSON.stringify(body));
+  const sig = toBase64Url(crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest());
+  return `${encoded}.${sig}`;
+}
+
+function verifyRawToken(token: string): VerifiedStaffSession | null {
   try {
     const parts = (token || '').split('.');
     if (parts.length !== 2) return null;
@@ -72,6 +87,18 @@ export function verifyStaffToken(token: string): VerifiedStaffSession | null {
   } catch {
     return null;
   }
+}
+
+export function verifyStaffToken(token: string): VerifiedStaffSession | null {
+  const decoded = verifyRawToken(token);
+  if (!decoded || decoded.purpose === 'password_reset') return null;
+  return decoded;
+}
+
+export function verifyPasswordResetToken(token: string): VerifiedStaffSession | null {
+  const decoded = verifyRawToken(token);
+  if (!decoded || decoded.purpose !== 'password_reset') return null;
+  return decoded;
 }
 
 export function attachStaffSessionCookie(response: NextResponse, token: string): NextResponse {
