@@ -36,7 +36,9 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Search
+  Search,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { getWorkspaceRouteForRole } from '../../lib/staff';
 import { GGYBrandMark } from '../../components/brand-mark';
@@ -173,16 +175,33 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isQuickJumpOpen, setIsQuickJumpOpen] = useState(false);
   const [quickJumpQuery, setQuickJumpQuery] = useState('');
+  const [menuTheme, setMenuTheme] = useState<'light' | 'dark'>('light');
 
   useEffect(() => {
     try {
       if (localStorage.getItem('ggy_sidebar_collapsed') === 'true') {
         setIsSidebarCollapsed(true);
       }
+      const savedTheme = localStorage.getItem('ggy_menu_theme');
+      if (savedTheme === 'dark' || savedTheme === 'light') {
+        setMenuTheme(savedTheme);
+      }
     } catch {
       // ignore storage errors
     }
   }, []);
+
+  const toggleMenuTheme = () => {
+    setMenuTheme((prev) => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      try {
+        localStorage.setItem('ggy_menu_theme', next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     setIsMobileSidebarOpen(false);
@@ -525,6 +544,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   });
 
+  const isMenuDark = menuTheme === 'dark';
+
   const renderSidebarNav = (collapsed: boolean, onNavigate?: () => void) => (
     <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5" aria-label="Dashboard modules">
       {NAV_GROUPS.map((group) => {
@@ -534,7 +555,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         return (
           <div key={group} className="space-y-1">
             {!collapsed && (
-              <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300/70">
+              <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                 {group}
               </div>
             )}
@@ -553,14 +574,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     collapsed ? 'justify-center px-2' : 'justify-between'
                   } ${
                     isActive
-                      ? 'bg-gradient-to-r from-saffron-500 to-amber-600 text-white font-bold shadow-xs'
-                      : 'text-emerald-100/85 hover:bg-bankGreen-800/80 hover:text-white font-medium'
+                      ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white font-bold shadow-xs'
+                      : isMenuDark
+                        ? 'text-slate-200 hover:bg-slate-800 hover:text-white font-medium'
+                        : 'text-slate-700 hover:bg-slate-200/70 hover:text-slate-950 font-medium'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        isActive ? 'text-white' : 'text-emerald-300 group-hover:text-saffron-300'
+                        isActive
+                          ? 'text-white'
+                          : isMenuDark
+                            ? 'text-slate-400 group-hover:text-orange-400'
+                            : 'text-slate-500 group-hover:text-orange-600'
                       }`}
                     />
                     {!collapsed && <span className="truncate">{tab.label}</span>}
@@ -568,14 +595,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   {badge && !collapsed && (
                     <span
                       className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
-                        isActive ? 'bg-white/20 text-white' : 'bg-saffron-500 text-white'
+                        isActive ? 'bg-white/20 text-white' : 'bg-orange-500 text-white'
                       }`}
                     >
                       {badge}
                     </span>
                   )}
                   {badge && collapsed && (
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-saffron-400" />
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-orange-500" />
                   )}
                 </Link>
               );
@@ -587,16 +614,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   );
 
   return (
-    <div className="min-h-screen bg-sandstone-100 flex flex-col">
-      {/* Top Utility Bar */}
-      <header className="bg-bankGreen-950 text-sandstone-100 border-b border-bankGreen-800 sticky top-0 z-50 shadow-md">
+    <div className="min-h-screen bg-white flex flex-col">
+      {/* Top Utility Bar: Saffron-Orange Home-Matched Header */}
+      <header className="bg-gradient-to-r from-orange-500 via-orange-600 to-amber-600 text-white border-b border-orange-700/40 sticky top-0 z-50 shadow-md">
         <div className="w-full px-4 sm:px-6 flex justify-between items-center h-16 gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             {/* Mobile Drawer Toggle */}
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
-              className="lg:hidden p-2 rounded-lg bg-bankGreen-900 hover:bg-bankGreen-800 border border-bankGreen-700 text-emerald-100 cursor-pointer"
+              className="lg:hidden p-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white cursor-pointer"
               aria-label="Toggle navigation menu"
             >
               {isMobileSidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -606,7 +633,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <button
               type="button"
               onClick={toggleDesktopSidebar}
-              className="hidden lg:inline-flex p-2 rounded-lg bg-bankGreen-900 hover:bg-bankGreen-800 border border-bankGreen-700 text-emerald-200 hover:text-white transition-colors cursor-pointer"
+              className="hidden lg:inline-flex p-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-white transition-colors cursor-pointer"
               title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
@@ -619,21 +646,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
             <Link
               href="/"
-              className="flex items-center gap-2.5 group rounded-lg px-1.5 py-1 hover:bg-bankGreen-900/70 transition-colors shrink-0"
+              className="flex items-center gap-2.5 group rounded-lg px-1.5 py-1 hover:bg-white/15 transition-colors shrink-0"
               title="Switch to Public Home Page"
             >
               <GGYBrandMark size="sm" />
-              <span className="font-bold text-sm tracking-tight text-white hidden sm:inline">GGY Finance</span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-200/90 bg-bankGreen-900 px-2 py-0.5 rounded-md border border-bankGreen-700/60 group-hover:text-white">
-                <Home className="w-3 h-3 text-saffron-400" />
+              <span className="font-black text-sm tracking-tight text-white hidden sm:inline">GGY Finance</span>
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-white bg-white/20 px-2 py-0.5 rounded-md border border-white/30 group-hover:bg-white/30">
+                <Home className="w-3 h-3 text-white" />
                 <span className="hidden md:inline">Home</span>
               </span>
             </Link>
-            <span className="text-xs text-emerald-600 hidden sm:inline">•</span>
-            <span className="hidden sm:inline-flex text-xs bg-bankGreen-900 text-emerald-200 py-0.5 px-2.5 rounded-full border border-bankGreen-700/60 font-medium">
+            <span className="text-xs text-white/60 hidden sm:inline">•</span>
+            <span className="hidden sm:inline-flex text-xs bg-black/15 text-white py-0.5 px-2.5 rounded-full border border-white/25 font-medium">
               Branch: <strong className="ml-1">{mounted ? (session?.branchCode || '2020') : '2020'}</strong>
             </span>
-            <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] bg-saffron-500/20 text-saffron-300 py-0.5 px-2.5 rounded-full border border-saffron-500/40 font-mono font-bold">
+            <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] bg-bankGreen-950/90 text-amber-200 py-0.5 px-2.5 rounded-full border border-white/20 font-mono font-bold">
               ROLE: <strong>{mounted ? userRole : '...'}</strong>
             </span>
           </div>
@@ -646,12 +673,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 setQuickJumpQuery('');
                 setIsQuickJumpOpen(true);
               }}
-              className="inline-flex items-center gap-2 text-xs bg-bankGreen-900/90 hover:bg-bankGreen-800 text-emerald-200 py-1.5 px-2.5 sm:px-3 rounded-lg border border-bankGreen-700/80 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 text-xs bg-white/15 hover:bg-white/25 text-white py-1.5 px-2.5 sm:px-3 rounded-lg border border-white/25 transition-colors cursor-pointer"
               title="Quick Jump to any module (Ctrl+K)"
             >
-              <Search className="w-3.5 h-3.5 text-saffron-400" />
+              <Search className="w-3.5 h-3.5 text-white" />
               <span className="hidden md:inline">Quick Jump...</span>
-              <kbd className="hidden md:inline px-1.5 py-0.2 rounded bg-bankGreen-950 text-[10px] font-mono text-emerald-300 border border-bankGreen-800">
+              <kbd className="hidden md:inline px-1.5 py-0.2 rounded bg-black/20 text-[10px] font-mono text-white border border-white/20">
                 Ctrl+K
               </kbd>
             </button>
@@ -659,56 +686,64 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {/* Staff ID & Name badge linking to role-based workspace */}
             <Link
               href={getWorkspaceRouteForRole(mounted ? session?.role : undefined)}
-              className="text-right rounded-lg px-2 py-1 hover:bg-bankGreen-900/80 transition-colors cursor-pointer"
+              className="text-right rounded-lg px-2 py-1 hover:bg-white/15 transition-colors cursor-pointer"
               title="Go to your work profile & console"
             >
               <div className="flex items-center justify-end gap-1.5">
-                <span className="text-[10px] font-mono font-bold bg-amber-400/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-400/30">
+                <span className="text-[10px] font-mono font-bold bg-black/20 text-amber-100 px-1.5 py-0.2 rounded border border-white/25">
                   {mounted ? (session?.staffNumber || '202010') : '...'}
                 </span>
                 <p className="text-xs font-bold text-white truncate max-w-[100px] sm:max-w-[140px]">
                   {mounted ? (session?.fullName || session?.username || 'Staff User') : 'Staff User'}
                 </p>
               </div>
-              <p className="text-[10px] text-saffron-400 font-bold hidden sm:block">{mounted ? (session?.role || 'FIELD_OFFICER') : '...'}</p>
+              <p className="text-[10px] text-amber-100 font-bold hidden sm:block">{mounted ? (session?.role || 'FIELD_OFFICER') : '...'}</p>
             </Link>
 
             {/* Profile Trigger Button */}
             <button
               onClick={handleOpenProfileModal}
-              className="inline-flex items-center gap-1.5 text-xs bg-bankGreen-900 hover:bg-bankGreen-800 text-pearl-100 py-1.5 px-2.5 sm:px-3 rounded-lg border border-bankGreen-700 transition-all font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs bg-white hover:bg-orange-50 text-orange-700 py-1.5 px-2.5 sm:px-3 rounded-lg border border-white transition-all font-bold cursor-pointer shadow-xs"
               title="View and manage staff profile"
             >
-              <User className="w-3.5 h-3.5 text-saffron-400" />
+              <User className="w-3.5 h-3.5 text-orange-600" />
               <span className="hidden sm:inline">My Profile</span>
             </button>
 
             <button
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 text-xs bg-bankGreen-900 hover:bg-bankGreen-800 text-pearl-100 py-1.5 px-2.5 sm:px-3 rounded-lg border border-bankGreen-700 transition-all font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs bg-bankGreen-950 hover:bg-bankGreen-900 text-white py-1.5 px-2.5 sm:px-3 rounded-lg border border-bankGreen-800 transition-all font-semibold cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5 text-saffron-400" />
+              <LogOut className="w-3.5 h-3.5 text-amber-300" />
               <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Workspace Body: Collapsible Left Sidebar + Main Content */}
-      <div className="flex flex-1 min-h-0">
+      {/* Workspace Body: Collapsible Left Sidebar (Pearl Light / Slate-Navy Dark) + White Main Content */}
+      <div className="flex flex-1 min-h-0 bg-white">
         {/* Desktop Collapsible Sidebar Rail */}
         <aside
-          className={`hidden lg:flex flex-col bg-bankGreen-900 text-emerald-100 border-r border-bankGreen-800 shrink-0 transition-all duration-200 sticky top-16 h-[calc(100vh-4rem)] ${
-            isSidebarCollapsed ? 'w-[68px]' : 'w-64'
-          }`}
+          className={`hidden lg:flex flex-col border-r shrink-0 transition-all duration-200 sticky top-16 h-[calc(100vh-4rem)] ${
+            isMenuDark
+              ? 'bg-slate-900 text-slate-200 border-slate-800'
+              : 'bg-slate-50 text-slate-700 border-slate-200'
+          } ${isSidebarCollapsed ? 'w-[68px]' : 'w-64'}`}
         >
           {renderSidebarNav(isSidebarCollapsed)}
-          <div className="p-3 border-t border-bankGreen-800/80 text-[11px] text-emerald-300/70 flex items-center justify-between">
-            {!isSidebarCollapsed && <span className="truncate">GGY Core Banking</span>}
+          <div
+            className={`p-3 border-t text-[11px] flex items-center justify-between ${
+              isMenuDark ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-500'
+            }`}
+          >
+            {!isSidebarCollapsed && <span className="truncate font-semibold">GGY Core Banking</span>}
             <button
               type="button"
               onClick={toggleDesktopSidebar}
-              className="p-1.5 rounded-lg hover:bg-bankGreen-800 text-emerald-200 cursor-pointer mx-auto"
+              className={`p-1.5 rounded-lg cursor-pointer mx-auto ${
+                isMenuDark ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-200 text-slate-600'
+              }`}
               title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
               {isSidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
@@ -723,13 +758,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               className="fixed inset-0 bg-black/60 backdrop-blur-xs"
               onClick={() => setIsMobileSidebarOpen(false)}
             />
-            <aside className="relative w-72 max-w-[85vw] bg-bankGreen-900 text-emerald-100 h-full flex flex-col shadow-2xl border-r border-bankGreen-800 z-10">
-              <div className="px-4 h-16 flex items-center justify-between border-b border-bankGreen-800 bg-bankGreen-950">
-                <span className="font-bold text-sm text-white">Banking Modules</span>
+            <aside
+              className={`relative w-72 max-w-[85vw] h-full flex flex-col shadow-2xl border-r z-10 ${
+                isMenuDark
+                  ? 'bg-slate-900 text-slate-200 border-slate-800'
+                  : 'bg-slate-50 text-slate-700 border-slate-200'
+              }`}
+            >
+              <div className="px-4 h-16 flex items-center justify-between bg-gradient-to-r from-orange-500 to-amber-600 text-white">
+                <span className="font-bold text-sm">Banking Modules</span>
                 <button
                   type="button"
                   onClick={() => setIsMobileSidebarOpen(false)}
-                  className="p-1.5 rounded-lg hover:bg-bankGreen-800 text-emerald-200 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-white/20 text-white cursor-pointer"
                   aria-label="Close navigation menu"
                 >
                   <X className="w-4 h-4" />
@@ -741,7 +782,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         )}
 
         {/* Main Content Area with Strict RBAC Guard & Hydration Protection */}
-        <main className="flex-1 min-w-0 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 min-w-0 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 bg-white">
         {!mounted ? (
           <div className="animate-pulse space-y-6">
             <div className="h-28 bg-white/70 rounded-3xl border border-clay/60"></div>
@@ -789,21 +830,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {isProfileModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden">
-            {/* Modal Header */}
-            <div className="bg-gradient-to-r from-bankGreen-950 to-bankGreen-900 p-6 text-white flex justify-between items-start">
+            {/* Modal Header: Saffron-Orange */}
+            <div className="bg-gradient-to-r from-orange-500 via-orange-600 to-amber-600 p-6 text-white flex justify-between items-start">
               <div>
-                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-300 bg-amber-400/20 px-2.5 py-0.5 rounded-full border border-amber-400/30 mb-2">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-white bg-white/20 px-2.5 py-0.5 rounded-full border border-white/30 mb-2">
                   <BadgeCheck className="w-3.5 h-3.5" />
                   <span>Institutional Staff Identity</span>
                 </div>
                 <h3 className="text-lg font-black tracking-tight">Staff Profile & Biodata</h3>
-                <p className="text-xs text-emerald-200/80 mt-0.5">
+                <p className="text-xs text-amber-100 mt-0.5">
                   Permanent Staff Identification: <strong className="font-mono text-white">{session?.staffNumber || '202010'}</strong>
                 </p>
               </div>
               <button
                 onClick={() => setIsProfileModalOpen(false)}
-                className="p-1 rounded-lg text-emerald-200 hover:text-white hover:bg-bankGreen-800 transition-colors cursor-pointer"
+                className="p-1 rounded-lg text-white/90 hover:text-white hover:bg-white/20 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -942,18 +983,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <p className="text-[10px] text-slate-500 mt-1">Required for 2FA, OTPs, and statutory communication logs.</p>
                 </div>
 
-                {/* Form Actions */}
-                <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                {/* Form Actions: Forest Green Footer */}
+                <div className="-mx-6 -mb-6 mt-4 px-6 py-3.5 bg-bankGreen-950 border-t border-bankGreen-800 flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setIsProfileModalOpen(false)}
-                    className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl font-bold hover:bg-slate-50 cursor-pointer"
+                    className="px-4 py-2 border border-bankGreen-700 text-emerald-100 rounded-xl font-bold hover:bg-bankGreen-900 cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-forest-800 hover:bg-forest-900 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-xs"
+                    className="px-5 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-xs"
                   >
                     Save Profile Changes
                   </button>
@@ -1003,18 +1044,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   />
                 </div>
 
-                {/* Form Actions */}
-                <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                {/* Form Actions: Forest Green Footer */}
+                <div className="-mx-6 -mb-6 mt-4 px-6 py-3.5 bg-bankGreen-950 border-t border-bankGreen-800 flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setIsProfileModalOpen(false)}
-                    className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl font-bold hover:bg-slate-50 cursor-pointer"
+                    className="px-4 py-2 border border-bankGreen-700 text-emerald-100 rounded-xl font-bold hover:bg-bankGreen-900 cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-xs"
+                    className="px-5 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-xs"
                   >
                     Update Password
                   </button>
@@ -1025,6 +1066,35 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </div>
       )}
       </div>
+
+      {/* Institutional Forest Green Footer with Light/Dark Sidebar Menu Toggle */}
+      <footer className="bg-bankGreen-950 text-emerald-100 border-t border-bankGreen-800 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="inline-block w-2 h-2 rounded-full bg-orange-500"></span>
+          <span className="font-bold text-white">GGY Finance Ltd</span>
+          <span className="text-emerald-300/80 hidden sm:inline">• Core Banking Workspace</span>
+        </div>
+        <div className="flex items-center gap-3 text-emerald-200/80">
+          <span className="hidden sm:inline">DPDP Act 2023 Compliant</span>
+          <span className="hidden sm:inline">•</span>
+          <span>
+            Branch SOL: <strong className="text-amber-300 font-mono">{mounted ? (session?.branchCode || '2020') : '2020'}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={toggleMenuTheme}
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-bankGreen-900 hover:bg-bankGreen-800 border border-bankGreen-700 text-emerald-100 transition-colors cursor-pointer"
+            title={isMenuDark ? 'Switch sidebar menu to Pearl Light mode' : 'Switch sidebar menu to Slate-Navy Dark mode'}
+            aria-label={isMenuDark ? 'Switch sidebar menu to light mode' : 'Switch sidebar menu to dark mode'}
+          >
+            {isMenuDark ? (
+              <Sun className="w-3.5 h-3.5 text-amber-300" />
+            ) : (
+              <Moon className="w-3.5 h-3.5 text-amber-300" />
+            )}
+          </button>
+        </div>
+      </footer>
 
       {/* Ctrl+K Quick Jump Command Palette Modal */}
       {isQuickJumpOpen && (
