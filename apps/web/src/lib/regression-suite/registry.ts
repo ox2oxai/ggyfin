@@ -496,13 +496,21 @@ const mutualFundSuite: TestSuite = {
       name: 'Reduces large NAV series preserving first and last data points',
       category: 'Mutual Funds',
       execute: () => {
+        const baseMs = Date.UTC(2025, 0, 1);
         const series = Array.from({ length: 300 }, (_, i) => ({
-          date: `2026-01-${(i % 28) + 1}`,
+          date: new Date(baseMs + i * 86400000).toISOString().slice(0, 10),
           nav: 100 + i
         }));
         const downsampled = downsampleNavHistory(series, 30);
-        const pass = downsampled.length <= 30 && downsampled[0].nav === 100 && downsampled[downsampled.length - 1].nav === 399;
-        return { pass, details: `Downsampled ${series.length} points to ${downsampled.length} points while keeping boundaries.` };
+        const firstNav = downsampled[0]?.nav;
+        const lastNav = downsampled[downsampled.length - 1]?.nav;
+        const pass = downsampled.length <= 30 && firstNav === 100 && lastNav === 399;
+        return {
+          pass,
+          details: pass
+            ? `Downsampled ${series.length} points to ${downsampled.length} points while keeping boundaries (first=${firstNav}, last=${lastNav}).`
+            : `Expected length<=30, first=100, last=399; got length=${downsampled.length}, first=${firstNav}, last=${lastNav}.`
+        };
       }
     },
     {
@@ -512,20 +520,29 @@ const mutualFundSuite: TestSuite = {
       execute: () => {
         const valid = MutualFundInquirySchema.safeParse({
           fullName: 'Suresh Kumar',
-          mobileNumber: '9845012345',
+          phone: '9845012345',
           schemeId: '120503',
-          investmentHorizon: 'LONG_TERM',
-          consentDpdp: true
+          consentGranted: true
         });
         const invalidConsent = MutualFundInquirySchema.safeParse({
           fullName: 'Suresh Kumar',
-          mobileNumber: '9845012345',
+          phone: '9845012345',
           schemeId: '120503',
-          investmentHorizon: 'LONG_TERM',
-          consentDpdp: false
+          consentGranted: false
         });
-        const pass = valid.success && !invalidConsent.success;
-        return { pass, details: 'DPDP consent enforcement verified for rural investment inquiries.' };
+        const invalidPhone = MutualFundInquirySchema.safeParse({
+          fullName: 'Suresh Kumar',
+          phone: '1234567890',
+          schemeId: '120503',
+          consentGranted: true
+        });
+        const pass = valid.success && !invalidConsent.success && !invalidPhone.success;
+        return {
+          pass,
+          details: pass
+            ? 'DPDP consent and Indian mobile format enforcement verified for rural investment inquiries.'
+            : `Schema check failed: valid=${valid.success}, invalidConsentRejected=${!invalidConsent.success}, invalidPhoneRejected=${!invalidPhone.success}.`
+        };
       }
     }
   ]
