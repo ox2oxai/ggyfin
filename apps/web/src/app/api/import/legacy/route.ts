@@ -3,6 +3,7 @@ import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import {
   generateCBSAccountNumber,
   generateCustomerId,
+  isValidCalendarDate,
   normalizeTitleCase,
   sanitizeDigits
 } from '@nbfc/shared';
@@ -23,10 +24,11 @@ interface LegacyRowInput {
 
 function parseFlexibleDate(raw: string): string | null {
   const s = (raw || '').trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return isValidCalendarDate(s) ? s : null;
   const ddmmyyyy = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
   if (ddmmyyyy) {
-    return `${ddmmyyyy[3]}-${ddmmyyyy[2]}-${ddmmyyyy[1]}`;
+    const iso = `${ddmmyyyy[3]}-${ddmmyyyy[2]}-${ddmmyyyy[1]}`;
+    return isValidCalendarDate(iso) ? iso : null;
   }
   return null;
 }
@@ -118,13 +120,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // Commit valid rows with monotonic CIF & 16-digit CBS Account Number generation
-    const baseSerial = Math.floor(Date.now() / 1000) % 90000 + 10000;
+    // Commit valid rows with collision-resistant CIF & 16-digit CBS Account Number generation
     const imported: Array<{ legacyAccountNumber: string; cbsAccountNumber: string; cifNumber: string; fullName: string }> = [];
 
     for (let i = 0; i < validRows.length; i++) {
       const r = validRows[i];
-      const seq = baseSerial + i;
+      const seq = Math.floor(100000 + Math.random() * 899999);
       const cifNumber = generateCustomerId('1084', seq);
       const cbsAccountNumber = generateCBSAccountNumber('1084', branchCode, '501', seq, false);
 
@@ -169,6 +170,7 @@ export async function POST(request: Request) {
       });
 
       if (accErr) {
+        await supabase.from('customers').delete().eq('id', cust.id);
         return NextResponse.json(
           { success: false, message: `Account insert failed at row ${r.rowIndex} (${r.legacyAccountNumber}): ${accErr.message}` },
           { status: 500 }

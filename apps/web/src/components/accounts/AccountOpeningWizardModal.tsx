@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import {
   AccountOpeningSchema,
   AccountTypeValues,
+  AadhaarMaskRegex,
   Gender,
   ModeOfOperationValues,
   normalizeTitleCase,
@@ -173,6 +174,16 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
 
   const handleSubmit = async () => {
     setErrorMsg('');
+
+    let maskedAadhaar = form.maskedAadhaar.trim();
+    if (/^\d{12}$/.test(maskedAadhaar)) {
+      maskedAadhaar = `XXXX-XXXX-${maskedAadhaar.slice(-4)}`;
+    }
+    if (maskedAadhaar && !AadhaarMaskRegex.test(maskedAadhaar)) {
+      setErrorMsg('Aadhaar must be formatted as XXXX-XXXX-1234 (or 12 digits which will be auto-masked).');
+      return;
+    }
+
     const payload = buildPayload();
     const check = AccountOpeningSchema.safeParse(payload);
     if (!check.success) {
@@ -191,14 +202,17 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
     } catch {}
 
     setSubmitting(true);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
     try {
       const res = await fetch('/api/accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           action: 'OPEN_STANDARD_ACCOUNT',
           payload,
-          maskedAadhaar: form.maskedAadhaar,
+          maskedAadhaar,
           makerId: activeMaker
         })
       });
@@ -207,11 +221,33 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
         setErrorMsg(data.message || 'Account opening submission failed.');
         return;
       }
+      setStep(0);
+      setExistingCif(null);
+      setForm((prev) => ({
+        ...prev,
+        firstName: '',
+        middleName: '',
+        lastName: '',
+        fatherOrSpouseName: '',
+        mobileNumber: '',
+        alternatePhone: '',
+        email: '',
+        addressLine: '',
+        maskedAadhaar: '',
+        ckycNumber: '',
+        legacyAccountNumber: '',
+        nomineeName: ''
+      }));
       onSuccess(data.message || 'Account submitted for Checker approval.');
       onClose();
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Network error while submitting account opening.');
+      setErrorMsg(
+        err?.name === 'AbortError'
+          ? 'Request timed out on slow network. Check Accounts list before retrying to avoid duplicates.'
+          : err?.message || 'Network error while submitting account opening.'
+      );
     } finally {
+      clearTimeout(timer);
       setSubmitting(false);
     }
   };

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import {
   AccountOpeningSchema,
+  AadhaarMaskRegex,
   generateCBSAccountNumber,
   generateCustomerId,
   normalizeTitleCase,
@@ -157,21 +158,46 @@ export async function POST(request: Request) {
       const lastName = normalizeTitleCase(data.lastName);
       const fullName = [firstName, middleName, lastName].filter(Boolean).join(' ');
 
-      // Resolve Maker UUID
+      const maskedAadhaarClean = body.maskedAadhaar ? String(body.maskedAadhaar).trim() : '';
+      if (maskedAadhaarClean && !AadhaarMaskRegex.test(maskedAadhaarClean)) {
+        return NextResponse.json(
+          { success: false, message: 'UIDAI Compliance: Aadhaar must be masked as XXXX-XXXX-1234 before transmission.' },
+          { status: 400 }
+        );
+      }
+
+      if (data.legacyAccountNumber) {
+        const { data: dupLegacy } = await supabase
+          .from('accounts')
+          .select('id')
+          .eq('legacy_account_number', data.legacyAccountNumber)
+          .limit(1)
+          .maybeSingle();
+        if (dupLegacy) {
+          return NextResponse.json(
+            { success: false, message: `Legacy Account Number ${data.legacyAccountNumber} is already registered.` },
+            { status: 409 }
+          );
+        }
+      }
+
+      // Resolve Maker UUID (strictly sanitized against PostgREST filter injection)
       let makerUuid: string | null = null;
-      if (body.makerId) {
+      const rawMaker = String(body.makerId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+      if (rawMaker) {
         const { data: u } = await supabase
           .from('users')
           .select('id')
-          .or(`staff_number.eq.${body.makerId},username.ilike.${body.makerId}`)
+          .or(`staff_number.eq.${rawMaker},username.ilike.${rawMaker}`)
           .limit(1)
           .maybeSingle();
         if (u) makerUuid = u.id;
       }
 
       // Check existing CIF by mobile number (1 CIF -> Many Accounts)
-      let customerId: string;
-      let cifNumber: string;
+      let customerId: string = '';
+      let cifNumber: string = '';
+      let createdNewCustomer = false;
       const { data: existingCust } = await supabase
         .from('customers')
         .select('id, cif_number')
@@ -183,92 +209,120 @@ export async function POST(request: Request) {
         customerId = existingCust.id;
         cifNumber = existingCust.cif_number;
       } else {
-        const seq = Math.floor(Date.now() / 1000) % 90000 + 10000;
-        cifNumber = generateCustomerId('1084', seq);
-        const { data: newCust, error: custErr } = await supabase
-          .from('customers')
-          .insert({
-            cif_number: cifNumber,
-            first_name: firstName,
-            middle_name: middleName,
-            last_name: lastName,
-            full_name: fullName,
-            father_or_spouse_name: normalizeTitleCase(data.fatherOrSpouseName),
-            phone: data.mobileNumber,
-            alternate_phone: data.alternatePhone || null,
-            email: data.email || null,
-            dob: data.dob,
-            gender: data.gender,
-            occupation: data.occupation,
-            annual_household_income: data.annualHouseholdIncome,
-            address_line: data.addressLine,
-            village_taluk: data.villageTaluk,
-            district: data.district,
-            state: data.state,
-            pincode: data.pincode,
-            pan_or_form60: data.panOrForm60,
-            ckyc_number: data.ckycNumber || null,
-            pep_declared: data.pepDeclared,
-            kyc_completion_status: 'COMPLETE',
-            consent_granted: true,
-            consent_granted_at: new Date().toISOString(),
-            created_by_user_id: makerUuid
-          })
-          .select('id')
-          .single();
+        let custErr: any = null;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const seq = Math.floor(100000 + Math.random() * 899999);
+          cifNumber = generateCustomerId('1084', seq);
+          const { data: newCust, error } = await supabase
+            .from('customers')
+            .insert({
+              cif_number: cifNumber,
+              first_name: firstName,
+              middle_name: middleName,
+              last_name: lastName,
+              full_name: fullName,
+              father_or_spouse_name: normalizeTitleCase(data.fatherOrSpouseName),
+              phone: data.mobileNumber,
+              alternate_phone: data.alternatePhone || null,
+              email: data.email || null,
+              dob: data.dob,
+              gender: data.gender,
+              occupation: data.occupation,
+              annual_household_income: data.annualHouseholdIncome,
+              address_line: data.addressLine,
+              village_taluk: data.villageTaluk,
+              district: data.district,
+              state: data.state,
+              pincode: data.pincode,
+              pan_or_form60: data.panOrForm60,
+              ckyc_number: data.ckycNumber || null,
+              pep_declared: data.pepDeclared,
+              kyc_completion_status: 'COMPLETE',
+              consent_granted: true,
+              consent_granted_at: new Date().toISOString(),
+              created_by_user_id: makerUuid
+            })
+            .select('id')
+            .single();
 
-        if (custErr || !newCust) {
+          if (!error && newCust) {
+            customerId = newCust.id;
+            createdNewCustomer = true;
+            custErr = null;
+            break;
+          }
+          custErr = error;
+          if (error?.code !== '23505') break;
+        }
+
+        if (custErr || !customerId) {
           return NextResponse.json(
             { success: false, message: custErr?.message || 'Failed to create customer CIF' },
             { status: 500 }
           );
         }
-        customerId = newCust.id;
       }
 
       // Persist masked Aadhaar in KYC Vault if provided
-      if (body.maskedAadhaar) {
-        await supabase.from('kyc_documents').insert({
+      if (maskedAadhaarClean) {
+        const { error: kycErr } = await supabase.from('kyc_documents').insert({
           customer_id: customerId,
           doc_type: 'AADHAAR',
-          masked_identifier: String(body.maskedAadhaar).trim(),
+          masked_identifier: maskedAadhaarClean,
           storage_path: `vault/kyc/${customerId}/aadhaar_masked.enc`,
           encryption_algorithm: 'AES-256-GCM',
           status: 'PENDING',
           verification_notes: 'Captured in 5-step Standard Account Opening Wizard'
         });
+        if (kycErr) {
+          if (createdNewCustomer) await supabase.from('customers').delete().eq('id', customerId);
+          return NextResponse.json({ success: false, message: `KYC Vault insert failed: ${kycErr.message}` }, { status: 500 });
+        }
       }
 
-      const accSeq = Math.floor(Date.now() / 100) % 900000 + 10000;
-      const accountNumber = generateCBSAccountNumber('1084', data.branchCode, '501', accSeq, false);
+      let newAcc: any = null;
+      let accountNumber = '';
+      let accErr: any = null;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const accSeq = Math.floor(100000 + Math.random() * 899999);
+        accountNumber = generateCBSAccountNumber('1084', data.branchCode, '501', accSeq, false);
+        const { data: insertedAcc, error } = await supabase
+          .from('accounts')
+          .insert({
+            account_number: accountNumber,
+            legacy_account_number: data.legacyAccountNumber || null,
+            customer_id: customerId,
+            branch_code: data.branchCode,
+            scheme_code: data.schemeCode,
+            account_type: data.accountType,
+            mode_of_operation: data.modeOfOperation,
+            opening_date: data.openingDate,
+            status: 'PENDING_APPROVAL',
+            current_balance: 0.0,
+            maker_user_id: makerUuid
+          })
+          .select()
+          .single();
 
-      const { data: newAcc, error: accErr } = await supabase
-        .from('accounts')
-        .insert({
-          account_number: accountNumber,
-          legacy_account_number: data.legacyAccountNumber || null,
-          customer_id: customerId,
-          branch_code: data.branchCode,
-          scheme_code: data.schemeCode,
-          account_type: data.accountType,
-          mode_of_operation: data.modeOfOperation,
-          opening_date: data.openingDate,
-          status: 'PENDING_APPROVAL',
-          current_balance: 0.0,
-          maker_user_id: makerUuid
-        })
-        .select()
-        .single();
+        if (!error && insertedAcc) {
+          newAcc = insertedAcc;
+          accErr = null;
+          break;
+        }
+        accErr = error;
+        if (error?.code !== '23505') break;
+      }
 
       if (accErr || !newAcc) {
+        if (createdNewCustomer) await supabase.from('customers').delete().eq('id', customerId);
         return NextResponse.json(
           { success: false, message: accErr?.message || 'Failed to create CBS account' },
           { status: 500 }
         );
       }
 
-      // Insert Mandatory Nominee / Opt-Out Record
-      await supabase.from('account_nominees').insert({
+      // Insert Mandatory Nominee / Opt-Out Record (with rollback on failure)
+      const { error: nomErr } = await supabase.from('account_nominees').insert({
         account_id: newAcc.id,
         nominee_opt_out: data.nominee.nomineeOptOut,
         nominee_name: data.nominee.nomineeOptOut ? null : normalizeTitleCase(data.nominee.nomineeName || ''),
@@ -277,6 +331,11 @@ export async function POST(request: Request) {
         guardian_name: data.nominee.nomineeOptOut ? null : (data.nominee.guardianName ? normalizeTitleCase(data.nominee.guardianName) : null),
         guardian_relationship: data.nominee.nomineeOptOut ? null : data.nominee.guardianRelationship || null
       });
+      if (nomErr) {
+        await supabase.from('accounts').delete().eq('id', newAcc.id);
+        if (createdNewCustomer) await supabase.from('customers').delete().eq('id', customerId);
+        return NextResponse.json({ success: false, message: `Nominee registration failed: ${nomErr.message}` }, { status: 500 });
+      }
 
       await supabase.from('audit_logs').insert({
         user_id: makerUuid,

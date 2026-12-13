@@ -19,7 +19,21 @@ function parseCsvText(csv: string) {
   if (lines.length < 2) return [];
   const dataLines = lines.slice(1);
   return dataLines.map((line) => {
-    const cols = line.split(',').map((c) => c.trim());
+    const cols: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+      } else if (ch === ',' && !inQuotes) {
+        cols.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    cols.push(current.trim());
     return {
       slNo: cols[0] || '',
       accountNo: cols[1] || '',
@@ -62,10 +76,13 @@ export default function LegacyImportModal({ isOpen, onClose, onSuccess }: Props)
     }
 
     setLoading(true);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
     try {
       const res = await fetch('/api/import/legacy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({ dryRun, rows, defaultAccountType: accountType, branchCode: '2020' })
       });
       const data = await res.json();
@@ -83,8 +100,13 @@ export default function LegacyImportModal({ isOpen, onClose, onSuccess }: Props)
         onClose();
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Network error during legacy import.');
+      setErrorMsg(
+        err?.name === 'AbortError'
+          ? 'Import timed out on slow network. Re-run Dry-Run Validate to check which rows already imported.'
+          : err?.message || 'Network error during legacy import.'
+      );
     } finally {
+      clearTimeout(timer);
       setLoading(false);
     }
   };
