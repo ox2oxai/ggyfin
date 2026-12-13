@@ -37,7 +37,7 @@ export async function GET(request: Request) {
           tenure_months,
           emi_amount
         )
-      `),
+      `).order('created_at', { ascending: false }).limit(5000),
       supabase.from('transactions').select(`
         id,
         amount,
@@ -46,8 +46,8 @@ export async function GET(request: Request) {
         balance_after,
         notes,
         created_at
-      `),
-      supabase.from('customers').select('id, gender')
+      `).order('created_at', { ascending: false }).limit(2000),
+      supabase.from('customers').select('id, gender').limit(5000)
     ]);
 
     if (accErr || txnErr) {

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
+import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { NotificationEventType } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 
@@ -44,15 +45,16 @@ export async function GET(request: Request) {
   try {
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
+    const { page, pageSize, from, to } = parsePaginationParams(request);
     const customerId = searchParams.get('customerId') || '';
     const accountNumber = searchParams.get('accountNumber') || '';
 
-    const { data: logs, error } = await supabase
+    const { data: logs, count, error } = await supabase
       .from('audit_logs')
-      .select('id, action, entity_id, payload_after, created_at')
+      .select('id, action, entity_id, payload_after, created_at', { count: 'exact' })
       .eq('entity_type', 'NACH_MANDATE')
       .order('created_at', { ascending: false })
-      .limit(100);
+      .range(from, to);
 
     if (error) {
       console.error('[API /api/mandates GET] Supabase error:', error);
@@ -89,7 +91,14 @@ export async function GET(request: Request) {
     }
 
     const mandates = Array.from(mandateMap.values());
-    return NextResponse.json({ success: true, mandates }, { headers: NO_CACHE_HEADERS });
+    return NextResponse.json(
+      {
+        success: true,
+        mandates,
+        pagination: buildPaginationMeta(page, pageSize, count ?? mandates.length)
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
   } catch (err: any) {
     console.error('[API /api/mandates GET] Internal error:', err);
     return NextResponse.json({ success: false, message: 'Failed to fetch mandates' }, { status: 500, headers: NO_CACHE_HEADERS });

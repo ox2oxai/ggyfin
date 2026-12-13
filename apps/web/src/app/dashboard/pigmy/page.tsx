@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import type { PaginationMeta } from '@nbfc/shared';
+import { PaginationControls } from '../../../components/PaginationControls';
 import { CalendarDays, CheckCircle2, Download, IndianRupee, AlertTriangle, X } from 'lucide-react';
 
 export default function PigmyPage() {
@@ -28,16 +30,20 @@ export default function PigmyPage() {
     return '202010';
   };
 
-  const loadPigmy = async () => {
+  const [pigmyPage, setPigmyPage] = useState(1);
+  const [pigmyPagination, setPigmyPagination] = useState<PaginationMeta | null>(null);
+
+  const loadPigmy = async (targetPage = pigmyPage) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/pigmy?month=${month}`);
+      const res = await fetch(`/api/pigmy?month=${month}&page=${targetPage}&pageSize=15`);
       const data = await res.json();
       if (data.success) {
         setDaysInMonth(data.daysInMonth || 31);
         setMatrix(data.matrix || []);
         setDailyTotals(data.dailyTotals || {});
         setGrandMonthTotal(data.grandMonthTotal || 0);
+        setPigmyPagination(data.pagination || null);
       }
     } catch {
       setErrorMsg('Failed to load Pigmy statement.');
@@ -47,8 +53,8 @@ export default function PigmyPage() {
   };
 
   useEffect(() => {
-    loadPigmy();
-  }, [month]);
+    loadPigmy(pigmyPage);
+  }, [month, pigmyPage]);
 
   const handleQuickCollect = async (pigmyAccountId: string, amount: number) => {
     if (collectingId) return;
@@ -253,6 +259,12 @@ export default function PigmyPage() {
             </tfoot>
           )}
         </table>
+        <PaginationControls
+          pagination={pigmyPagination}
+          onPageChange={(next) => setPigmyPage(next)}
+          isLoading={loading}
+          itemLabel="pigmy accounts"
+        />
       </div>
     </div>
   );

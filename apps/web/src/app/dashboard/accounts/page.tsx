@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+import type { PaginationMeta } from '@nbfc/shared';
+import { PaginationControls } from '../../../components/PaginationControls';
 import { useLanguage } from '../../../components/language-context';
 import {
   generateCustomerId,
@@ -60,14 +62,20 @@ export default function AccountsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
 
-  const fetchAccounts = async () => {
+  const fetchAccounts = async (targetPage = page) => {
     try {
       setIsLoading(true);
-      const res = await fetch('/api/accounts');
+      const qs = new URLSearchParams({ page: String(targetPage), pageSize: '15' });
+      if (statusFilter && statusFilter !== 'ALL') qs.set('status', statusFilter);
+      if (searchTerm.trim()) qs.set('search', searchTerm.trim());
+      const res = await fetch(`/api/accounts?${qs.toString()}`);
       const data = await res.json();
       if (data.success && Array.isArray(data.accounts)) {
         setAccounts(data.accounts);
+        setPagination(data.pagination || null);
       }
     } catch (err) {
       console.error('Failed to fetch CBS accounts:', err);
@@ -77,8 +85,8 @@ export default function AccountsPage() {
   };
 
   React.useEffect(() => {
-    fetchAccounts();
-  }, []);
+    fetchAccounts(page);
+  }, [page, statusFilter]);
 
   // Modal states
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -650,6 +658,12 @@ export default function AccountsPage() {
             </tbody>
           </table>
         </div>
+        <PaginationControls
+          pagination={pagination}
+          onPageChange={(next) => setPage(next)}
+          isLoading={isLoading}
+          itemLabel="accounts"
+        />
       </div>
 
       {/* CREATE MODAL */}

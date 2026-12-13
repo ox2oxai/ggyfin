@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
+import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import {
   AccountOpeningSchema,
   AadhaarMaskRegex,
@@ -25,6 +26,7 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
+    const { page, pageSize, from, to, searchLike } = parsePaginationParams(request);
     const statusFilter = searchParams.get('status');
 
     let query = supabase
@@ -63,22 +65,35 @@ export async function GET(request: Request) {
           disbursed_amount,
           disbursed_at
         )
-      `)
-      .order('created_at', { ascending: false });
+      `, { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(from, to);
 
     if (statusFilter && statusFilter !== 'ALL') {
       query = query.eq('status', statusFilter);
     }
+    if (searchLike) {
+      query = query.ilike('account_number', `%${searchLike}%`);
+    }
 
-    const [{ data, error }, { data: staffList }] = await Promise.all([
-      query,
-      supabase.from('users').select('id, staff_number, full_name, username')
-    ]);
+    const { data, count, error } = await query;
 
     if (error) {
       console.error('[API /api/accounts GET] Supabase query error:', error);
       return NextResponse.json({ success: false, message: error.message }, { status: 500, headers: NO_CACHE_HEADERS });
     }
+
+    const staffIds = Array.from(
+      new Set(
+        (data || []).flatMap((acc: any) => {
+          const cust = Array.isArray(acc.customers) ? acc.customers[0] : acc.customers;
+          return [cust?.created_by_user_id, acc.approved_by_user_id].filter(Boolean);
+        })
+      )
+    );
+    const { data: staffList } = staffIds.length > 0
+      ? await supabase.from('users').select('id, staff_number, full_name, username').in('id', staffIds)
+      : { data: [] as any[] };
 
     const staffMap = new Map((staffList || []).map((s: any) => [s.id, s]));
 
@@ -125,7 +140,14 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json({ success: true, accounts }, { headers: NO_CACHE_HEADERS });
+    return NextResponse.json(
+      {
+        success: true,
+        accounts,
+        pagination: buildPaginationMeta(page, pageSize, count ?? accounts.length)
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
   } catch (err: any) {
     console.error('[API /api/accounts GET] Internal error:', err);
     return NextResponse.json({ success: false, message: 'Failed to fetch CBS accounts' }, { status: 500, headers: NO_CACHE_HEADERS });

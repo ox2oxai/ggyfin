@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
+import { parsePaginationParams, buildPaginationMeta } from '../../../../lib/pagination';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,11 +14,12 @@ export async function GET(request: Request) {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
-    const { data, error } = await supabase
+    const { page, pageSize, from, to } = parsePaginationParams(request);
+    const { data, count, error } = await supabase
       .from('db_audit_events')
-      .select('*')
+      .select('*', { count: 'exact' })
       .order('id', { ascending: false })
-      .limit(100);
+      .range(from, to);
 
     if (error) {
       return NextResponse.json({ success: false, message: error.message }, { status: 500 });
@@ -45,7 +47,8 @@ export async function GET(request: Request) {
       brokenAtId,
       totalEventsSampled: events.length,
       bypassCount: bypassEvents.length,
-      events
+      events,
+      pagination: buildPaginationMeta(page, pageSize, count ?? events.length)
     });
   } catch (err: any) {
     console.error('[API /api/audit/security GET] Error:', err);

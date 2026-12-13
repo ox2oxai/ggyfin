@@ -76,6 +76,56 @@ export function normalizeStaffDirectory(rawList: any[]): StaffRecord[] {
   return list;
 }
 
+export async function getStaffDirectoryPageAsync(
+  page = 1,
+  pageSize = 15,
+  search = ''
+): Promise<{ directory: StaffRecord[]; pagination: { page: number; pageSize: number; totalCount: number; totalPages: number; hasMore: boolean } }> {
+  const qs = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize)
+  });
+  if (search.trim()) qs.set('search', search.trim());
+
+  if (typeof window !== 'undefined') {
+    try {
+      const res = await fetch(`/api/staff?${qs.toString()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.directory)) {
+          const directory = data.directory as StaffRecord[];
+          if (page === 1 && !search.trim()) {
+            localStorage.setItem('nbfc_staff_directory', JSON.stringify(directory));
+          }
+          return {
+            directory,
+            pagination: data.pagination || {
+              page,
+              pageSize,
+              totalCount: directory.length,
+              totalPages: 1,
+              hasMore: false
+            }
+          };
+        }
+      }
+    } catch (e) {
+      console.warn('[Staff] Failed to fetch paginated staff from /api/staff:', e);
+    }
+  }
+  const fallback = getStaffDirectorySync();
+  return {
+    directory: fallback.slice((page - 1) * pageSize, page * pageSize),
+    pagination: {
+      page,
+      pageSize,
+      totalCount: fallback.length,
+      totalPages: Math.max(1, Math.ceil(fallback.length / pageSize)),
+      hasMore: page * pageSize < fallback.length
+    }
+  };
+}
+
 /**
  * Loads staff directory from server API with synchronous fallback to localStorage and defaults.
  */

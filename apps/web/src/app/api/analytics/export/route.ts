@@ -25,10 +25,14 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const exportType = searchParams.get('type') || 'CIBIL_TUDF';
     const cycleDate = searchParams.get('cycleDate') || new Date().toISOString().split('T')[0];
+    const batchPage = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
+    const batchSize = Math.min(1000, Math.max(15, Number.parseInt(searchParams.get('pageSize') || '500', 10) || 500));
+    const batchFrom = (batchPage - 1) * batchSize;
+    const batchTo = batchFrom + batchSize - 1;
 
     const supabase = getSupabaseAdminClient();
 
-    // Query live accounts, customers, KYC docs, and loan details
+    // Query live accounts, customers, KYC docs, and loan details in bounded batches
     const [
       { data: accounts, error: accErr },
       { data: transactions, error: txnErr }
@@ -65,14 +69,14 @@ export async function GET(request: Request) {
           disbursed_amount,
           disbursed_at
         )
-      `).order('created_at', { ascending: false }),
+      `).order('created_at', { ascending: false }).range(batchFrom, batchTo),
       supabase.from('transactions').select(`
         id,
         account_id,
         amount,
         txn_type,
         created_at
-      `).order('created_at', { ascending: false })
+      `).order('created_at', { ascending: false }).limit(2000)
     ]);
 
     if (accErr) {

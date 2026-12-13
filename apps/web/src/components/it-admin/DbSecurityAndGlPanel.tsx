@@ -2,25 +2,33 @@
 
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck, ShieldAlert, BookOpen, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react';
+import type { PaginationMeta } from '@nbfc/shared';
+import { PaginationControls } from '../PaginationControls';
 
 export default function DbSecurityAndGlPanel() {
   const [secData, setSecData] = useState<any>(null);
   const [glData, setGlData] = useState<any>(null);
+  const [secPage, setSecPage] = useState(1);
+  const [secPagination, setSecPagination] = useState<PaginationMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [msg, setMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  const loadAll = async () => {
+  const loadAll = async (targetSecPage = secPage) => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [sRes, gRes] = await Promise.all([fetch('/api/audit/security'), fetch('/api/gl')]);
+      const [sRes, gRes] = await Promise.all([
+        fetch(`/api/audit/security?page=${targetSecPage}&pageSize=15`),
+        fetch('/api/gl?page=1&pageSize=15')
+      ]);
       const [sJson, gJson] = await Promise.all([sRes.json(), gRes.json()]);
       if (!sRes.ok || !sJson.success) {
         setErrorMsg(sJson.message || 'Failed to verify DB audit security chain.');
       } else {
         setSecData(sJson);
+        setSecPagination(sJson.pagination || null);
       }
       if (!gRes.ok || !gJson.success) {
         setErrorMsg((prev) => prev || gJson.message || 'Failed to load General Ledger.');
@@ -35,8 +43,8 @@ export default function DbSecurityAndGlPanel() {
   };
 
   useEffect(() => {
-    loadAll();
-  }, []);
+    loadAll(secPage);
+  }, [secPage]);
 
   const handleSeedCoa = async () => {
     if (seeding) return;
@@ -89,7 +97,7 @@ export default function DbSecurityAndGlPanel() {
             </p>
           </div>
           <button
-            onClick={loadAll}
+            onClick={() => loadAll(secPage)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -113,8 +121,16 @@ export default function DbSecurityAndGlPanel() {
           </div>
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <div className="text-[11px] font-bold text-slate-500">Recent DB Trigger Events</div>
-            <div className="mt-1 text-lg font-black text-slate-900">{secData?.totalEventsSampled ?? 0}</div>
+            <div className="mt-1 text-lg font-black text-slate-900">{secPagination?.totalCount ?? secData?.totalEventsSampled ?? 0}</div>
           </div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 overflow-hidden">
+          <PaginationControls
+            pagination={secPagination}
+            onPageChange={(next) => setSecPage(next)}
+            isLoading={loading}
+            itemLabel="DB audit events"
+          />
         </div>
       </div>
 

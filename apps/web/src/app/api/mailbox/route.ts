@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
+import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,12 +47,13 @@ export async function GET(request: Request) {
     const auth = requireStaffSession(request);
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
-    const { data, error } = await supabase
+    const { page, pageSize, from, to } = parsePaginationParams(request);
+    const { data, count, error } = await supabase
       .from('audit_logs')
-      .select('*')
+      .select('*', { count: 'exact' })
       .eq('entity_type', 'STAFF_COMMUNICATION')
       .order('created_at', { ascending: false })
-      .limit(100);
+      .range(from, to);
 
     if (error) {
       console.error('[API /api/mailbox GET] Supabase query error:', error);
@@ -88,7 +90,14 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json({ success: true, messages }, { headers: NO_CACHE_HEADERS });
+    return NextResponse.json(
+      {
+        success: true,
+        messages,
+        pagination: buildPaginationMeta(page, pageSize, count ?? messages.length)
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
   } catch (err: any) {
     console.error('[API /api/mailbox GET] Internal error:', err);
     return NextResponse.json({

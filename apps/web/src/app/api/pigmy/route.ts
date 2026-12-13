@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
+import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import {
   CreatePigmyAccountSchema,
   RecordPigmyCollectionSchema,
@@ -40,6 +41,7 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
+    const { page, pageSize, from, to } = parsePaginationParams(request);
     const rawMonth = (searchParams.get('month') || '').trim();
     const monthParam = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth)
       ? rawMonth
@@ -49,21 +51,32 @@ export async function GET(request: Request) {
     const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
     const endDate = `${monthParam}-${String(lastDay).padStart(2, '0')}`;
 
-    const [{ data: pigmyAccounts, error: pErr }, { data: collections, error: cErr }] = await Promise.all([
-      supabase
-        .from('pigmy_accounts')
-        .select(`*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`)
-        .order('created_at', { ascending: true }),
-      supabase
-        .from('pigmy_collections')
-        .select('*')
-        .gte('collection_date', startDate)
-        .lte('collection_date', endDate)
-    ]);
+    const { data: pigmyAccounts, count, error: pErr } = await supabase
+      .from('pigmy_accounts')
+      .select(`*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`, { count: 'exact' })
+      .order('created_at', { ascending: true })
+      .range(from, to);
 
-    if (pErr || cErr) {
+    if (pErr) {
       return NextResponse.json(
-        { success: false, message: pErr?.message || cErr?.message || 'Failed to load Pigmy register' },
+        { success: false, message: pErr.message || 'Failed to load Pigmy register' },
+        { status: 500, headers: NO_CACHE }
+      );
+    }
+
+    const pigmyIds = (pigmyAccounts || []).map((pa: any) => pa.id).filter(Boolean);
+    const { data: collections, error: cErr } = pigmyIds.length > 0
+      ? await supabase
+          .from('pigmy_collections')
+          .select('*')
+          .in('pigmy_account_id', pigmyIds)
+          .gte('collection_date', startDate)
+          .lte('collection_date', endDate)
+      : { data: [] as any[], error: null };
+
+    if (cErr) {
+      return NextResponse.json(
+        { success: false, message: cErr.message || 'Failed to load Pigmy collections' },
         { status: 500, headers: NO_CACHE }
       );
     }
@@ -91,7 +104,7 @@ export async function GET(request: Request) {
       grandMonthTotal = roundInr(grandMonthTotal + monthTotal);
       const cust = pa.accounts?.customers;
       return {
-        slNo: idx + 1,
+        slNo: from + idx + 1,
         pigmyAccountId: pa.id,
         accountId: pa.account_id,
         accountNo: pa.accounts?.legacy_account_number || pa.accounts?.account_number || 'N/A',
@@ -111,7 +124,8 @@ export async function GET(request: Request) {
         matrix,
         dailyTotals,
         grandMonthTotal,
-        recentCollections: (collections || []).slice(0, 50)
+        recentCollections: (collections || []).slice(0, 15),
+        pagination: buildPaginationMeta(page, pageSize, count ?? matrix.length)
       },
       { headers: NO_CACHE }
     );

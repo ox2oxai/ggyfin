@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
+import { parsePaginationParams, buildPaginationMeta } from '../../../../lib/pagination';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
-    const search = searchParams.get('q') || '';
+    const { page, pageSize, from, to, searchLike } = parsePaginationParams(request);
     const includeTest = searchParams.get('includeTest') === 'true';
 
     let query = supabase
@@ -58,26 +59,31 @@ export async function GET(request: Request) {
             disbursed_at
           )
         )
-      `)
-      .order('created_at', { ascending: false });
+      `, { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(from, to);
 
     if (!includeTest) {
       query = query.not('cif_number', 'like', 'TEST_%').not('full_name', 'like', '%[TEST%');
     }
 
-    if (search) {
-      query = query.or(`full_name.ilike.%${search}%,phone.ilike.%${search}%,cif_number.ilike.%${search}%`);
+    if (searchLike) {
+      query = query.or(`full_name.ilike.%${searchLike}%,phone.ilike.%${searchLike}%,cif_number.ilike.%${searchLike}%`);
     }
 
-    const [{ data: customers, error: custErr }, { data: staffList }] = await Promise.all([
-      query,
-      supabase.from('users').select('id, staff_number, full_name, username')
-    ]);
+    const { data: customers, count, error: custErr } = await query;
 
     if (custErr) {
       console.error('[API /api/admin/borrowers GET] Error:', custErr);
       return NextResponse.json({ success: false, message: custErr.message }, { status: 500, headers: NO_CACHE_HEADERS });
     }
+
+    const creatorIds = Array.from(
+      new Set((customers || []).map((c: any) => c.created_by_user_id).filter(Boolean))
+    );
+    const { data: staffList } = creatorIds.length > 0
+      ? await supabase.from('users').select('id, staff_number, full_name, username').in('id', creatorIds)
+      : { data: [] as any[] };
 
     const staffMap = new Map((staffList || []).map((s: any) => [s.id, s]));
 
@@ -153,7 +159,14 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json({ success: true, borrowers }, { headers: NO_CACHE_HEADERS });
+    return NextResponse.json(
+      {
+        success: true,
+        borrowers,
+        pagination: buildPaginationMeta(page, pageSize, count ?? borrowers.length)
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
   } catch (err: any) {
     console.error('[API /api/admin/borrowers GET] Internal error:', err);
     return NextResponse.json({ success: false, message: 'Failed to fetch borrower directory' }, { status: 500, headers: NO_CACHE_HEADERS });

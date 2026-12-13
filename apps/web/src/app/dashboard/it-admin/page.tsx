@@ -16,11 +16,13 @@ import { recordAuditLog, getNextStaffNumber } from '../../../lib/audit';
 import DbSecurityAndGlPanel from '../../../components/it-admin/DbSecurityAndGlPanel';
 import {
   DEFAULT_STAFF_DIRECTORY,
-  getStaffDirectoryAsync,
+  getStaffDirectoryPageAsync,
   getStaffDirectorySync,
   saveStaffDirectory,
   StaffRecord
 } from '../../../lib/staff';
+import type { PaginationMeta } from '@nbfc/shared';
+import { PaginationControls } from '../../../components/PaginationControls';
 import {
   InstitutionConfig,
   CreditScheme,
@@ -211,6 +213,12 @@ export default function SuperAdminItDashboard() {
   const [borrowersList, setBorrowersList] = useState<BorrowerRecord[]>([]);
   const [borrowerSearch, setBorrowerSearch] = useState('');
   const [isLoadingBorrowers, setIsLoadingBorrowers] = useState(false);
+  const [staffPage, setStaffPage] = useState(1);
+  const [staffPagination, setStaffPagination] = useState<PaginationMeta | null>(null);
+  const [borrowersPage, setBorrowersPage] = useState(1);
+  const [borrowersPagination, setBorrowersPagination] = useState<PaginationMeta | null>(null);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditPagination, setAuditPagination] = useState<PaginationMeta | null>(null);
   const [selectedBorrower, setSelectedBorrower] = useState<BorrowerRecord | null>(null);
   const [isPrescribeModalOpen, setIsPrescribeModalOpen] = useState(false);
   const [isFacilitiesModalOpen, setIsFacilitiesModalOpen] = useState(false);
@@ -287,8 +295,9 @@ export default function SuperAdminItDashboard() {
         }
       }
 
-      getStaffDirectoryAsync().then((list) => {
-        setStaffList(list as StaffUser[]);
+      getStaffDirectoryPageAsync(staffPage, 15, searchQuery).then(({ directory, pagination }) => {
+        setStaffList(directory as StaffUser[]);
+        setStaffPagination(pagination);
       }).catch(() => {
         setStaffList(getStaffDirectorySync() as StaffUser[]);
       });
@@ -400,13 +409,16 @@ export default function SuperAdminItDashboard() {
     }
   };
 
-  const fetchBorrowers = async () => {
+  const fetchBorrowers = async (targetPage = borrowersPage) => {
     try {
       setIsLoadingBorrowers(true);
-      const res = await fetch('/api/admin/borrowers');
+      const qs = new URLSearchParams({ page: String(targetPage), pageSize: '15' });
+      if (borrowerSearch.trim()) qs.set('search', borrowerSearch.trim());
+      const res = await fetch(`/api/admin/borrowers?${qs.toString()}`);
       const data = await res.json();
       if (data.success && Array.isArray(data.borrowers)) {
         setBorrowersList(data.borrowers);
+        setBorrowersPagination(data.pagination || null);
       }
     } catch (e) {
       console.error('Failed to fetch borrowers:', e);
@@ -504,15 +516,20 @@ export default function SuperAdminItDashboard() {
     }
   };
 
-  // Sync immutable audit trail
-  const syncAudits = () => {
+  // Sync immutable audit trail (15 records/page)
+  const syncAudits = (targetPage = auditPage) => {
     // 1. Fetch live cloud audit logs from Supabase
-    fetch('/api/audit', { cache: 'no-store' })
+    const qs = new URLSearchParams({ page: String(targetPage), pageSize: '15' });
+    if (auditCategoryFilter && auditCategoryFilter !== 'ALL') qs.set('category', auditCategoryFilter);
+    fetch(`/api/audit?${qs.toString()}`, { cache: 'no-store' })
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && Array.isArray(data.audits) && data.audits.length > 0) {
+        if (data.success && Array.isArray(data.audits)) {
           setAuditEvents(data.audits);
-          localStorage.setItem('nbfc_audit_trail', JSON.stringify(data.audits));
+          setAuditPagination(data.pagination || null);
+          if (targetPage === 1 && data.audits.length > 0) {
+            localStorage.setItem('nbfc_audit_trail', JSON.stringify(data.audits));
+          }
           return;
         }
       })
@@ -560,12 +577,13 @@ export default function SuperAdminItDashboard() {
   };
 
   useEffect(() => {
-    syncAudits();
-    window.addEventListener('storage', syncAudits);
-    window.addEventListener('nbfc_audit_updated', syncAudits);
+    const onAuditSync = () => syncAudits(1);
+    onAuditSync();
+    window.addEventListener('storage', onAuditSync);
+    window.addEventListener('nbfc_audit_updated', onAuditSync);
     return () => {
-      window.removeEventListener('storage', syncAudits);
-      window.removeEventListener('nbfc_audit_updated', syncAudits);
+      window.removeEventListener('storage', onAuditSync);
+      window.removeEventListener('nbfc_audit_updated', onAuditSync);
     };
   }, []);
 
@@ -1586,6 +1604,17 @@ export default function SuperAdminItDashboard() {
                 </tbody>
               </table>
             </div>
+            <PaginationControls
+              pagination={staffPagination}
+              onPageChange={(next) => {
+                setStaffPage(next);
+                getStaffDirectoryPageAsync(next, 15, searchQuery).then(({ directory, pagination }) => {
+                  setStaffList(directory as StaffUser[]);
+                  setStaffPagination(pagination);
+                });
+              }}
+              itemLabel="staff accounts"
+            />
           </div>
         </section>
       )}
@@ -2852,6 +2881,14 @@ export default function SuperAdminItDashboard() {
                 ))
               )}
             </div>
+            <PaginationControls
+              pagination={auditPagination}
+              onPageChange={(next) => {
+                setAuditPage(next);
+                syncAudits(next);
+              }}
+              itemLabel="audit logs"
+            />
           </div>
         </section>
       )}
@@ -2955,7 +2992,7 @@ export default function SuperAdminItDashboard() {
 
               <button
                 type="button"
-                onClick={fetchBorrowers}
+                onClick={() => fetchBorrowers(borrowersPage)}
                 disabled={isLoadingBorrowers}
                 className="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
@@ -3113,6 +3150,15 @@ export default function SuperAdminItDashboard() {
                 </tbody>
               </table>
             </div>
+            <PaginationControls
+              pagination={borrowersPagination}
+              onPageChange={(next) => {
+                setBorrowersPage(next);
+                fetchBorrowers(next);
+              }}
+              isLoading={isLoadingBorrowers}
+              itemLabel="borrowers"
+            />
           </div>
         </section>
       )}

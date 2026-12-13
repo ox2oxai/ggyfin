@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
+import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import {
   CreateFixedDepositSchema,
   CreateRecurringDepositSchema,
@@ -28,17 +29,18 @@ export async function GET(request: Request) {
     const auth = requireStaffSession(request, ['BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
-    const [{ data: fds, error: fdErr }, { data: rds, error: rdErr }] = await Promise.all([
+    const { page, pageSize, from, to } = parsePaginationParams(request);
+    const [{ data: fds, count: fdCount, error: fdErr }, { data: rds, count: rdCount, error: rdErr }] = await Promise.all([
       supabase
         .from('fixed_deposits')
-        .select(`*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`)
+        .select(`*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`, { count: 'exact' })
         .order('deposit_date', { ascending: false })
-        .limit(200),
+        .range(from, to),
       supabase
         .from('recurring_deposits')
-        .select(`*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`)
+        .select(`*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`, { count: 'exact' })
         .order('opening_date', { ascending: false })
-        .limit(200)
+        .range(from, to)
     ]);
 
     if (fdErr || rdErr) {
@@ -48,7 +50,16 @@ export async function GET(request: Request) {
       );
     }
 
-    return NextResponse.json({ success: true, fixedDeposits: fds || [], recurringDeposits: rds || [] }, { headers: NO_CACHE });
+    return NextResponse.json(
+      {
+        success: true,
+        fixedDeposits: fds || [],
+        recurringDeposits: rds || [],
+        fdPagination: buildPaginationMeta(page, pageSize, fdCount ?? (fds || []).length),
+        rdPagination: buildPaginationMeta(page, pageSize, rdCount ?? (rds || []).length)
+      },
+      { headers: NO_CACHE }
+    );
   } catch (err: any) {
     console.error('[API /api/deposits GET] Error:', err);
     return NextResponse.json({ success: false, message: 'Failed to fetch deposits' }, { status: 500, headers: NO_CACHE });

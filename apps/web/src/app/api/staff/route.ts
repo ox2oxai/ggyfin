@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
+import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
@@ -16,10 +17,24 @@ export async function GET(request: Request) {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN', 'BRANCH_MANAGER', 'AUTHORIZER']);
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
-    const { data, error } = await supabase
+    const { page, pageSize, from, to, searchLike } = parsePaginationParams(request);
+
+    let query = supabase
       .from('users')
-      .select('id, staff_number, username, full_name, email, phone, role, branch_code, is_active, must_reset_password, created_at')
-      .order('staff_number', { ascending: true });
+      .select(
+        'id, staff_number, username, full_name, email, phone, role, branch_code, is_active, must_reset_password, created_at',
+        { count: 'exact' }
+      )
+      .order('staff_number', { ascending: true })
+      .range(from, to);
+
+    if (searchLike) {
+      query = query.or(
+        `username.ilike.%${searchLike}%,full_name.ilike.%${searchLike}%,staff_number.ilike.%${searchLike}%,email.ilike.%${searchLike}%`
+      );
+    }
+
+    const { data, count, error } = await query;
 
     if (!error && Array.isArray(data)) {
       const directory = data.map((u) => ({
@@ -36,13 +51,23 @@ export async function GET(request: Request) {
         createdAt: u.created_at
       }));
 
-      return NextResponse.json({ success: true, directory }, { headers: NO_CACHE_HEADERS });
+      return NextResponse.json(
+        {
+          success: true,
+          directory,
+          pagination: buildPaginationMeta(page, pageSize, count ?? directory.length)
+        },
+        { headers: NO_CACHE_HEADERS }
+      );
     }
   } catch (err) {
     console.error('[API /api/staff] Supabase read error:', err);
   }
 
-  return NextResponse.json({ success: true, directory: [] }, { headers: NO_CACHE_HEADERS });
+  return NextResponse.json(
+    { success: true, directory: [], pagination: buildPaginationMeta(1, 15, 0) },
+    { headers: NO_CACHE_HEADERS }
+  );
 }
 
 export async function POST(request: Request) {

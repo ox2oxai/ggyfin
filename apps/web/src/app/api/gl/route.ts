@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
+import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { roundInr } from '@nbfc/shared';
 
 export const dynamic = 'force-dynamic';
@@ -21,14 +22,15 @@ export async function GET(request: Request) {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN', 'BRANCH_MANAGER', 'AUTHORIZER']);
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
-    const [{ data: accounts, error: aErr }, { data: entries, error: eErr }, { data: allLedgerSums, error: sErr }] =
+    const { page, pageSize, from, to } = parsePaginationParams(request);
+    const [{ data: accounts, error: aErr }, { data: entries, count: entryCount, error: eErr }, { data: allLedgerSums, error: sErr }] =
       await Promise.all([
         supabase.from('gl_accounts').select('*').order('gl_code', { ascending: true }),
         supabase
           .from('gl_journal_entries')
-          .select('*, gl_accounts(gl_code, gl_name)')
+          .select('*, gl_accounts(gl_code, gl_name)', { count: 'exact' })
           .order('posted_at', { ascending: false })
-          .limit(100),
+          .range(from, to),
         supabase.from('gl_journal_entries').select('entry_type, amount')
       ]);
 
@@ -50,6 +52,7 @@ export async function GET(request: Request) {
       success: true,
       glAccounts: accounts || [],
       journalEntries: entries || [],
+      pagination: buildPaginationMeta(page, pageSize, entryCount ?? (entries || []).length),
       trialBalance: {
         totalDebits,
         totalCredits,

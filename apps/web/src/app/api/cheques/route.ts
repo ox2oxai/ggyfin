@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
+import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import {
   IssueChequeSchema,
   computeChequeExpiryDate,
@@ -37,6 +38,7 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
+    const { page, pageSize, from, to } = parsePaginationParams(request);
     const statusFilter = searchParams.get('status');
 
     let chequeQuery = supabase
@@ -45,17 +47,17 @@ export async function GET(request: Request) {
         *,
         cheque_books ( id, bank_name, bank_account_number, ifsc_code ),
         accounts ( id, account_number, legacy_account_number, account_type )
-      `)
+      `, { count: 'exact' })
       .order('issued_date', { ascending: false })
-      .limit(200);
+      .range(from, to);
 
     if (statusFilter && statusFilter !== 'ALL') {
       chequeQuery = chequeQuery.eq('status', statusFilter);
     }
 
-    const [{ data: cheques, error: cErr }, { data: books, error: bErr }] = await Promise.all([
+    const [{ data: cheques, count, error: cErr }, { data: books, error: bErr }] = await Promise.all([
       chequeQuery,
-      supabase.from('cheque_books').select('*').order('created_at', { ascending: false })
+      supabase.from('cheque_books').select('*').order('created_at', { ascending: false }).limit(50)
     ]);
 
     if (cErr || bErr) {
@@ -72,7 +74,12 @@ export async function GET(request: Request) {
     }));
 
     return NextResponse.json(
-      { success: true, cheques: enrichedCheques, chequeBooks: books || [] },
+      {
+        success: true,
+        cheques: enrichedCheques,
+        chequeBooks: books || [],
+        pagination: buildPaginationMeta(page, pageSize, count ?? enrichedCheques.length)
+      },
       { headers: NO_CACHE }
     );
   } catch (err: any) {

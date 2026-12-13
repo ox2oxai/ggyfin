@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
+import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,11 +14,24 @@ export async function GET(request: Request) {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN', 'BRANCH_MANAGER', 'AUTHORIZER']);
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
-    const { data, error } = await supabase
+    const { page, pageSize, from, to, searchLike } = parsePaginationParams(request);
+    const { searchParams } = new URL(request.url);
+    const category = (searchParams.get('category') || '').trim();
+
+    let query = supabase
       .from('audit_logs')
-      .select('*')
+      .select('*', { count: 'exact' })
       .order('created_at', { ascending: false })
-      .limit(100);
+      .range(from, to);
+
+    if (category && category !== 'ALL') {
+      query = query.eq('category', category);
+    }
+    if (searchLike) {
+      query = query.or(`action.ilike.%${searchLike}%,entity_id.ilike.%${searchLike}%,entity_type.ilike.%${searchLike}%`);
+    }
+
+    const { data, count, error } = await query;
 
     if (!error && Array.isArray(data)) {
       const audits = data.map((log) => {
@@ -44,13 +58,19 @@ export async function GET(request: Request) {
           severity: 'INFO'
         };
       });
-      return NextResponse.json({ success: true, audits, events: audits }, { headers: NO_CACHE_HEADERS });
+      return NextResponse.json(
+        { success: true, audits, events: audits, pagination: buildPaginationMeta(page, pageSize, count ?? audits.length) },
+        { headers: NO_CACHE_HEADERS }
+      );
     }
   } catch (err) {
     console.error('[API /api/audit] Supabase read error:', err);
   }
 
-  return NextResponse.json({ success: true, audits: [], events: [] }, { headers: NO_CACHE_HEADERS });
+  return NextResponse.json(
+    { success: true, audits: [], events: [], pagination: buildPaginationMeta(1, 15, 0) },
+    { headers: NO_CACHE_HEADERS }
+  );
 }
 
 export async function POST(request: Request) {

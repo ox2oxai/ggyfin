@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { UserRole, UserSession } from '@nbfc/shared';
+import { UserRole, UserSession, type PaginationMeta } from '@nbfc/shared';
+import { PaginationControls } from '../../../components/PaginationControls';
 import { getStaffDirectorySync } from '../../../lib/staff';
 import {
   Mail,
@@ -56,13 +57,16 @@ export default function StaffMailboxPage() {
   const [body, setBody] = useState('');
   const [replyText, setReplyText] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [mailPage, setMailPage] = useState(1);
+  const [mailPagination, setMailPagination] = useState<PaginationMeta | null>(null);
 
-  const fetchMessages = async () => {
+  const fetchMessages = async (targetPage = mailPage) => {
     try {
-      const res = await fetch('/api/mailbox');
+      const res = await fetch(`/api/mailbox?page=${targetPage}&pageSize=15`);
       const data = await res.json();
       if (data.success && Array.isArray(data.messages) && data.messages.length > 0) {
         setMessages(data.messages);
+        setMailPagination(data.pagination || null);
         setSelectedMessage((prev) => (data.messages.some((m: StaffMessage) => m.id === prev?.id) ? prev : data.messages[0]));
         return;
       }
@@ -419,6 +423,14 @@ export default function StaffMailboxPage() {
               })
             )}
           </div>
+          <PaginationControls
+            pagination={mailPagination}
+            onPageChange={(next) => {
+              setMailPage(next);
+              fetchMessages(next);
+            }}
+            itemLabel="messages"
+          />
         </div>
 
         {/* Right Column: Message Detail & Reply View */}

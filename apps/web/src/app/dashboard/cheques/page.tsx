@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import type { PaginationMeta } from '@nbfc/shared';
+import { PaginationControls } from '../../../components/PaginationControls';
 import {
   ChequePurposeValues,
   ChequeTypeValues,
@@ -61,14 +63,18 @@ export default function ChequesPage() {
     return '202010';
   };
 
-  const fetchRegister = async () => {
+  const [chequePage, setChequePage] = useState(1);
+  const [chequePagination, setChequePagination] = useState<PaginationMeta | null>(null);
+
+  const fetchRegister = async (targetPage = chequePage) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/cheques?status=${statusFilter}`);
+      const res = await fetch(`/api/cheques?status=${statusFilter}&page=${targetPage}&pageSize=15`);
       const data = await res.json();
       if (data.success) {
         setCheques(data.cheques || []);
         setChequeBooks(data.chequeBooks || []);
+        setChequePagination(data.pagination || null);
       }
     } catch {
       setErrorMsg('Failed to load cheque register.');
@@ -78,8 +84,8 @@ export default function ChequesPage() {
   };
 
   useEffect(() => {
-    fetchRegister();
-  }, [statusFilter]);
+    fetchRegister(chequePage);
+  }, [statusFilter, chequePage]);
 
   const handleIssueCheque = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -306,6 +312,12 @@ export default function ChequesPage() {
             )}
           </tbody>
         </table>
+        <PaginationControls
+          pagination={chequePagination}
+          onPageChange={(next) => setChequePage(next)}
+          isLoading={loading}
+          itemLabel="cheques"
+        />
       </div>
 
       {/* Issue Cheque Modal */}

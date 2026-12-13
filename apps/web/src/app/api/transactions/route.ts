@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
+import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { NotificationEventType } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 
@@ -17,7 +18,8 @@ export async function GET(request: Request) {
     const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
-    const { data, error } = await supabase
+    const { page, pageSize, from, to, searchLike } = parsePaginationParams(request);
+    let query = supabase
       .from('transactions')
       .select(`
         id,
@@ -36,9 +38,15 @@ export async function GET(request: Request) {
             full_name
           )
         )
-      `)
+      `, { count: 'exact' })
       .order('created_at', { ascending: false })
-      .limit(150);
+      .range(from, to);
+
+    if (searchLike) {
+      query = query.or(`txn_ref_number.ilike.%${searchLike}%,notes.ilike.%${searchLike}%`);
+    }
+
+    const { data, count, error } = await query;
 
     if (error) {
       console.error('[API /api/transactions GET] Supabase error:', error);
@@ -72,7 +80,14 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json({ success: true, transactions }, { headers: NO_CACHE_HEADERS });
+    return NextResponse.json(
+      {
+        success: true,
+        transactions,
+        pagination: buildPaginationMeta(page, pageSize, count ?? transactions.length)
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
   } catch (err: any) {
     console.error('[API /api/transactions GET] Internal error:', err);
     return NextResponse.json({ success: false, message: 'Failed to fetch ledger' }, { status: 500, headers: NO_CACHE_HEADERS });

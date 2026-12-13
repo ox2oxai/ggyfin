@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { calculateFdMaturity, calculateRdMaturity } from '@nbfc/shared';
+import { calculateFdMaturity, calculateRdMaturity, type PaginationMeta } from '@nbfc/shared';
+import { PaginationControls } from '../../../components/PaginationControls';
 import {
   PiggyBank,
   Calculator,
@@ -29,14 +30,20 @@ export default function DepositsPage() {
   const fdPreview = calculateFdMaturity(calcPrincipal, calcRoi, calcTenure, 'QUARTERLY');
   const rdPreview = calculateRdMaturity(calcMonthlyRd, calcRoi, calcTenure);
 
-  const loadDeposits = async () => {
+  const [depositPage, setDepositPage] = useState(1);
+  const [fdPagination, setFdPagination] = useState<PaginationMeta | null>(null);
+  const [rdPagination, setRdPagination] = useState<PaginationMeta | null>(null);
+
+  const loadDeposits = async (targetPage = depositPage) => {
     setLoading(true);
     try {
-      const res = await fetch('/api/deposits');
+      const res = await fetch(`/api/deposits?page=${targetPage}&pageSize=15`);
       const data = await res.json();
       if (data.success) {
         setFds(data.fixedDeposits || []);
         setRds(data.recurringDeposits || []);
+        setFdPagination(data.fdPagination || null);
+        setRdPagination(data.rdPagination || null);
       }
     } catch {
       setErrorMsg('Failed to load Fixed & Recurring Deposits.');
@@ -46,8 +53,8 @@ export default function DepositsPage() {
   };
 
   useEffect(() => {
-    loadDeposits();
-  }, []);
+    loadDeposits(depositPage);
+  }, [depositPage]);
 
   const handleCloseFd = async (fd: any) => {
     if (settlingId) return;
@@ -249,6 +256,12 @@ export default function DepositsPage() {
             </tbody>
           </table>
         )}
+        <PaginationControls
+          pagination={tab === 'FD' ? fdPagination : rdPagination}
+          onPageChange={(next) => setDepositPage(next)}
+          isLoading={loading}
+          itemLabel={tab === 'FD' ? 'fixed deposits' : 'recurring deposits'}
+        />
       </div>
     </div>
   );

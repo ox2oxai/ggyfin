@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+import type { PaginationMeta } from '@nbfc/shared';
+import { PaginationControls } from '../../../components/PaginationControls';
 import { useLanguage } from '../../../components/language-context';
 import { recordAuditLog } from '../../../lib/audit';
 import {
@@ -106,18 +108,22 @@ export default function TransactionsPage() {
     }
   };
 
-  const fetchData = async () => {
+  const [txnPage, setTxnPage] = useState(1);
+  const [txnPagination, setTxnPagination] = useState<PaginationMeta | null>(null);
+
+  const fetchData = async (targetPage = txnPage) => {
     try {
       setIsLoading(true);
       const [resTxn, resAcc] = await Promise.all([
-        fetch('/api/transactions'),
-        fetch('/api/accounts')
+        fetch(`/api/transactions?page=${targetPage}&pageSize=15`),
+        fetch('/api/accounts?page=1&pageSize=50')
       ]);
       const dataTxn = await resTxn.json();
       const dataAcc = await resAcc.json();
 
       if (dataTxn.success && Array.isArray(dataTxn.transactions)) {
         setLedger(dataTxn.transactions);
+        setTxnPagination(dataTxn.pagination || null);
       }
       if (dataAcc.success && Array.isArray(dataAcc.accounts)) {
         setLiveAccounts(dataAcc.accounts);
@@ -130,7 +136,7 @@ export default function TransactionsPage() {
   };
 
   React.useEffect(() => {
-    fetchData();
+    fetchData(txnPage);
     const handleGatewayUpdate = () => {
       setGatewayConfig(getGatewayConfigSync());
     };
@@ -646,6 +652,15 @@ export default function TransactionsPage() {
                 </tbody>
               </table>
             </div>
+            <PaginationControls
+              pagination={txnPagination}
+              onPageChange={(next) => {
+                setTxnPage(next);
+                fetchData(next);
+              }}
+              isLoading={isLoading}
+              itemLabel="transactions"
+            />
           </div>
         </div>
       )}
