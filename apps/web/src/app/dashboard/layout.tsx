@@ -32,91 +32,130 @@ import {
   AlertCircle,
   X,
   BadgeCheck,
-  Home
+  Home,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search
 } from 'lucide-react';
 import { getWorkspaceRouteForRole } from '../../lib/staff';
 import { GGYBrandMark } from '../../components/brand-mark';
 import { saveStaffDirectory, getStaffDirectorySync } from '../../lib/staff';
 import { recordAuditLog } from '../../lib/audit';
 
+type NavGroup = 'Operations' | 'Lending & Deposits' | 'Intelligence & Admin' | 'Communications';
+
 interface NavTab {
   href: string;
   label: string;
+  group: NavGroup;
+  keywords?: string;
   icon: React.ComponentType<{ className?: string }>;
   roles: UserRole[];
   badge?: string;
 }
 
+const NAV_GROUPS: NavGroup[] = [
+  'Operations',
+  'Lending & Deposits',
+  'Intelligence & Admin',
+  'Communications'
+];
+
 const ALL_TABS: NavTab[] = [
   {
     href: '/dashboard/it-admin',
-    label: 'IT Super Admin Control Center',
+    label: 'IT Admin Control Center',
+    group: 'Intelligence & Admin',
+    keywords: 'super admin staff gateways audit schemes branches',
     icon: Shield,
     roles: [UserRole.SUPER_ADMIN_IT]
   },
   {
     href: '/dashboard/workspace',
     label: 'My Daily Workspace',
+    group: 'Operations',
+    keywords: 'home dashboard tasks overview',
     icon: Briefcase,
     roles: [UserRole.FIELD_OFFICER, UserRole.AUTHORIZER, UserRole.BRANCH_MANAGER, UserRole.SYSTEM_ADMIN]
   },
   {
     href: '/dashboard/field',
-    label: 'Field Agent PWA (Onboarding & UPI)',
+    label: 'Field Agent PWA',
+    group: 'Operations',
+    keywords: 'onboarding upi doorstep collection kyc',
     icon: Smartphone,
     roles: [UserRole.FIELD_OFFICER, UserRole.SYSTEM_ADMIN]
   },
   {
     href: '/dashboard/approvals',
-    label: 'Checker 4-Eyes Approvals Queue',
+    label: 'Approvals Queue',
+    group: 'Operations',
+    keywords: 'checker 4-eyes sanction verify',
     icon: FileCheck2,
     roles: [UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
   },
   {
-    href: '/dashboard/transactions',
-    label: 'Ledger & Transactions (Credit/Debit)',
-    icon: ArrowLeftRight,
-    roles: [UserRole.BRANCH_MANAGER, UserRole.SYSTEM_ADMIN]
-  },
-  {
     href: '/dashboard/accounts',
-    label: 'Accounts & Loan Lifecycle',
+    label: 'Accounts & Loans',
+    group: 'Lending & Deposits',
+    keywords: 'loan lifecycle cif borrower guarantor',
     icon: Users,
     roles: [UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
   },
   {
+    href: '/dashboard/transactions',
+    label: 'Ledger & Transactions',
+    group: 'Lending & Deposits',
+    keywords: 'credit debit utr cash receipt',
+    icon: ArrowLeftRight,
+    roles: [UserRole.BRANCH_MANAGER, UserRole.SYSTEM_ADMIN]
+  },
+  {
     href: '/dashboard/cheques',
-    label: 'Cheques & Reconciliation',
+    label: 'Cheques & Recon',
+    group: 'Lending & Deposits',
+    keywords: 'cheque issued reconciliation clearing',
     icon: BadgeCheck,
     roles: [UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
   },
   {
     href: '/dashboard/deposits',
     label: 'Fixed & Recurring Deposits',
+    group: 'Lending & Deposits',
+    keywords: 'fd rd maturity interest',
     icon: ShieldCheck,
     roles: [UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
   },
   {
     href: '/dashboard/pigmy',
-    label: 'Pigmy Daily Deposit & Matrix',
+    label: 'Pigmy Daily Matrix',
+    group: 'Lending & Deposits',
+    keywords: 'pigmy daily deposit collection matrix',
     icon: Briefcase,
     roles: [UserRole.FIELD_OFFICER, UserRole.BRANCH_MANAGER, UserRole.SYSTEM_ADMIN]
   },
   {
     href: '/dashboard/analytics',
-    label: 'Portfolio Analytics & Reports',
+    label: 'Portfolio Analytics',
+    group: 'Intelligence & Admin',
+    keywords: 'reports aum npa sma intelligence',
     icon: ShieldCheck,
     roles: [UserRole.SYSTEM_ADMIN]
   },
   {
     href: '/dashboard/settings',
-    label: 'Core Banking (CBS) & CIF Config',
+    label: 'CBS & CIF Config',
+    group: 'Intelligence & Admin',
+    keywords: 'core banking configuration settings',
     icon: Settings,
     roles: [UserRole.SYSTEM_ADMIN]
   },
   {
     href: '/dashboard/mailbox',
     label: 'Staff Mailbox',
+    group: 'Communications',
+    keywords: 'mail inbox messages alerts',
     icon: Mail,
     roles: [UserRole.FIELD_OFFICER, UserRole.AUTHORIZER, UserRole.BRANCH_MANAGER, UserRole.SYSTEM_ADMIN]
   }
@@ -128,6 +167,54 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [session, setSession] = useState<UserSession | null>(null);
   const [mounted, setMounted] = useState(false);
   const [unreadMailCount, setUnreadMailCount] = useState<number>(0);
+
+  // Concept A: Collapsible Sidebar & Ctrl+K Quick Jump State
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isQuickJumpOpen, setIsQuickJumpOpen] = useState(false);
+  const [quickJumpQuery, setQuickJumpQuery] = useState('');
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('ggy_sidebar_collapsed') === 'true') {
+        setIsSidebarCollapsed(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    setIsMobileSidebarOpen(false);
+    setIsQuickJumpOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickJumpQuery('');
+        setIsQuickJumpOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setIsQuickJumpOpen(false);
+        setIsMobileSidebarOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const toggleDesktopSidebar = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('ggy_sidebar_collapsed', String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   // Profile Modal State
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
@@ -428,15 +515,111 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return tab.badge;
   };
 
+  const quickJumpResults = visibleTabs.filter((tab) => {
+    const q = quickJumpQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      tab.label.toLowerCase().includes(q) ||
+      tab.group.toLowerCase().includes(q) ||
+      (tab.keywords && tab.keywords.toLowerCase().includes(q))
+    );
+  });
+
+  const renderSidebarNav = (collapsed: boolean, onNavigate?: () => void) => (
+    <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5" aria-label="Dashboard modules">
+      {NAV_GROUPS.map((group) => {
+        const items = visibleTabs.filter((t) => t.group === group);
+        if (items.length === 0) return null;
+
+        return (
+          <div key={group} className="space-y-1">
+            {!collapsed && (
+              <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300/70">
+                {group}
+              </div>
+            )}
+            {items.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = pathname === tab.href;
+              const badge = getTabBadge(tab);
+
+              return (
+                <Link
+                  key={tab.href}
+                  href={tab.href}
+                  onClick={onNavigate}
+                  title={collapsed ? tab.label : undefined}
+                  className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs transition-all ${
+                    collapsed ? 'justify-center px-2' : 'justify-between'
+                  } ${
+                    isActive
+                      ? 'bg-gradient-to-r from-saffron-500 to-amber-600 text-white font-bold shadow-xs'
+                      : 'text-emerald-100/85 hover:bg-bankGreen-800/80 hover:text-white font-medium'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive ? 'text-white' : 'text-emerald-300 group-hover:text-saffron-300'
+                      }`}
+                    />
+                    {!collapsed && <span className="truncate">{tab.label}</span>}
+                  </span>
+                  {badge && !collapsed && (
+                    <span
+                      className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
+                        isActive ? 'bg-white/20 text-white' : 'bg-saffron-500 text-white'
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                  )}
+                  {badge && collapsed && (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-saffron-400" />
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        );
+      })}
+    </nav>
+  );
+
   return (
     <div className="min-h-screen bg-sandstone-100 flex flex-col">
-      {/* Top Staff Navigation with Saffron-White-Green Bank Palette */}
+      {/* Top Utility Bar */}
       <header className="bg-bankGreen-950 text-sandstone-100 border-b border-bankGreen-800 sticky top-0 z-50 shadow-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between items-center h-16">
-          <div className="flex items-center gap-3">
+        <div className="w-full px-4 sm:px-6 flex justify-between items-center h-16 gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* Mobile Drawer Toggle */}
+            <button
+              type="button"
+              onClick={() => setIsMobileSidebarOpen((prev) => !prev)}
+              className="lg:hidden p-2 rounded-lg bg-bankGreen-900 hover:bg-bankGreen-800 border border-bankGreen-700 text-emerald-100 cursor-pointer"
+              aria-label="Toggle navigation menu"
+            >
+              {isMobileSidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+
+            {/* Desktop Sidebar Collapse Toggle */}
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              className="hidden lg:inline-flex p-2 rounded-lg bg-bankGreen-900 hover:bg-bankGreen-800 border border-bankGreen-700 text-emerald-200 hover:text-white transition-colors cursor-pointer"
+              title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {isSidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+
             <Link
               href="/"
-              className="flex items-center gap-2.5 group rounded-lg px-1.5 py-1 hover:bg-bankGreen-900/70 transition-colors"
+              className="flex items-center gap-2.5 group rounded-lg px-1.5 py-1 hover:bg-bankGreen-900/70 transition-colors shrink-0"
               title="Switch to Public Home Page"
             >
               <GGYBrandMark size="sm" />
@@ -447,15 +630,32 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </span>
             </Link>
             <span className="text-xs text-emerald-600 hidden sm:inline">•</span>
-            <span className="text-xs bg-bankGreen-900 text-emerald-200 py-0.5 px-2.5 rounded-full border border-bankGreen-700/60 font-medium">
-              Branch: <strong>{mounted ? (session?.branchCode || '2020') : '2020'}</strong>
+            <span className="hidden sm:inline-flex text-xs bg-bankGreen-900 text-emerald-200 py-0.5 px-2.5 rounded-full border border-bankGreen-700/60 font-medium">
+              Branch: <strong className="ml-1">{mounted ? (session?.branchCode || '2020') : '2020'}</strong>
             </span>
-            <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] bg-saffron-500/20 text-saffron-300 py-0.5 px-2.5 rounded-full border border-saffron-500/40 font-mono font-bold">
+            <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] bg-saffron-500/20 text-saffron-300 py-0.5 px-2.5 rounded-full border border-saffron-500/40 font-mono font-bold">
               ROLE: <strong>{mounted ? userRole : '...'}</strong>
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {/* Quick Jump Search Trigger */}
+            <button
+              type="button"
+              onClick={() => {
+                setQuickJumpQuery('');
+                setIsQuickJumpOpen(true);
+              }}
+              className="inline-flex items-center gap-2 text-xs bg-bankGreen-900/90 hover:bg-bankGreen-800 text-emerald-200 py-1.5 px-2.5 sm:px-3 rounded-lg border border-bankGreen-700/80 transition-colors cursor-pointer"
+              title="Quick Jump to any module (Ctrl+K)"
+            >
+              <Search className="w-3.5 h-3.5 text-saffron-400" />
+              <span className="hidden md:inline">Quick Jump...</span>
+              <kbd className="hidden md:inline px-1.5 py-0.2 rounded bg-bankGreen-950 text-[10px] font-mono text-emerald-300 border border-bankGreen-800">
+                Ctrl+K
+              </kbd>
+            </button>
+
             {/* Staff ID & Name badge linking to role-based workspace */}
             <Link
               href={getWorkspaceRouteForRole(mounted ? session?.role : undefined)}
@@ -466,7 +666,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <span className="text-[10px] font-mono font-bold bg-amber-400/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-400/30">
                   {mounted ? (session?.staffNumber || '202010') : '...'}
                 </span>
-                <p className="text-xs font-bold text-white truncate max-w-[110px] sm:max-w-[140px]">
+                <p className="text-xs font-bold text-white truncate max-w-[100px] sm:max-w-[140px]">
                   {mounted ? (session?.fullName || session?.username || 'Staff User') : 'Staff User'}
                 </p>
               </div>
@@ -476,7 +676,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {/* Profile Trigger Button */}
             <button
               onClick={handleOpenProfileModal}
-              className="inline-flex items-center gap-1.5 text-xs bg-bankGreen-900 hover:bg-bankGreen-800 text-pearl-100 py-1.5 px-3 rounded-lg border border-bankGreen-700 transition-all font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs bg-bankGreen-900 hover:bg-bankGreen-800 text-pearl-100 py-1.5 px-2.5 sm:px-3 rounded-lg border border-bankGreen-700 transition-all font-semibold cursor-pointer"
               title="View and manage staff profile"
             >
               <User className="w-3.5 h-3.5 text-saffron-400" />
@@ -485,46 +685,63 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
             <button
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 text-xs bg-bankGreen-900 hover:bg-bankGreen-800 text-pearl-100 py-1.5 px-3 rounded-lg border border-bankGreen-700 transition-all font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs bg-bankGreen-900 hover:bg-bankGreen-800 text-pearl-100 py-1.5 px-2.5 sm:px-3 rounded-lg border border-bankGreen-700 transition-all font-semibold cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5 text-saffron-400" />
               <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>
         </div>
-
-        {/* Role-Filtered Tab Bar */}
-        <div className="bg-bankGreen-900/90 px-4 sm:px-8 flex gap-6 text-xs font-semibold overflow-x-auto border-t border-bankGreen-800/80">
-          {visibleTabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = pathname === tab.href;
-            const badge = getTabBadge(tab);
-
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                className={`py-3 inline-flex items-center gap-2 border-b-2 transition-all whitespace-nowrap ${
-                  isActive
-                    ? 'border-saffron-500 text-white font-black'
-                    : 'border-transparent text-emerald-200/80 hover:text-white hover:border-emerald-500/40'
-                }`}
-              >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-saffron-400' : 'text-emerald-400'}`} />
-                <span>{tab.label}</span>
-                {badge && (
-                  <span className="ml-1 bg-saffron-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full">
-                    {badge}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </div>
       </header>
 
-      {/* Main Content Area with Strict RBAC Guard & Hydration Protection */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
+      {/* Workspace Body: Collapsible Left Sidebar + Main Content */}
+      <div className="flex flex-1 min-h-0">
+        {/* Desktop Collapsible Sidebar Rail */}
+        <aside
+          className={`hidden lg:flex flex-col bg-bankGreen-900 text-emerald-100 border-r border-bankGreen-800 shrink-0 transition-all duration-200 sticky top-16 h-[calc(100vh-4rem)] ${
+            isSidebarCollapsed ? 'w-[68px]' : 'w-64'
+          }`}
+        >
+          {renderSidebarNav(isSidebarCollapsed)}
+          <div className="p-3 border-t border-bankGreen-800/80 text-[11px] text-emerald-300/70 flex items-center justify-between">
+            {!isSidebarCollapsed && <span className="truncate">GGY Core Banking</span>}
+            <button
+              type="button"
+              onClick={toggleDesktopSidebar}
+              className="p-1.5 rounded-lg hover:bg-bankGreen-800 text-emerald-200 cursor-pointer mx-auto"
+              title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {isSidebarCollapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+            </button>
+          </div>
+        </aside>
+
+        {/* Mobile Slide-Over Navigation Drawer */}
+        {isMobileSidebarOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <div
+              className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+              onClick={() => setIsMobileSidebarOpen(false)}
+            />
+            <aside className="relative w-72 max-w-[85vw] bg-bankGreen-900 text-emerald-100 h-full flex flex-col shadow-2xl border-r border-bankGreen-800 z-10">
+              <div className="px-4 h-16 flex items-center justify-between border-b border-bankGreen-800 bg-bankGreen-950">
+                <span className="font-bold text-sm text-white">Banking Modules</span>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileSidebarOpen(false)}
+                  className="p-1.5 rounded-lg hover:bg-bankGreen-800 text-emerald-200 cursor-pointer"
+                  aria-label="Close navigation menu"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {renderSidebarNav(false, () => setIsMobileSidebarOpen(false))}
+            </aside>
+          </div>
+        )}
+
+        {/* Main Content Area with Strict RBAC Guard & Hydration Protection */}
+        <main className="flex-1 min-w-0 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
         {!mounted ? (
           <div className="animate-pulse space-y-6">
             <div className="h-28 bg-white/70 rounded-3xl border border-clay/60"></div>
@@ -804,6 +1021,78 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+      </div>
+
+      {/* Ctrl+K Quick Jump Command Palette Modal */}
+      {isQuickJumpOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-start justify-center pt-20 p-4 animate-in fade-in"
+          onClick={() => setIsQuickJumpOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-200">
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+              <input
+                type="text"
+                autoFocus
+                placeholder="Jump to module (e.g. Pigmy, Approvals, Analytics, Mailbox)..."
+                value={quickJumpQuery}
+                onChange={(e) => setQuickJumpQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && quickJumpResults.length > 0) {
+                    setIsQuickJumpOpen(false);
+                    router.push(quickJumpResults[0].href);
+                  }
+                }}
+                className="flex-1 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-hidden"
+              />
+              <button
+                type="button"
+                onClick={() => setIsQuickJumpOpen(false)}
+                className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200 cursor-pointer"
+              >
+                ESC
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto p-2 space-y-1">
+              {quickJumpResults.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">
+                  No matching modules for &ldquo;{quickJumpQuery}&rdquo;.
+                </div>
+              ) : (
+                quickJumpResults.map((tab) => {
+                  const Icon = tab.icon;
+                  const isActive = pathname === tab.href;
+                  return (
+                    <button
+                      key={tab.href}
+                      type="button"
+                      onClick={() => {
+                        setIsQuickJumpOpen(false);
+                        router.push(tab.href);
+                      }}
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left text-xs transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-orange-50 text-orange-800 font-bold border border-orange-200'
+                          : 'text-slate-700 hover:bg-slate-50 font-semibold'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <Icon className={`w-4 h-4 ${isActive ? 'text-orange-600' : 'text-emerald-700'}`} />
+                        <span>{tab.label}</span>
+                      </span>
+                      <span className="text-[10px] text-slate-400 font-normal">{tab.group}</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
       )}
