@@ -221,7 +221,21 @@ export function PublicFooter() {
 
       {/* Sub-Footer Legal & DPDP Notice */}
       <div className="max-w-6xl mx-auto pt-6 flex flex-col sm:flex-row justify-between items-center text-[11px] text-emerald-300/80 gap-3">
-        <p>{t.copyright}</p>
+        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+          <p>{t.copyright}</p>
+          <span>•</span>
+          <span>
+            Powered by{' '}
+            <a
+              href="https://oxtoox.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-amber-300 hover:text-white underline underline-offset-2 transition-colors"
+            >
+              oxtoox.com
+            </a>
+          </span>
+        </div>
         <div className="flex gap-4">
           <Link href="/privacy" className="hover:text-white transition-colors">
             {t.privacy}

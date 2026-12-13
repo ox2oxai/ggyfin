@@ -1207,7 +1207,17 @@ export default function BorrowerPortalPage() {
 
       {/* Footer */}
       <footer className="bg-forest-900 text-sandstone-300 text-[11px] py-4 px-4 text-center border-t border-forest-800">
-        <p>GGY Finance Borrower Self-Service Portal • National Micro-Lending Platform • DPDP Act 2023 Compliant</p>
+        <p>
+          GGY Finance Borrower Self-Service Portal • National Micro-Lending Platform • DPDP Act 2023 Compliant • Powered by{' '}
+          <a
+            href="https://oxtoox.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-amber-300 hover:text-white underline underline-offset-2 transition-colors"
+          >
+            oxtoox.com
+          </a>
+        </p>
       </footer>
     </div>
   );

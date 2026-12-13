@@ -1206,6 +1206,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="flex items-center gap-2">
           <span className="inline-block w-2 h-2 rounded-full bg-orange-500"></span>
           <span className="font-bold text-white">GGY Finance Ltd</span>
+          <span className="text-emerald-200/90">
+            • Powered by{' '}
+            <a
+              href="https://oxtoox.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-amber-300 hover:text-white underline underline-offset-2 transition-colors"
+            >
+              oxtoox.com
+            </a>
+          </span>
           <span className="text-emerald-300/80 hidden sm:inline">â€¢ Core Banking Workspace</span>
         </div>
         <div className="flex items-center gap-3 text-emerald-200/80">
