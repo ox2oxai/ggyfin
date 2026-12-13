@@ -18,18 +18,27 @@ const DEFAULT_COA = [
 export async function GET() {
   try {
     const supabase = getSupabaseAdminClient();
-    const [{ data: accounts, error: aErr }, { data: entries, error: eErr }] = await Promise.all([
-      supabase.from('gl_accounts').select('*').order('gl_code', { ascending: true }),
-      supabase.from('gl_journal_entries').select('*, gl_accounts(gl_code, gl_name)').order('posted_at', { ascending: false }).limit(100)
-    ]);
+    const [{ data: accounts, error: aErr }, { data: entries, error: eErr }, { data: allLedgerSums, error: sErr }] =
+      await Promise.all([
+        supabase.from('gl_accounts').select('*').order('gl_code', { ascending: true }),
+        supabase
+          .from('gl_journal_entries')
+          .select('*, gl_accounts(gl_code, gl_name)')
+          .order('posted_at', { ascending: false })
+          .limit(100),
+        supabase.from('gl_journal_entries').select('entry_type, amount')
+      ]);
 
-    if (aErr || eErr) {
-      return NextResponse.json({ success: false, message: aErr?.message || eErr?.message }, { status: 500 });
+    if (aErr || eErr || sErr) {
+      return NextResponse.json(
+        { success: false, message: aErr?.message || eErr?.message || sErr?.message },
+        { status: 500 }
+      );
     }
 
     let totalDebits = 0;
     let totalCredits = 0;
-    for (const e of entries || []) {
+    for (const e of allLedgerSums || []) {
       if (e.entry_type === 'DEBIT') totalDebits = roundInr(totalDebits + Number(e.amount || 0));
       if (e.entry_type === 'CREDIT') totalCredits = roundInr(totalCredits + Number(e.amount || 0));
     }
@@ -73,11 +82,15 @@ export async function POST(request: Request) {
       let debits = 0;
       let credits = 0;
       for (const leg of legs) {
-        if (!leg.glAccountId || !leg.amount || leg.amount <= 0) {
-          return NextResponse.json({ success: false, message: 'All journal legs require valid GL account and positive amount.' }, { status: 400 });
+        const amt = Number(leg.amount);
+        if (!leg.glAccountId || !Number.isFinite(amt) || amt <= 0) {
+          return NextResponse.json(
+            { success: false, message: 'All journal legs require valid GL account and finite positive amount.' },
+            { status: 400 }
+          );
         }
-        if (leg.entryType === 'DEBIT') debits = roundInr(debits + Number(leg.amount));
-        else if (leg.entryType === 'CREDIT') credits = roundInr(credits + Number(leg.amount));
+        if (leg.entryType === 'DEBIT') debits = roundInr(debits + amt);
+        else if (leg.entryType === 'CREDIT') credits = roundInr(credits + amt);
         else return NextResponse.json({ success: false, message: 'entryType must be DEBIT or CREDIT' }, { status: 400 });
       }
 
@@ -92,12 +105,42 @@ export async function POST(request: Request) {
         transaction_id: body.transactionId || null,
         gl_account_id: l.glAccountId,
         entry_type: l.entryType,
-        amount: l.amount,
+        amount: Number(l.amount),
         narration: l.narration || 'CBS Journal Entry'
       }));
 
       const { data, error } = await supabase.from('gl_journal_entries').insert(rows).select();
       if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+
+      // Update GL account balances per accounting normal-balance convention
+      for (const leg of legs) {
+        const amt = Number(leg.amount);
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const { data: glAcc } = await supabase
+            .from('gl_accounts')
+            .select('gl_category, current_balance')
+            .eq('id', leg.glAccountId)
+            .single();
+          if (!glAcc) break;
+          const isDebitNormal = glAcc.gl_category === 'ASSET' || glAcc.gl_category === 'EXPENSE';
+          const delta = isDebitNormal
+            ? leg.entryType === 'DEBIT'
+              ? amt
+              : -amt
+            : leg.entryType === 'CREDIT'
+              ? amt
+              : -amt;
+          const nextBal = roundInr(Number(glAcc.current_balance || 0) + delta);
+          const { data: updatedGl } = await supabase
+            .from('gl_accounts')
+            .update({ current_balance: nextBal })
+            .eq('id', leg.glAccountId)
+            .eq('current_balance', glAcc.current_balance)
+            .select('id')
+            .maybeSingle();
+          if (updatedGl) break;
+        }
+      }
 
       return NextResponse.json({ success: true, entries: data, message: `Balanced journal posted (₹${debits.toLocaleString('en-IN')}).` });
     }

@@ -23,12 +23,13 @@ export async function GET() {
     const events = data || [];
     const bypassEvents = events.filter((e: any) => e.is_bypass_suspected);
 
-    // Verify prev_hash -> row_hash continuity on the fetched window (ordered ascending)
+    // Verify prev_hash -> row_hash continuity across consecutive committed rows
+    // (sequence gaps from rolled-back transactions do not break the chain)
     const asc = [...events].reverse();
     let chainIntact = true;
     let brokenAtId: number | null = null;
     for (let i = 1; i < asc.length; i++) {
-      if (asc[i].id === asc[i - 1].id + 1 && asc[i].prev_hash !== asc[i - 1].row_hash) {
+      if (asc[i].prev_hash !== asc[i - 1].row_hash) {
         chainIntact = false;
         brokenAtId = asc[i].id;
         break;

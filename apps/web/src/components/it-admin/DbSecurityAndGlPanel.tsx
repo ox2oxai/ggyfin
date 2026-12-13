@@ -7,17 +7,28 @@ export default function DbSecurityAndGlPanel() {
   const [secData, setSecData] = useState<any>(null);
   const [glData, setGlData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [seeding, setSeeding] = useState(false);
   const [msg, setMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const loadAll = async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const [sRes, gRes] = await Promise.all([fetch('/api/audit/security'), fetch('/api/gl')]);
       const [sJson, gJson] = await Promise.all([sRes.json(), gRes.json()]);
-      if (sJson.success) setSecData(sJson);
-      if (gJson.success) setGlData(gJson);
+      if (!sRes.ok || !sJson.success) {
+        setErrorMsg(sJson.message || 'Failed to verify DB audit security chain.');
+      } else {
+        setSecData(sJson);
+      }
+      if (!gRes.ok || !gJson.success) {
+        setErrorMsg((prev) => prev || gJson.message || 'Failed to load General Ledger.');
+      } else {
+        setGlData(gJson);
+      }
     } catch {
-      setMsg('Failed to load DB Security & GL metrics.');
+      setErrorMsg('Network error loading DB Security & GL metrics.');
     } finally {
       setLoading(false);
     }
@@ -28,18 +39,35 @@ export default function DbSecurityAndGlPanel() {
   }, []);
 
   const handleSeedCoa = async () => {
-    const res = await fetch('/api/gl', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'SEED_DEFAULT_COA' })
-    });
-    const data = await res.json();
-    setMsg(data.message || 'Done');
-    await loadAll();
+    if (seeding) return;
+    setSeeding(true);
+    setErrorMsg('');
+    setMsg('');
+    try {
+      const res = await fetch('/api/gl', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'SEED_DEFAULT_COA' })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'Failed to seed Chart of Accounts.');
+        return;
+      }
+      setMsg(data.message || 'Chart of Accounts seeded.');
+      await loadAll();
+    } catch {
+      setErrorMsg('Network error seeding Chart of Accounts.');
+    } finally {
+      setSeeding(false);
+    }
   };
 
   return (
     <div className="space-y-6">
+      {errorMsg && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-3 text-xs font-bold text-rose-800">{errorMsg}</div>
+      )}
       {msg && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-bold text-emerald-800">{msg}</div>
       )}
@@ -103,10 +131,11 @@ export default function DbSecurityAndGlPanel() {
             </p>
           </div>
           <button
+            disabled={seeding}
             onClick={handleSeedCoa}
-            className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+            className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
           >
-            Seed Default NBFC Chart of Accounts
+            {seeding ? 'Seeding...' : 'Seed Default NBFC Chart of Accounts'}
           </button>
         </div>
 
