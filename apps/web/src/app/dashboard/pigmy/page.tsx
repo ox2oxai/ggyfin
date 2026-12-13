@@ -10,6 +10,7 @@ export default function PigmyPage() {
   const [dailyTotals, setDailyTotals] = useState<Record<number, number>>({});
   const [grandMonthTotal, setGrandMonthTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [collectingId, setCollectingId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -50,29 +51,41 @@ export default function PigmyPage() {
   }, [month]);
 
   const handleQuickCollect = async (pigmyAccountId: string, amount: number) => {
+    if (collectingId) return;
     setErrorMsg('');
-    const res = await fetch('/api/pigmy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'RECORD_COLLECTION',
-        agentId: getActiveStaffId(),
-        payload: {
-          pigmyAccountId,
-          collectionDate,
-          amount,
-          paymentMode: 'CASH',
-          offlineClientId: `PGM-${pigmyAccountId}-${collectionDate}-${Date.now()}`
-        }
-      })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      setErrorMsg(data.message || 'Failed to record collection.');
-      return;
+    setCollectingId(pigmyAccountId);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch('/api/pigmy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          action: 'RECORD_COLLECTION',
+          agentId: getActiveStaffId(),
+          payload: {
+            pigmyAccountId,
+            collectionDate,
+            amount,
+            paymentMode: 'CASH',
+            offlineClientId: `PGM-${pigmyAccountId}-${collectionDate}-${Math.floor(Date.now() / 1000)}`
+          }
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'Failed to record collection.');
+        return;
+      }
+      setToast(data.message);
+      await loadPigmy();
+    } catch (err: any) {
+      setErrorMsg(err?.name === 'AbortError' ? 'Collection timed out on slow network. Refresh before retrying.' : 'Network error recording collection.');
+    } finally {
+      clearTimeout(timer);
+      setCollectingId(null);
     }
-    setToast(data.message);
-    await loadPigmy();
   };
 
   const exportCsv = () => {
@@ -80,7 +93,7 @@ export default function PigmyPage() {
     const headers = ['SlNo', 'Name', 'Account No', 'Total for the Month', ...dayHeaders];
     const rows = matrix.map((r) => [
       r.slNo,
-      `"${r.name}"`,
+      `"${String(r.name || '').replace(/"/g, '""')}"`,
       r.accountNo,
       r.monthTotal,
       ...dayHeaders.map((_, idx) => r.days[idx + 1] || 0)
@@ -173,10 +186,11 @@ export default function PigmyPage() {
                     className="w-16 rounded-lg border border-clay bg-white px-2 py-1 text-xs font-bold"
                   />
                   <button
+                    disabled={collectingId === row.pigmyAccountId}
                     onClick={() => handleQuickCollect(row.pigmyAccountId, customAmounts[row.pigmyAccountId] ?? row.expectedDailyAmount)}
-                    className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                    className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                   >
-                    Collect
+                    {collectingId === row.pigmyAccountId ? '...' : 'Collect'}
                   </button>
                 </div>
               </div>

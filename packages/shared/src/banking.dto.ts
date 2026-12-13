@@ -205,17 +205,24 @@ export function roundInr(value: number): number {
 }
 
 /**
- * Computes RBI 3-month cheque expiry date from issued date (YYYY-MM-DD),
- * clamping month-end dates (e.g. Jan 31 + 3m = Apr 30) instead of rolling into the next month.
+ * Adds N months to an ISO YYYY-MM-DD date, clamping to the last day of the target month
+ * (e.g. 2022-01-31 + 3m = 2022-04-30, 2026-01-31 + 1m = 2026-02-28).
  */
-export function computeChequeExpiryDate(issuedDateIso: string): string {
-  const [y, m, d] = issuedDateIso.split('-').map(Number);
-  const targetTotalMonths = y * 12 + (m - 1) + 3;
+export function addMonthsClamped(isoDate: string, months: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const targetTotalMonths = y * 12 + (m - 1) + months;
   const targetYear = Math.floor(targetTotalMonths / 12);
   const targetMonthIndex = targetTotalMonths % 12;
   const lastDayOfTargetMonth = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0)).getUTCDate();
   const clampedDay = Math.min(d, lastDayOfTargetMonth);
   return `${targetYear}-${String(targetMonthIndex + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
+/**
+ * Computes RBI 3-month cheque expiry date from issued date (YYYY-MM-DD).
+ */
+export function computeChequeExpiryDate(issuedDateIso: string): string {
+  return addMonthsClamped(issuedDateIso, 3);
 }
 
 /**

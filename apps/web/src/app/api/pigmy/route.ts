@@ -3,6 +3,7 @@ import { getSupabaseAdminClient } from '../../../lib/supabase';
 import {
   CreatePigmyAccountSchema,
   RecordPigmyCollectionSchema,
+  addMonthsClamped,
   roundInr
 } from '@nbfc/shared';
 
@@ -14,14 +15,15 @@ const NO_CACHE = {
 };
 
 async function resolveUserUuid(supabase: any, staffOrId?: string | null): Promise<string | null> {
-  if (!staffOrId) return null;
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(staffOrId)) {
-    return staffOrId;
+  const clean = String(staffOrId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!clean) return null;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean)) {
+    return clean;
   }
   const { data } = await supabase
     .from('users')
     .select('id')
-    .or(`staff_number.eq.${staffOrId},username.ilike.${staffOrId}`)
+    .or(`staff_number.eq.${clean},username.ilike.${clean}`)
     .limit(1)
     .maybeSingle();
   return data?.id || null;
@@ -35,7 +37,10 @@ export async function GET(request: Request) {
   try {
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
-    const monthParam = searchParams.get('month') || new Date().toISOString().slice(0, 7);
+    const rawMonth = (searchParams.get('month') || '').trim();
+    const monthParam = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth)
+      ? rawMonth
+      : new Date().toISOString().slice(0, 7);
     const startDate = `${monthParam}-01`;
     const [y, m] = monthParam.split('-').map(Number);
     const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -126,9 +131,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400 });
       }
       const p = parsed.data;
-      const dt = new Date(`${p.openingDate}T00:00:00Z`);
-      dt.setUTCMonth(dt.getUTCMonth() + p.tenureMonths);
-      const maturityDate = dt.toISOString().slice(0, 10);
+      const maturityDate = addMonthsClamped(p.openingDate, p.tenureMonths);
 
       const { data, error } = await supabase
         .from('pigmy_accounts')
@@ -177,17 +180,42 @@ export async function POST(request: Request) {
         .select()
         .single();
 
-      if (colErr) return NextResponse.json({ success: false, message: colErr.message }, { status: 500 });
+      if (colErr) {
+        if (colErr.code === '23505' && p.offlineClientId) {
+          const { data: existingCol } = await supabase
+            .from('pigmy_collections')
+            .select('*')
+            .eq('offline_client_id', p.offlineClientId)
+            .maybeSingle();
+          if (existingCol) {
+            return NextResponse.json({
+              success: true,
+              idempotentReplay: true,
+              collection: existingCol,
+              message: `Collection already synced (Receipt #${existingCol.receipt_number}).`
+            });
+          }
+        }
+        return NextResponse.json({ success: false, message: colErr.message }, { status: 500 });
+      }
 
-      // Update cumulative deposited total
-      const { data: pa } = await supabase
-        .from('pigmy_accounts')
-        .select('total_deposited')
-        .eq('id', p.pigmyAccountId)
-        .single();
-      if (pa) {
+      // Update cumulative deposited total with optimistic concurrency retry
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const { data: pa } = await supabase
+          .from('pigmy_accounts')
+          .select('total_deposited')
+          .eq('id', p.pigmyAccountId)
+          .single();
+        if (!pa) break;
         const nextTotal = roundInr(Number(pa.total_deposited || 0) + p.amount);
-        await supabase.from('pigmy_accounts').update({ total_deposited: nextTotal, updated_at: new Date().toISOString() }).eq('id', p.pigmyAccountId);
+        const { data: updatedPa } = await supabase
+          .from('pigmy_accounts')
+          .update({ total_deposited: nextTotal, updated_at: new Date().toISOString() })
+          .eq('id', p.pigmyAccountId)
+          .eq('total_deposited', pa.total_deposited)
+          .select('id')
+          .maybeSingle();
+        if (updatedPa) break;
       }
 
       return NextResponse.json({

@@ -16,6 +16,7 @@ export default function DepositsPage() {
   const [fds, setFds] = useState<any[]>([]);
   const [rds, setRds] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [settlingId, setSettlingId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -49,23 +50,35 @@ export default function DepositsPage() {
   }, []);
 
   const handleCloseFd = async (fd: any) => {
+    if (settlingId) return;
     setErrorMsg('');
-    const res = await fetch('/api/deposits', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'CLOSE_FD',
-        fdId: fd.id,
-        amount: Number(fd.balance_payable || 0)
-      })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      setErrorMsg(data.message || 'FD closure blocked.');
-      return;
+    setSettlingId(fd.id);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch('/api/deposits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          action: 'CLOSE_FD',
+          fdId: fd.id,
+          amount: Number(fd.balance_payable || 0)
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'FD closure blocked.');
+        return;
+      }
+      setToast(data.message);
+      await loadDeposits();
+    } catch (err: any) {
+      setErrorMsg(err?.name === 'AbortError' ? 'Request timed out on slow network.' : 'Network error closing FD.');
+    } finally {
+      clearTimeout(timer);
+      setSettlingId(null);
     }
-    setToast(data.message);
-    await loadDeposits();
   };
 
   return (
@@ -187,8 +200,12 @@ export default function DepositsPage() {
                           <Lock className="h-3 w-3" /> LIEN LOCKED
                         </span>
                       ) : (
-                        <button onClick={() => handleCloseFd(fd)} className="rounded-lg bg-forest-800 px-2.5 py-1 text-[11px] font-bold text-white">
-                          Settle & Close
+                        <button
+                          disabled={settlingId === fd.id}
+                          onClick={() => handleCloseFd(fd)}
+                          className="rounded-lg bg-forest-800 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50"
+                        >
+                          {settlingId === fd.id ? 'Settling...' : 'Settle & Close'}
                         </button>
                       )}
                     </td>

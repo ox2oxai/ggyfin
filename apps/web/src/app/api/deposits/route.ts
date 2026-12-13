@@ -3,6 +3,7 @@ import { getSupabaseAdminClient } from '../../../lib/supabase';
 import {
   CreateFixedDepositSchema,
   CreateRecurringDepositSchema,
+  addMonthsClamped,
   calculateFdMaturity,
   calculateRdMaturity,
   roundInr
@@ -71,7 +72,7 @@ export async function POST(request: Request) {
         p.tenureMonths,
         p.compoundingFrequency
       );
-      const maturityDate = addMonthsIso(p.depositDate, p.tenureMonths);
+      const maturityDate = addMonthsClamped(p.depositDate, p.tenureMonths);
       const fdReceiptNumber = `FD-${Date.now().toString().slice(-8)}`;
 
       const { data, error } = await supabase
@@ -121,10 +122,25 @@ export async function POST(request: Request) {
       const { data: fd, error: fErr } = await supabase.from('fixed_deposits').select('*').eq('id', fdId).single();
       if (fErr || !fd) return NextResponse.json({ success: false, message: 'FD not found' }, { status: 404 });
 
+      if (fd.closed_date) {
+        return NextResponse.json(
+          { success: false, message: `Fixed Deposit ${fd.fd_receipt_number} is already closed (${fd.closed_date}).` },
+          { status: 409 }
+        );
+      }
+
       if (action === 'CLOSE_FD' && fd.is_lien_marked) {
         return NextResponse.json(
           { success: false, message: 'Lien Lock Violation: Cannot close FD while pledged against an active loan.' },
           { status: 403 }
+        );
+      }
+
+      const currentBalance = Number(fd.balance_payable || 0);
+      if (payoutAmount > currentBalance + 0.01) {
+        return NextResponse.json(
+          { success: false, message: `Payout ₹${payoutAmount} exceeds remaining FD balance ₹${currentBalance}.` },
+          { status: 400 }
         );
       }
 
@@ -140,8 +156,22 @@ export async function POST(request: Request) {
         updates.is_premature_closure = Boolean(body.isPremature);
       }
 
-      const { data: updated, error: uErr } = await supabase.from('fixed_deposits').update(updates).eq('id', fdId).select().single();
+      const { data: updated, error: uErr } = await supabase
+        .from('fixed_deposits')
+        .update(updates)
+        .eq('id', fdId)
+        .eq('amount_paid', fd.amount_paid)
+        .is('closed_date', null)
+        .select()
+        .maybeSingle();
+
       if (uErr) return NextResponse.json({ success: false, message: uErr.message }, { status: 500 });
+      if (!updated) {
+        return NextResponse.json(
+          { success: false, message: 'Concurrent payout detected on this FD. Refresh and retry.' },
+          { status: 409 }
+        );
+      }
 
       return NextResponse.json({ success: true, fixedDeposit: updated, message: `FD ${fd.fd_receipt_number} updated. Remaining balance: ₹${newBalance.toLocaleString('en-IN')}.` });
     }
@@ -154,7 +184,7 @@ export async function POST(request: Request) {
       }
       const p = parsed.data;
       const { maturityValue } = calculateRdMaturity(p.monthlyInstallment, p.roiPercent, p.tenureMonths);
-      const maturityDate = addMonthsIso(p.openingDate, p.tenureMonths);
+      const maturityDate = addMonthsClamped(p.openingDate, p.tenureMonths);
       const rdCertificateNumber = `RD-${Date.now().toString().slice(-8)}`;
 
       const { data, error } = await supabase
