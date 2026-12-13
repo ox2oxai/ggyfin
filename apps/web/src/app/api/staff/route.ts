@@ -17,6 +17,8 @@ export async function GET(request: Request) {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN', 'BRANCH_MANAGER', 'AUTHORIZER']);
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
+    const { searchParams } = new URL(request.url);
+    const roleFilter = (searchParams.get('role') || '').trim();
     const { page, pageSize, from, to, searchLike } = parsePaginationParams(request);
 
     let query = supabase
@@ -27,6 +29,10 @@ export async function GET(request: Request) {
       )
       .order('staff_number', { ascending: true })
       .range(from, to);
+
+    if (roleFilter && roleFilter !== 'ALL') {
+      query = query.eq('role', roleFilter);
+    }
 
     if (searchLike) {
       query = query.or(

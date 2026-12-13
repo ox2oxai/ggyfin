@@ -73,7 +73,17 @@ export async function GET(request: Request) {
       query = query.eq('status', statusFilter);
     }
     if (searchLike) {
-      query = query.ilike('account_number', `%${searchLike}%`);
+      const { data: matchedCustomers } = await supabase
+        .from('customers')
+        .select('id')
+        .or(`full_name.ilike.%${searchLike}%,cif_number.ilike.%${searchLike}%,address_line.ilike.%${searchLike}%`)
+        .limit(50);
+      const matchedCustIds = (matchedCustomers || []).map((c: any) => c.id).filter(Boolean);
+      if (matchedCustIds.length > 0) {
+        query = query.or(`account_number.ilike.%${searchLike}%,customer_id.in.(${matchedCustIds.join(',')})`);
+      } else {
+        query = query.ilike('account_number', `%${searchLike}%`);
+      }
     }
 
     const { data, count, error } = await query;

@@ -30,31 +30,38 @@ export default function DepositsPage() {
   const fdPreview = calculateFdMaturity(calcPrincipal, calcRoi, calcTenure, 'QUARTERLY');
   const rdPreview = calculateRdMaturity(calcMonthlyRd, calcRoi, calcTenure);
 
-  const [depositPage, setDepositPage] = useState(1);
+  const [fdPage, setFdPage] = useState(1);
+  const [rdPage, setRdPage] = useState(1);
   const [fdPagination, setFdPagination] = useState<PaginationMeta | null>(null);
   const [rdPagination, setRdPagination] = useState<PaginationMeta | null>(null);
+  const abortRef = React.useRef<AbortController | null>(null);
 
-  const loadDeposits = async (targetPage = depositPage) => {
+  const loadDeposits = async (targetFdPage = fdPage, targetRdPage = rdPage) => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     setLoading(true);
     try {
-      const res = await fetch(`/api/deposits?page=${targetPage}&pageSize=15`);
+      const targetPage = tab === 'FD' ? targetFdPage : targetRdPage;
+      const res = await fetch(`/api/deposits?page=${targetPage}&pageSize=15`, { signal: ctrl.signal });
       const data = await res.json();
+      if (ctrl.signal.aborted) return;
       if (data.success) {
         setFds(data.fixedDeposits || []);
         setRds(data.recurringDeposits || []);
         setFdPagination(data.fdPagination || null);
         setRdPagination(data.rdPagination || null);
       }
-    } catch {
-      setErrorMsg('Failed to load Fixed & Recurring Deposits.');
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') setErrorMsg('Failed to load Fixed & Recurring Deposits.');
     } finally {
-      setLoading(false);
+      if (!ctrl.signal.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadDeposits(depositPage);
-  }, [depositPage]);
+    loadDeposits(fdPage, rdPage);
+  }, [tab, fdPage, rdPage]);
 
   const handleCloseFd = async (fd: any) => {
     if (settlingId) return;
@@ -258,7 +265,7 @@ export default function DepositsPage() {
         )}
         <PaginationControls
           pagination={tab === 'FD' ? fdPagination : rdPagination}
-          onPageChange={(next) => setDepositPage(next)}
+          onPageChange={(next) => (tab === 'FD' ? setFdPage(next) : setRdPage(next))}
           isLoading={loading}
           itemLabel={tab === 'FD' ? 'fixed deposits' : 'recurring deposits'}
         />

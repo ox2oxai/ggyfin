@@ -110,16 +110,23 @@ export default function TransactionsPage() {
 
   const [txnPage, setTxnPage] = useState(1);
   const [txnPagination, setTxnPagination] = useState<PaginationMeta | null>(null);
+  const txnAbortRef = React.useRef<AbortController | null>(null);
 
   const fetchData = async (targetPage = txnPage) => {
+    txnAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    txnAbortRef.current = ctrl;
     try {
       setIsLoading(true);
+      const qs = new URLSearchParams({ page: String(targetPage), pageSize: '15' });
+      if (searchTerm.trim()) qs.set('search', searchTerm.trim());
       const [resTxn, resAcc] = await Promise.all([
-        fetch(`/api/transactions?page=${targetPage}&pageSize=15`),
-        fetch('/api/accounts?page=1&pageSize=50')
+        fetch(`/api/transactions?${qs.toString()}`, { signal: ctrl.signal }),
+        fetch('/api/accounts?page=1&pageSize=50', { signal: ctrl.signal })
       ]);
       const dataTxn = await resTxn.json();
       const dataAcc = await resAcc.json();
+      if (ctrl.signal.aborted) return;
 
       if (dataTxn.success && Array.isArray(dataTxn.transactions)) {
         setLedger(dataTxn.transactions);
@@ -128,15 +135,21 @@ export default function TransactionsPage() {
       if (dataAcc.success && Array.isArray(dataAcc.accounts)) {
         setLiveAccounts(dataAcc.accounts);
       }
-    } catch (err) {
-      console.error('Failed to fetch transactions/accounts:', err);
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') console.error('Failed to fetch transactions/accounts:', err);
     } finally {
-      setIsLoading(false);
+      if (!ctrl.signal.aborted) setIsLoading(false);
     }
   };
 
   React.useEffect(() => {
-    fetchData(txnPage);
+    const timer = setTimeout(() => {
+      fetchData(txnPage);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [txnPage, searchTerm]);
+
+  React.useEffect(() => {
     const handleGatewayUpdate = () => {
       setGatewayConfig(getGatewayConfigSync());
     };
@@ -538,7 +551,10 @@ export default function TransactionsPage() {
                 type="text"
                 placeholder="Search transaction, account or UTR..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setTxnPage(1);
+                }}
                 className="w-full pl-9 pr-3 py-2 bg-sandstone-50 border border-clay rounded-xl text-xs text-forest-900"
               />
             </div>

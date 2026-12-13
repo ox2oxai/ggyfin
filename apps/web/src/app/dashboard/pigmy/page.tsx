@@ -32,12 +32,17 @@ export default function PigmyPage() {
 
   const [pigmyPage, setPigmyPage] = useState(1);
   const [pigmyPagination, setPigmyPagination] = useState<PaginationMeta | null>(null);
+  const abortRef = React.useRef<AbortController | null>(null);
 
   const loadPigmy = async (targetPage = pigmyPage) => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     setLoading(true);
     try {
-      const res = await fetch(`/api/pigmy?month=${month}&page=${targetPage}&pageSize=15`);
+      const res = await fetch(`/api/pigmy?month=${month}&page=${targetPage}&pageSize=15`, { signal: ctrl.signal });
       const data = await res.json();
+      if (ctrl.signal.aborted) return;
       if (data.success) {
         setDaysInMonth(data.daysInMonth || 31);
         setMatrix(data.matrix || []);
@@ -45,10 +50,10 @@ export default function PigmyPage() {
         setGrandMonthTotal(data.grandMonthTotal || 0);
         setPigmyPagination(data.pagination || null);
       }
-    } catch {
-      setErrorMsg('Failed to load Pigmy statement.');
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') setErrorMsg('Failed to load Pigmy statement.');
     } finally {
-      setLoading(false);
+      if (!ctrl.signal.aborted) setLoading(false);
     }
   };
 
@@ -144,7 +149,10 @@ export default function PigmyPage() {
           <input
             type="month"
             value={month}
-            onChange={(e) => setMonth(e.target.value)}
+            onChange={(e) => {
+              setMonth(e.target.value);
+              setPigmyPage(1);
+            }}
             className="rounded-xl border border-clay bg-white px-3 py-2 text-xs font-bold"
           />
           <button

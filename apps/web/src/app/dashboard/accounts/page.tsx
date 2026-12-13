@@ -64,29 +64,41 @@ export default function AccountsPage() {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
+  const abortRef = React.useRef<AbortController | null>(null);
 
   const fetchAccounts = async (targetPage = page) => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     try {
       setIsLoading(true);
       const qs = new URLSearchParams({ page: String(targetPage), pageSize: '15' });
       if (statusFilter && statusFilter !== 'ALL') qs.set('status', statusFilter);
       if (searchTerm.trim()) qs.set('search', searchTerm.trim());
-      const res = await fetch(`/api/accounts?${qs.toString()}`);
+      const res = await fetch(`/api/accounts?${qs.toString()}`, { signal: ctrl.signal });
       const data = await res.json();
+      if (ctrl.signal.aborted) return;
       if (data.success && Array.isArray(data.accounts)) {
+        if (data.accounts.length === 0 && targetPage > 1 && data.pagination?.totalCount > 0) {
+          setPage(Math.max(1, data.pagination.totalPages));
+          return;
+        }
         setAccounts(data.accounts);
         setPagination(data.pagination || null);
       }
-    } catch (err) {
-      console.error('Failed to fetch CBS accounts:', err);
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') console.error('Failed to fetch CBS accounts:', err);
     } finally {
-      setIsLoading(false);
+      if (!ctrl.signal.aborted) setIsLoading(false);
     }
   };
 
   React.useEffect(() => {
-    fetchAccounts(page);
-  }, [page, statusFilter]);
+    const timer = setTimeout(() => {
+      fetchAccounts(page);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [page, statusFilter, searchTerm]);
 
   // Modal states
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -471,7 +483,10 @@ export default function AccountsPage() {
             type="text"
             placeholder={t.searchPlaceholder}
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPage(1);
+            }}
             className="w-full pl-10 pr-4 py-2.5 bg-sandstone-50 border border-clay rounded-2xl text-xs text-forest-900 focus:outline-hidden focus:ring-2 focus:ring-terracotta-500"
           />
         </div>
@@ -480,7 +495,10 @@ export default function AccountsPage() {
           {['ALL', 'ACTIVE', 'PENDING_APPROVAL', 'SUSPENDED', 'CLOSED'].map((st) => (
             <button
               key={st}
-              onClick={() => setStatusFilter(st)}
+              onClick={() => {
+                setStatusFilter(st);
+                setPage(1);
+              }}
               className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap ${
                 statusFilter === st
                   ? 'bg-forest-800 text-white shadow-xs'

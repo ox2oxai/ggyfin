@@ -79,22 +79,25 @@ export function normalizeStaffDirectory(rawList: any[]): StaffRecord[] {
 export async function getStaffDirectoryPageAsync(
   page = 1,
   pageSize = 15,
-  search = ''
+  search = '',
+  role = 'ALL',
+  signal?: AbortSignal
 ): Promise<{ directory: StaffRecord[]; pagination: { page: number; pageSize: number; totalCount: number; totalPages: number; hasMore: boolean } }> {
   const qs = new URLSearchParams({
     page: String(page),
     pageSize: String(pageSize)
   });
   if (search.trim()) qs.set('search', search.trim());
+  if (role && role !== 'ALL') qs.set('role', role);
 
   if (typeof window !== 'undefined') {
     try {
-      const res = await fetch(`/api/staff?${qs.toString()}`, { cache: 'no-store' });
+      const res = await fetch(`/api/staff?${qs.toString()}`, { cache: 'no-store', signal });
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.directory)) {
           const directory = data.directory as StaffRecord[];
-          if (page === 1 && !search.trim()) {
+          if (page === 1 && !search.trim() && (!role || role === 'ALL')) {
             localStorage.setItem('nbfc_staff_directory', JSON.stringify(directory));
           }
           return {

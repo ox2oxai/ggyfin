@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   UserRole,
@@ -219,6 +219,9 @@ export default function SuperAdminItDashboard() {
   const [borrowersPagination, setBorrowersPagination] = useState<PaginationMeta | null>(null);
   const [auditPage, setAuditPage] = useState(1);
   const [auditPagination, setAuditPagination] = useState<PaginationMeta | null>(null);
+  const staffAbortRef = useRef<AbortController | null>(null);
+  const borrowerAbortRef = useRef<AbortController | null>(null);
+  const auditAbortRef = useRef<AbortController | null>(null);
   const [selectedBorrower, setSelectedBorrower] = useState<BorrowerRecord | null>(null);
   const [isPrescribeModalOpen, setIsPrescribeModalOpen] = useState(false);
   const [isFacilitiesModalOpen, setIsFacilitiesModalOpen] = useState(false);
@@ -295,11 +298,20 @@ export default function SuperAdminItDashboard() {
         }
       }
 
-      getStaffDirectoryPageAsync(staffPage, 15, searchQuery).then(({ directory, pagination }) => {
+      staffAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      staffAbortRef.current = ctrl;
+
+      getStaffDirectoryPageAsync(staffPage, 15, searchQuery, roleFilter, ctrl.signal).then(({ directory, pagination }) => {
+        if (ctrl.signal.aborted) return;
+        if (directory.length === 0 && staffPage > 1 && pagination.totalCount > 0) {
+          setStaffPage(Math.max(1, pagination.totalPages));
+          return;
+        }
         setStaffList(directory as StaffUser[]);
         setStaffPagination(pagination);
       }).catch(() => {
-        setStaffList(getStaffDirectorySync() as StaffUser[]);
+        if (!ctrl.signal.aborted) setStaffList(getStaffDirectorySync() as StaffUser[]);
       });
     } catch {
       setStaffList(getStaffDirectorySync() as StaffUser[]);
@@ -410,20 +422,28 @@ export default function SuperAdminItDashboard() {
   };
 
   const fetchBorrowers = async (targetPage = borrowersPage) => {
+    borrowerAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    borrowerAbortRef.current = ctrl;
     try {
       setIsLoadingBorrowers(true);
       const qs = new URLSearchParams({ page: String(targetPage), pageSize: '15' });
       if (borrowerSearch.trim()) qs.set('search', borrowerSearch.trim());
-      const res = await fetch(`/api/admin/borrowers?${qs.toString()}`);
+      const res = await fetch(`/api/admin/borrowers?${qs.toString()}`, { signal: ctrl.signal });
       const data = await res.json();
+      if (ctrl.signal.aborted) return;
       if (data.success && Array.isArray(data.borrowers)) {
+        if (data.borrowers.length === 0 && targetPage > 1 && data.pagination?.totalCount > 0) {
+          setBorrowersPage(Math.max(1, data.pagination.totalPages));
+          return;
+        }
         setBorrowersList(data.borrowers);
         setBorrowersPagination(data.pagination || null);
       }
-    } catch (e) {
-      console.error('Failed to fetch borrowers:', e);
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') console.error('Failed to fetch borrowers:', e);
     } finally {
-      setIsLoadingBorrowers(false);
+      if (!ctrl.signal.aborted) setIsLoadingBorrowers(false);
     }
   };
 
@@ -518,16 +538,21 @@ export default function SuperAdminItDashboard() {
 
   // Sync immutable audit trail (15 records/page)
   const syncAudits = (targetPage = auditPage) => {
+    auditAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    auditAbortRef.current = ctrl;
     // 1. Fetch live cloud audit logs from Supabase
     const qs = new URLSearchParams({ page: String(targetPage), pageSize: '15' });
     if (auditCategoryFilter && auditCategoryFilter !== 'ALL') qs.set('category', auditCategoryFilter);
-    fetch(`/api/audit?${qs.toString()}`, { cache: 'no-store' })
+    if (auditSearchQuery.trim()) qs.set('search', auditSearchQuery.trim());
+    fetch(`/api/audit?${qs.toString()}`, { cache: 'no-store', signal: ctrl.signal })
       .then((res) => res.json())
       .then((data) => {
+        if (ctrl.signal.aborted) return;
         if (data.success && Array.isArray(data.audits)) {
           setAuditEvents(data.audits);
           setAuditPagination(data.pagination || null);
-          if (targetPage === 1 && data.audits.length > 0) {
+          if (targetPage === 1 && data.audits.length > 0 && !auditSearchQuery.trim() && auditCategoryFilter === 'ALL') {
             localStorage.setItem('nbfc_audit_trail', JSON.stringify(data.audits));
           }
           return;
@@ -575,6 +600,28 @@ export default function SuperAdminItDashboard() {
     localStorage.setItem('nbfc_audit_trail', JSON.stringify(initial));
     setAuditEvents(initial);
   };
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      syncStaffDirectory();
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [staffPage, searchQuery, roleFilter]);
+
+  useEffect(() => {
+    if (activeTab !== 'borrowers') return;
+    const timer = setTimeout(() => {
+      fetchBorrowers(borrowersPage);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [borrowersPage, borrowerSearch]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      syncAudits(auditPage);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [auditPage, auditCategoryFilter, auditSearchQuery]);
 
   useEffect(() => {
     const onAuditSync = () => syncAudits(1);
@@ -1442,14 +1489,20 @@ export default function SuperAdminItDashboard() {
                   type="text"
                   placeholder="Search by ID, username, name..."
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setStaffPage(1);
+                  }}
                   className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-orange-500"
                 />
               </div>
 
               <select
                 value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
+                onChange={(e) => {
+                  setRoleFilter(e.target.value);
+                  setStaffPage(1);
+                }}
                 className="py-2 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 cursor-pointer"
               >
                 <option value="ALL">All Roles</option>
@@ -1608,7 +1661,7 @@ export default function SuperAdminItDashboard() {
               pagination={staffPagination}
               onPageChange={(next) => {
                 setStaffPage(next);
-                getStaffDirectoryPageAsync(next, 15, searchQuery).then(({ directory, pagination }) => {
+                getStaffDirectoryPageAsync(next, 15, searchQuery, roleFilter).then(({ directory, pagination }) => {
                   setStaffList(directory as StaffUser[]);
                   setStaffPagination(pagination);
                 });
@@ -2800,14 +2853,20 @@ export default function SuperAdminItDashboard() {
                   type="text"
                   placeholder="Search audits by staff ID, action..."
                   value={auditSearchQuery}
-                  onChange={(e) => setAuditSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setAuditSearchQuery(e.target.value);
+                    setAuditPage(1);
+                  }}
                   className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-orange-500"
                 />
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <button
-                  onClick={() => setAuditCategoryFilter('ALL')}
+                  onClick={() => {
+                    setAuditCategoryFilter('ALL');
+                    setAuditPage(1);
+                  }}
                   className={`px-3 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
                     auditCategoryFilter === 'ALL'
                       ? 'bg-slate-900 text-white'
@@ -2817,7 +2876,10 @@ export default function SuperAdminItDashboard() {
                   All Events
                 </button>
                 <button
-                  onClick={() => setAuditCategoryFilter('INTENDED_ADMIN_UPDATE')}
+                  onClick={() => {
+                    setAuditCategoryFilter('INTENDED_ADMIN_UPDATE');
+                    setAuditPage(1);
+                  }}
                   className={`px-3 py-1.5 rounded-xl font-bold transition-colors cursor-pointer ${
                     auditCategoryFilter === 'INTENDED_ADMIN_UPDATE'
                       ? 'bg-cyan-700 text-white'
@@ -3042,7 +3104,10 @@ export default function SuperAdminItDashboard() {
                   type="text"
                   placeholder="Search by CIF, borrower name, or mobile..."
                   value={borrowerSearch}
-                  onChange={(e) => setBorrowerSearch(e.target.value)}
+                  onChange={(e) => {
+                    setBorrowerSearch(e.target.value);
+                    setBorrowersPage(1);
+                  }}
                   className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-orange-500 outline-hidden font-medium"
                 />
               </div>

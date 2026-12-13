@@ -65,21 +65,26 @@ export default function ChequesPage() {
 
   const [chequePage, setChequePage] = useState(1);
   const [chequePagination, setChequePagination] = useState<PaginationMeta | null>(null);
+  const abortRef = React.useRef<AbortController | null>(null);
 
   const fetchRegister = async (targetPage = chequePage) => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     setLoading(true);
     try {
-      const res = await fetch(`/api/cheques?status=${statusFilter}&page=${targetPage}&pageSize=15`);
+      const res = await fetch(`/api/cheques?status=${statusFilter}&page=${targetPage}&pageSize=15`, { signal: ctrl.signal });
       const data = await res.json();
+      if (ctrl.signal.aborted) return;
       if (data.success) {
         setCheques(data.cheques || []);
         setChequeBooks(data.chequeBooks || []);
         setChequePagination(data.pagination || null);
       }
-    } catch {
-      setErrorMsg('Failed to load cheque register.');
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') setErrorMsg('Failed to load cheque register.');
     } finally {
-      setLoading(false);
+      if (!ctrl.signal.aborted) setLoading(false);
     }
   };
 
@@ -227,7 +232,10 @@ export default function ChequesPage() {
         {['ALL', 'ISSUED', 'CLEARED', 'STOP_PAYMENT', 'CANCELLED'].map((st) => (
           <button
             key={st}
-            onClick={() => setStatusFilter(st)}
+            onClick={() => {
+              setStatusFilter(st);
+              setChequePage(1);
+            }}
             className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
               statusFilter === st ? 'bg-forest-800 text-white' : 'border border-clay bg-white text-forest-800'
             }`}

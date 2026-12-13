@@ -15,11 +15,17 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { page, pageSize, from, to } = parsePaginationParams(request);
-    const { data, count, error } = await supabase
-      .from('db_audit_events')
-      .select('*', { count: 'exact' })
-      .order('id', { ascending: false })
-      .range(from, to);
+    const [{ data, count, error }, { count: globalBypassCount }] = await Promise.all([
+      supabase
+        .from('db_audit_events')
+        .select('*', { count: 'exact' })
+        .order('id', { ascending: false })
+        .range(from, to),
+      supabase
+        .from('db_audit_events')
+        .select('id', { count: 'exact', head: true })
+        .eq('is_bypass_suspected', true)
+    ]);
 
     if (error) {
       return NextResponse.json({ success: false, message: error.message }, { status: 500 });
@@ -46,7 +52,7 @@ export async function GET(request: Request) {
       chainIntact,
       brokenAtId,
       totalEventsSampled: events.length,
-      bypassCount: bypassEvents.length,
+      bypassCount: globalBypassCount ?? bypassEvents.length,
       events,
       pagination: buildPaginationMeta(page, pageSize, count ?? events.length)
     });

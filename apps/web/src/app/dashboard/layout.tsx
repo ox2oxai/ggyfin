@@ -279,7 +279,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   useEffect(() => {
     const syncItTab = () => {
       const t = new URLSearchParams(window.location.search).get('tab');
-      if (t) setActiveItAdminTab(t);
+      setActiveItAdminTab(t || 'institution');
     };
     const onItTabEvent = (e: Event) => {
       const detail = (e as CustomEvent<string>).detail;
