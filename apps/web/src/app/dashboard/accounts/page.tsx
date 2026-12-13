@@ -119,13 +119,26 @@ export default function AccountsPage() {
     name: '',
     aadhaarMasked: '',
     phone: '',
-    taluk: 'Primary Cluster',
+    taluk: '',
     product: 'Dairy Development Micro-Loan',
     principal: 50000,
     interestRate: 14.5,
     tenureMonths: 12,
     dpdpConsent: true
   });
+  const [placeSuggestions, setPlaceSuggestions] = useState<string[]>([]);
+
+  React.useEffect(() => {
+    if (!showCreateModal) return;
+    fetch('/api/places', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.places)) {
+          setPlaceSuggestions(data.places);
+        }
+      })
+      .catch(() => {});
+  }, [showCreateModal]);
 
   const t = {
     en: {
@@ -739,20 +752,24 @@ export default function AccountsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-forest-900 mb-1">{t.talukField}</label>
-                  <select
+                  <input
+                    type="text"
+                    required
+                    list="taluk-suggestions"
+                    maxLength={100}
+                    placeholder="Enter Village / Taluk / District"
                     value={newBorrower.taluk}
-                    onChange={(e) => setNewBorrower({ ...newBorrower, taluk: e.target.value })}
-                    className="w-full px-3 py-2 bg-sandstone-100 border border-clay rounded-xl text-forest-900"
-                  >
-                    <option value="Channapatna, Ramanagara">Channapatna, Ramanagara</option>
-                    <option value="Maddur, Mandya">Maddur, Mandya</option>
-                    <option value="Doddaballapura, Bangalore Rural">Doddaballapura, Bangalore Rural</option>
-                    <option value="Kunigal, Tumakuru">Kunigal, Tumakuru</option>
-                    <option value="Hunsur, Mysuru">Hunsur, Mysuru</option>
-                  </select>
+                    onChange={(e) => setNewBorrower({ ...newBorrower, taluk: e.target.value.replace(/[<>]/g, '') })}
+                    className="w-full px-3 py-2 bg-sandstone-100 border border-clay rounded-xl text-forest-900 focus:outline-hidden focus:ring-2 focus:ring-terracotta-500"
+                  />
+                  <datalist id="taluk-suggestions">
+                    {placeSuggestions.map((place) => (
+                      <option key={place} value={place} />
+                    ))}
+                  </datalist>
                 </div>
                 <div>
                   <label className="block font-bold text-forest-900 mb-1">{t.productField}</label>

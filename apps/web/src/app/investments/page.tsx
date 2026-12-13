@@ -48,7 +48,7 @@ export default function InvestmentsPage() {
   // Callback Form State
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
-  const [clientTaluk, setClientTaluk] = useState('Channapatna');
+  const [clientTaluk, setClientTaluk] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   // Calculate SIP Returns (with zero-division edge case guard)
@@ -862,17 +862,15 @@ export default function InvestmentsPage() {
 
                   <div>
                     <label className="block text-slate-800 mb-1">{t.formTaluk}</label>
-                    <select
+                    <input
+                      type="text"
+                      required
+                      maxLength={100}
+                      placeholder="Enter Village / Taluk / District"
                       value={clientTaluk}
-                      onChange={(e) => setClientTaluk(e.target.value)}
+                      onChange={(e) => setClientTaluk(e.target.value.replace(/[<>]/g, ''))}
                       className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-orange-500 font-semibold"
-                    >
-                      <option value="Channapatna">Channapatna, Ramanagara</option>
-                      <option value="Kunigal">Kunigal, Tumakuru</option>
-                      <option value="Maddur">Maddur, Mandya</option>
-                      <option value="Nanjangud">Nanjangud, Mysuru</option>
-                      <option value="Bengaluru_Rural">Nelamangala / Bengaluru Rural</option>
-                    </select>
+                    />
                   </div>
                 </div>
 

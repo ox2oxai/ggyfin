@@ -478,13 +478,15 @@ export async function POST(request: Request) {
         const nextSeq = maxSeq + 1;
         const cifNumber = generateCustomerId('1084', nextSeq);
 
+        const cleanTaluk = String(taluk || '').replace(/[<>]/g, '').trim().slice(0, 100);
         const { data: newCust, error: custErr } = await supabase.from('customers').insert({
           cif_number: cifNumber,
           full_name: borrowerName.trim(),
           phone: cleanPhone,
           dob: '1988-06-15',
           gender: 'FEMALE',
-          address_line: address || (taluk ? `${taluk}, Karnataka` : 'Karnataka Rural Operational Zone'),
+          address_line: address || (cleanTaluk ? `${cleanTaluk}, Karnataka` : 'Karnataka Rural Operational Zone'),
+          village_taluk: cleanTaluk || null,
           pincode: '571428',
           state: 'Karnataka',
           consent_granted: true,
