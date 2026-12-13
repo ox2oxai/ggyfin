@@ -784,6 +784,7 @@ export default function SuperAdminItDashboard() {
   // Institution Profile & Branding Handlers
   const handleLogoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
@@ -798,6 +799,9 @@ export default function SuperAdminItDashboard() {
       setInstConfig((prev) => ({ ...prev, logoUrl: dataUrl }));
       notifySuccess('Logo uploaded! Click "Save Institution Profile & Branding" to apply platform-wide.');
     };
+    reader.onerror = () => {
+      notifyError('Failed to read logo file. Please select a valid PNG, JPG, SVG, or WEBP image.');
+    };
     reader.readAsDataURL(file);
   };
 
@@ -809,6 +813,7 @@ export default function SuperAdminItDashboard() {
 
   const handleQrFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
@@ -822,6 +827,9 @@ export default function SuperAdminItDashboard() {
       setQrPreview(dataUrl);
       setInstConfig((prev) => ({ ...prev, qrImageUrl: dataUrl }));
       notifySuccess('Official merchant QR image uploaded! Click "Save Institution Profile & Branding" to publish platform-wide.');
+    };
+    reader.onerror = () => {
+      notifyError('Failed to read QR image file. Please select a valid PNG, JPG, SVG, or WEBP image.');
     };
     reader.readAsDataURL(file);
   };

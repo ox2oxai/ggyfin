@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   LoanPurpose,
   LoanPurposeLabels,
@@ -60,6 +60,10 @@ import {
   OfflineQueueItem,
   QueuedCollectionReceipt
 } from '../../../lib/offline-sync';
+import {
+  processKycFile,
+  captureVideoFrameToDataUrl
+} from '../../../lib/kyc-capture';
 
 export default function FieldOfficerPage() {
   const [activeSubTab, setActiveSubTab] = useState<'ONBOARDING' | 'TRACKER' | 'COLLECTIONS'>('ONBOARDING');
@@ -76,6 +80,25 @@ export default function FieldOfficerPage() {
   const [principalAmount, setPrincipalAmount] = useState<number>(60000);
   const [tenureMonths, setTenureMonths] = useState<number>(12);
   const [consentGranted, setConsentGranted] = useState(false);
+
+  // KYC Selfie & Masked ID Proof Capture State
+  const [selfieDataUrl, setSelfieDataUrl] = useState<string>('');
+  const [selfieMeta, setSelfieMeta] = useState<{ approxKb: number } | null>(null);
+  const [selfieError, setSelfieError] = useState<string | null>(null);
+  const [isProcessingSelfie, setIsProcessingSelfie] = useState(false);
+  const [showCameraModal, setShowCameraModal] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraStreamReady, setCameraStreamReady] = useState(false);
+
+  const [idProofDataUrl, setIdProofDataUrl] = useState<string>('');
+  const [idProofMeta, setIdProofMeta] = useState<{ fileName: string; isPdf: boolean; approxKb: number } | null>(null);
+  const [idProofError, setIdProofError] = useState<string | null>(null);
+  const [isProcessingIdProof, setIsProcessingIdProof] = useState(false);
+
+  const selfieFileInputRef = useRef<HTMLInputElement | null>(null);
+  const idProofFileInputRef = useRef<HTMLInputElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
 
   // Status
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -202,14 +225,161 @@ export default function FieldOfficerPage() {
       window.removeEventListener('nbfc_config_updated', handleConfigUpdate);
       window.removeEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
       window.removeEventListener('storage', handleGatewayUpdate);
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+      }
     };
   }, []);
+
+  const stopCameraStream = () => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraStreamReady(false);
+  };
+
+  const closeCameraModal = () => {
+    stopCameraStream();
+    setShowCameraModal(false);
+    setCameraError(null);
+  };
+
+  const openSelfieCamera = async () => {
+    setSelfieError(null);
+    setCameraError(null);
+    setCameraStreamReady(false);
+    setShowCameraModal(true);
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Live browser camera is unavailable on this device. Use "Choose / Native Camera" below.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      mediaStreamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => {});
+        setCameraStreamReady(true);
+      }
+    } catch (err: any) {
+      const msg =
+        err?.name === 'NotAllowedError'
+          ? 'Camera permission was denied. Allow camera access or use "Choose / Native Camera" below.'
+          : err?.name === 'NotFoundError'
+          ? 'No camera device detected. Use "Choose / Native Camera" below to upload a selfie.'
+          : err?.message || 'Unable to start live camera. Use "Choose / Native Camera" below.';
+      setCameraError(msg);
+    }
+  };
+
+  const handleSnapSelfie = () => {
+    if (!videoRef.current || !cameraStreamReady) {
+      setCameraError('Camera stream is not ready yet. Please wait a moment or upload a photo.');
+      return;
+    }
+    try {
+      const { dataUrl, approxKb } = captureVideoFrameToDataUrl(videoRef.current);
+      setSelfieDataUrl(dataUrl);
+      setSelfieMeta({ approxKb });
+      setSelfieError(null);
+      closeCameraModal();
+    } catch (err: any) {
+      setCameraError(err?.message || 'Failed to capture selfie frame.');
+    }
+  };
+
+  const handleSelfieFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setSelfieError(null);
+    setIsProcessingSelfie(true);
+    try {
+      const res = await processKycFile(file, false);
+      setSelfieDataUrl(res.dataUrl);
+      setSelfieMeta({ approxKb: res.approxKb });
+      closeCameraModal();
+    } catch (err: any) {
+      setSelfieError(err?.message || 'Failed to process selfie image.');
+    } finally {
+      setIsProcessingSelfie(false);
+    }
+  };
+
+  const handleIdProofFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIdProofError(null);
+    setIsProcessingIdProof(true);
+    try {
+      const res = await processKycFile(file, true);
+      setIdProofDataUrl(res.dataUrl);
+      setIdProofMeta({ fileName: res.fileName, isPdf: res.isPdf, approxKb: res.approxKb });
+    } catch (err: any) {
+      setIdProofError(err?.message || 'Failed to process masked ID proof.');
+    } finally {
+      setIsProcessingIdProof(false);
+    }
+  };
 
   const currentLoanConfig = LoanPurposeLabels[loanPurpose];
   const calculatedEmi = calculateEMI(principalAmount, currentLoanConfig.defaultRate, tenureMonths);
 
+  const resetOnboardingForm = () => {
+    setFullName('');
+    setPhone('');
+    setDob('');
+    setGender(Gender.FEMALE);
+    setAddressLine('');
+    setPincode('');
+    setState('');
+    setAadhaarLast4('');
+    setConsentGranted(false);
+    setSelfieDataUrl('');
+    setSelfieMeta(null);
+    setSelfieError(null);
+    setIdProofDataUrl('');
+    setIdProofMeta(null);
+    setIdProofError(null);
+  };
+
   const handleSubmitApplication = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedName = fullName.trim();
+    if (!/^[a-zA-Z\s.'-]{2,70}$/.test(trimmedName)) {
+      alert('Customer Full Name must be 2 to 70 characters (letters, spaces, dots, apostrophes, hyphens only).');
+      return;
+    }
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      alert('Mobile number must be a valid 10-digit Indian mobile number starting with 6-9.');
+      return;
+    }
+    const cleanPincode = pincode.replace(/\D/g, '');
+    if (!/^\d{6}$/.test(cleanPincode)) {
+      alert('PIN Code must be exactly 6 digits.');
+      return;
+    }
+    const cleanAadhaarLast4 = aadhaarLast4.replace(/\D/g, '');
+    if (!/^\d{4}$/.test(cleanAadhaarLast4)) {
+      alert('UIDAI Compliance: Enter the exact last 4 digits of the Masked Aadhaar.');
+      return;
+    }
+    if (selfieError || idProofError) {
+      alert('Please resolve the KYC selfie or masked ID proof upload error before submitting.');
+      return;
+    }
     if (!consentGranted) {
       alert('DPDP Act statutory consent is required before submitting the application.');
       return;
@@ -226,10 +396,17 @@ export default function FieldOfficerPage() {
     } catch {}
 
     const payload = {
-      borrowerName: fullName.trim(),
-      phone: phone.trim(),
-      address: `${addressLine}, ${pincode}`,
-      maskedAadhaar: aadhaarLast4 ? `XXXX-XXXX-${aadhaarLast4}` : 'XXXX-XXXX-8421',
+      borrowerName: trimmedName,
+      phone: cleanPhone,
+      dob: dob || undefined,
+      gender,
+      address: `${addressLine.trim()}, ${cleanPincode}`,
+      pincode: cleanPincode,
+      state: state.trim(),
+      maskedAadhaar: `XXXX-XXXX-${cleanAadhaarLast4}`,
+      selfieDataUrl: selfieDataUrl || undefined,
+      idProofDataUrl: idProofDataUrl || undefined,
+      idProofFileName: idProofMeta?.fileName || undefined,
       product: currentLoanConfig.title,
       principal: principalAmount,
       interestRate: currentLoanConfig.defaultRate,
@@ -242,6 +419,7 @@ export default function FieldOfficerPage() {
     // If offline, enqueue directly without network call
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const queued = enqueueLoanApplication(payload);
+      resetOnboardingForm();
       setSubmitSuccess(true);
       setIsSubmitting(false);
       setOfflineQueue(getOfflineQueue());
@@ -277,6 +455,7 @@ export default function FieldOfficerPage() {
 
         // For 5xx or server-side transient failures, enqueue offline with explicit error attached
         const queued = enqueueLoanApplication(payload, errorMsg);
+        resetOnboardingForm();
         setSubmitSuccess(true);
         setIsSubmitting(false);
         setOfflineQueue(getOfflineQueue());
@@ -284,6 +463,7 @@ export default function FieldOfficerPage() {
         return;
       }
 
+      resetOnboardingForm();
       setIsSubmitting(false);
       setSubmitSuccess(true);
       fetchOfficerApplications();
@@ -291,6 +471,7 @@ export default function FieldOfficerPage() {
       console.warn('Network error during application submission, saving offline:', err);
       const networkErrMsg = err?.message || 'Network disconnected';
       const queued = enqueueLoanApplication(payload, networkErrMsg);
+      resetOnboardingForm();
       setIsSubmitting(false);
       setSubmitSuccess(true);
       setOfflineQueue(getOfflineQueue());
@@ -913,8 +1094,10 @@ export default function FieldOfficerPage() {
             <input
               type="text"
               required
+              maxLength={70}
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(e) => setFullName(e.target.value.replace(/[^a-zA-Z\s.'-]/g, ''))}
+              placeholder="e.g. Smt. Renukamma Siddaramaiah"
               className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 focus:ring-2 focus:ring-terracotta-500 outline-hidden"
             />
           </div>
@@ -924,10 +1107,12 @@ export default function FieldOfficerPage() {
             <input
               type="tel"
               required
+              maxLength={10}
               pattern="[6-9][0-9]{9}"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 focus:ring-2 focus:ring-terracotta-500 outline-hidden"
+              onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+              placeholder="9845012345"
+              className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 font-mono focus:ring-2 focus:ring-terracotta-500 outline-hidden"
             />
           </div>
 
@@ -972,9 +1157,11 @@ export default function FieldOfficerPage() {
               type="text"
               required
               maxLength={6}
+              pattern="[0-9]{6}"
               value={pincode}
-              onChange={(e) => setPincode(e.target.value)}
-              className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 focus:ring-2 focus:ring-terracotta-500 outline-hidden"
+              onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="571428"
+              className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 font-mono focus:ring-2 focus:ring-terracotta-500 outline-hidden"
             />
           </div>
 
@@ -983,8 +1170,10 @@ export default function FieldOfficerPage() {
             <input
               type="text"
               required
+              maxLength={60}
               value={state}
-              onChange={(e) => setState(e.target.value)}
+              onChange={(e) => setState(e.target.value.replace(/[<>{}]/g, ''))}
+              placeholder="Karnataka"
               className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 focus:ring-2 focus:ring-terracotta-500 outline-hidden"
             />
           </div>
@@ -1026,24 +1215,157 @@ export default function FieldOfficerPage() {
             </p>
           </div>
 
-          {/* Document Upload Simulation */}
+          {/* Live KYC Selfie & Masked ID Proof Capture */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-            <div className="border-2 border-dashed border-clay rounded-2xl p-4 text-center bg-sandstone-100/50 hover:bg-sandstone-100 transition-all cursor-pointer">
-              <Camera className="w-6 h-6 text-terracotta-500 mx-auto mb-2" />
-              <p className="text-xs font-bold text-forest-900">Capture Live Customer Selfie</p>
-              <p className="text-[10px] text-forest-800/60 mt-0.5">Will be AES-256-GCM encrypted in vault</p>
-              <span className="inline-block mt-2 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                ✓ Ready for Field Camera
-              </span>
+            {/* Capture Live Customer Selfie */}
+            <div className="border-2 border-dashed border-clay rounded-2xl p-4 text-center bg-sandstone-100/50 hover:bg-sandstone-100 transition-all flex flex-col justify-between">
+              <input
+                ref={selfieFileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="user"
+                onChange={handleSelfieFileSelected}
+                className="hidden"
+              />
+              {selfieDataUrl ? (
+                <div className="space-y-2">
+                  <img
+                    src={selfieDataUrl}
+                    alt="Captured customer selfie preview"
+                    className="w-24 h-24 object-cover rounded-2xl mx-auto border border-emerald-300 shadow-xs"
+                  />
+                  <p className="text-xs font-bold text-emerald-800">Customer Selfie Captured</p>
+                  <p className="text-[10px] text-emerald-700 font-medium">
+                    Ready for AES-256-GCM vault ({selfieMeta?.approxKb ?? 0} KB)
+                  </p>
+                  <div className="flex justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={openSelfieCamera}
+                      className="px-2.5 py-1 rounded-lg bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 text-[11px] font-bold cursor-pointer"
+                    >
+                      Retake
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelfieDataUrl('');
+                        setSelfieMeta(null);
+                        setSelfieError(null);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <button
+                    type="button"
+                    onClick={openSelfieCamera}
+                    disabled={isProcessingSelfie}
+                    className="w-full cursor-pointer disabled:opacity-50"
+                  >
+                    <Camera className="w-6 h-6 text-terracotta-500 mx-auto mb-2" />
+                    <p className="text-xs font-bold text-forest-900">
+                      {isProcessingSelfie ? 'Processing Selfie...' : 'Capture Live Customer Selfie'}
+                    </p>
+                    <p className="text-[10px] text-forest-800/60 mt-0.5">Will be AES-256-GCM encrypted in vault</p>
+                    <span className="inline-block mt-2 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                      ✓ Open Field Camera
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selfieFileInputRef.current?.click()}
+                    disabled={isProcessingSelfie}
+                    className="mt-2 block mx-auto text-[11px] font-semibold text-forest-800 underline hover:text-terracotta-600 cursor-pointer"
+                  >
+                    Or upload selfie photo
+                  </button>
+                </div>
+              )}
+              {selfieError && (
+                <p className="mt-2 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2 py-1">
+                  {selfieError}
+                </p>
+              )}
             </div>
 
-            <div className="border-2 border-dashed border-clay rounded-2xl p-4 text-center bg-sandstone-100/50 hover:bg-sandstone-100 transition-all cursor-pointer">
-              <Upload className="w-6 h-6 text-terracotta-500 mx-auto mb-2" />
-              <p className="text-xs font-bold text-forest-900">Scan Masked ID Proof</p>
-              <p className="text-[10px] text-forest-800/60 mt-0.5">Aadhaar card / Voter ID / Ration card</p>
-              <span className="inline-block mt-2 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                ✓ Ready for Field Scanner
-              </span>
+            {/* Scan Masked ID Proof */}
+            <div className="border-2 border-dashed border-clay rounded-2xl p-4 text-center bg-sandstone-100/50 hover:bg-sandstone-100 transition-all flex flex-col justify-between">
+              <input
+                ref={idProofFileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                capture="environment"
+                onChange={handleIdProofFileSelected}
+                className="hidden"
+              />
+              {idProofDataUrl ? (
+                <div className="space-y-2">
+                  {idProofMeta?.isPdf ? (
+                    <div className="w-24 h-24 rounded-2xl mx-auto border border-emerald-300 bg-emerald-50 flex flex-col items-center justify-center p-2">
+                      <FileCheck2 className="w-8 h-8 text-emerald-700" />
+                      <span className="text-[10px] font-bold text-emerald-800 mt-1">PDF Attached</span>
+                    </div>
+                  ) : (
+                    <img
+                      src={idProofDataUrl}
+                      alt="Scanned masked ID proof preview"
+                      className="w-32 h-24 object-cover rounded-2xl mx-auto border border-emerald-300 shadow-xs"
+                    />
+                  )}
+                  <p className="text-xs font-bold text-emerald-800 truncate px-2">
+                    {idProofMeta?.fileName || 'Masked ID Proof Attached'}
+                  </p>
+                  <p className="text-[10px] text-emerald-700 font-medium">
+                    Ready for AES-256-GCM vault ({idProofMeta?.approxKb ?? 0} KB)
+                  </p>
+                  <div className="flex justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => idProofFileInputRef.current?.click()}
+                      className="px-2.5 py-1 rounded-lg bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 text-[11px] font-bold cursor-pointer"
+                    >
+                      Replace
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIdProofDataUrl('');
+                        setIdProofMeta(null);
+                        setIdProofError(null);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => idProofFileInputRef.current?.click()}
+                  disabled={isProcessingIdProof}
+                  className="w-full cursor-pointer disabled:opacity-50"
+                >
+                  <Upload className="w-6 h-6 text-terracotta-500 mx-auto mb-2" />
+                  <p className="text-xs font-bold text-forest-900">
+                    {isProcessingIdProof ? 'Processing ID Proof...' : 'Scan Masked ID Proof'}
+                  </p>
+                  <p className="text-[10px] text-forest-800/60 mt-0.5">Aadhaar card / Voter ID / Ration card (JPG, PNG, PDF)</p>
+                  <span className="inline-block mt-2 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    ✓ Scan / Upload Document
+                  </span>
+                </button>
+              )}
+              {idProofError && (
+                <p className="mt-2 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg px-2 py-1">
+                  {idProofError}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -1437,6 +1759,80 @@ export default function FieldOfficerPage() {
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-terracotta-400' : ''}`} />
                   <span>{isSyncing ? 'Syncing...' : 'Sync Pending Items'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Live Selfie Camera Modal */}
+      {showCameraModal && (
+        <div className="fixed inset-0 bg-forest-950/75 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-sandstone-50 rounded-3xl p-5 max-w-md w-full border border-clay shadow-2xl space-y-4">
+            <div className="flex justify-between items-center border-b border-clay/60 pb-3">
+              <div className="flex items-center gap-2">
+                <Camera className="w-5 h-5 text-terracotta-600" />
+                <h3 className="font-bold text-sm text-forest-900">Capture Live Customer Selfie</h3>
+              </div>
+              <button
+                type="button"
+                onClick={closeCameraModal}
+                className="p-1.5 rounded-xl bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 cursor-pointer"
+                aria-label="Close camera modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {cameraError ? (
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+                <p className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>Camera Access Notice</span>
+                </p>
+                <p>{cameraError}</p>
+              </div>
+            ) : (
+              <div className="relative rounded-2xl overflow-hidden bg-forest-950 aspect-video flex items-center justify-center">
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="w-full h-full object-cover"
+                />
+                {!cameraStreamReady && (
+                  <div className="absolute inset-0 flex items-center justify-center text-xs text-sandstone-200 font-semibold">
+                    Starting camera preview...
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => selfieFileInputRef.current?.click()}
+                className="px-3 py-2 rounded-xl border border-clay bg-sandstone-100 hover:bg-sandstone-200 text-forest-900 text-xs font-bold cursor-pointer"
+              >
+                Choose / Native Camera
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={closeCameraModal}
+                  className="px-3 py-2 rounded-xl bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSnapSelfie}
+                  disabled={!cameraStreamReady || !!cameraError}
+                  className="px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                >
+                  <Camera className="w-4 h-4 text-terracotta-400" />
+                  <span>Snap Photo</span>
                 </button>
               </div>
             </div>

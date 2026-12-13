@@ -18,8 +18,15 @@ export interface QueuedLoanApplication {
   payload: {
     borrowerName: string;
     phone: string;
+    dob?: string;
+    gender?: string;
     address: string;
+    pincode?: string;
+    state?: string;
     maskedAadhaar: string;
+    selfieDataUrl?: string;
+    idProofDataUrl?: string;
+    idProofFileName?: string;
     product: string;
     principal: number;
     interestRate: number;

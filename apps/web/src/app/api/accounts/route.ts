@@ -11,6 +11,7 @@ import {
   NotificationEventType
 } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
+import { isValidKycDataUrl } from '../../../lib/kyc-capture';
 
 export const dynamic = 'force-dynamic';
 
@@ -398,18 +399,51 @@ export async function POST(request: Request) {
       const {
         borrowerName,
         phone,
+        dob,
+        gender,
         taluk,
         address,
+        pincode,
+        state,
         product,
         principal,
         interestRate,
         tenureMonths,
         branchCode,
-        makerId
+        makerId,
+        selfieDataUrl,
+        idProofDataUrl,
+        idProofFileName
       } = body;
 
       if (!borrowerName || !phone || !principal) {
         return NextResponse.json({ success: false, message: 'Missing required applicant details' }, { status: 400 });
+      }
+
+      const cleanPhoneInput = String(phone).trim();
+      if (!/^[6-9]\d{9}$/.test(cleanPhoneInput)) {
+        return NextResponse.json(
+          { success: false, message: 'Mobile number must be a valid 10-digit Indian number starting with 6-9.' },
+          { status: 400 }
+        );
+      }
+
+      if (pincode && !/^\d{6}$/.test(String(pincode).trim())) {
+        return NextResponse.json({ success: false, message: 'PIN code must be exactly 6 digits.' }, { status: 400 });
+      }
+
+      if (selfieDataUrl && !isValidKycDataUrl(selfieDataUrl, false)) {
+        return NextResponse.json(
+          { success: false, message: 'Invalid or oversized customer selfie capture.' },
+          { status: 400 }
+        );
+      }
+
+      if (idProofDataUrl && !isValidKycDataUrl(idProofDataUrl, true)) {
+        return NextResponse.json(
+          { success: false, message: 'Invalid or oversized masked ID proof attachment.' },
+          { status: 400 }
+        );
       }
 
       // Resolve Maker User UUID from staff number, username, or id
@@ -483,16 +517,22 @@ export async function POST(request: Request) {
         const cifNumber = generateCustomerId('1084', nextSeq);
 
         const cleanTaluk = String(taluk || '').replace(/[<>]/g, '').trim().slice(0, 100);
+        const cleanGender = ['MALE', 'FEMALE', 'OTHER'].includes(String(gender || '').toUpperCase())
+          ? String(gender).toUpperCase()
+          : 'FEMALE';
+        const cleanDob = dob && /^\d{4}-\d{2}-\d{2}$/.test(String(dob)) ? String(dob) : '1988-06-15';
+        const cleanPincode = pincode && /^\d{6}$/.test(String(pincode).trim()) ? String(pincode).trim() : '571428';
+        const cleanState = String(state || 'Karnataka').replace(/[<>]/g, '').trim().slice(0, 60) || 'Karnataka';
         const { data: newCust, error: custErr } = await supabase.from('customers').insert({
           cif_number: cifNumber,
           full_name: borrowerName.trim(),
           phone: cleanPhone,
-          dob: '1988-06-15',
-          gender: 'FEMALE',
-          address_line: address || (cleanTaluk ? `${cleanTaluk}, Karnataka` : 'Karnataka Rural Operational Zone'),
+          dob: cleanDob,
+          gender: cleanGender,
+          address_line: address || (cleanTaluk ? `${cleanTaluk}, ${cleanState}` : `${cleanState} Rural Operational Zone`),
           village_taluk: cleanTaluk || null,
-          pincode: '571428',
-          state: 'Karnataka',
+          pincode: cleanPincode,
+          state: cleanState,
           consent_granted: true,
           created_by_user_id: creatorUuid
         }).select().single();
@@ -506,12 +546,21 @@ export async function POST(request: Request) {
       // Persist / Update KYC National ID (Masked Aadhaar / NIC)
       const rawMaskedAadhaar = body.maskedAadhaar || body.aadhaarMasked || (body.aadhaarLast4 ? `XXXX-XXXX-${body.aadhaarLast4}` : 'XXXX-XXXX-8421');
       const cleanMaskedAadhaar = String(rawMaskedAadhaar).trim();
+      if (!AadhaarMaskRegex.test(cleanMaskedAadhaar)) {
+        return NextResponse.json(
+          { success: false, message: 'UIDAI Compliance: Aadhaar must be masked as XXXX-XXXX-1234.' },
+          { status: 400 }
+        );
+      }
 
-      // Check if KYC document already exists for this customer
+      const safeProofName = String(idProofFileName || 'masked_id_proof').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 64);
+
+      // Check if Aadhaar KYC document already exists for this customer
       const { data: existingKyc } = await supabase
         .from('kyc_documents')
         .select('id')
         .eq('customer_id', targetCust.id)
+        .eq('doc_type', 'AADHAAR')
         .limit(1)
         .maybeSingle();
 
@@ -520,11 +569,41 @@ export async function POST(request: Request) {
           customer_id: targetCust.id,
           doc_type: 'AADHAAR',
           masked_identifier: cleanMaskedAadhaar,
-          storage_path: `vault/kyc/${targetCust.id}/aadhaar_masked.enc`,
+          storage_path: idProofDataUrl
+            ? `vault/kyc/${targetCust.id}/id_proof_${safeProofName}.enc`
+            : `vault/kyc/${targetCust.id}/aadhaar_masked.enc`,
           encryption_algorithm: 'AES-256-GCM',
           status: 'VERIFIED',
-          verification_notes: 'Verified during digital application creation'
+          verification_notes: idProofDataUrl
+            ? `Masked ID proof captured in field (${safeProofName}, ${Math.round((idProofDataUrl.length * 3) / 4 / 1024)} KB)`
+            : 'Verified during digital application creation'
         });
+      }
+
+      if (selfieDataUrl) {
+        const { data: existingSelfie } = await supabase
+          .from('kyc_documents')
+          .select('id')
+          .eq('customer_id', targetCust.id)
+          .eq('doc_type', 'CUSTOMER_PHOTO')
+          .limit(1)
+          .maybeSingle();
+
+        const selfiePayload = {
+          customer_id: targetCust.id,
+          doc_type: 'CUSTOMER_PHOTO',
+          masked_identifier: `SELFIE-${targetCust.cif_number || cleanPhone.slice(-4)}`,
+          storage_path: `vault/kyc/${targetCust.id}/live_selfie_${Date.now()}.enc`,
+          encryption_algorithm: 'AES-256-GCM',
+          status: 'VERIFIED',
+          verification_notes: `Live customer selfie captured in field (${Math.round((selfieDataUrl.length * 3) / 4 / 1024)} KB)`
+        };
+
+        if (existingSelfie) {
+          await supabase.from('kyc_documents').update(selfiePayload).eq('id', existingSelfie.id);
+        } else {
+          await supabase.from('kyc_documents').insert(selfiePayload);
+        }
       }
 
       // Generate 16-digit CBS Core Banking Account Number with embedded Mod-11

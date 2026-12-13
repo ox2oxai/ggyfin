@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { validateKycFileMeta, isValidKycDataUrl } from '../kyc-capture';
 import {
   generateNextEmployeeNumber,
   isValidMobile,
@@ -622,6 +623,34 @@ const kycVaultSuite: TestSuite = {
         });
         const pass = validKyc.success && !unmaskedKyc.success;
         return { pass, details: 'UIDAI compliance: client-side 8-digit masking strictly enforced.' };
+      }
+    },
+    {
+      id: 'tc-kyc-04',
+      name: 'Validates KYC selfie & masked ID proof file metadata and data URLs',
+      category: 'KycVault',
+      execute: () => {
+        const validSelfieMeta = validateKycFileMeta({ name: 'selfie.jpg', type: 'image/jpeg', size: 120_000 }, false);
+        const rejectedSelfiePdf = validateKycFileMeta({ name: 'selfie.pdf', type: 'application/pdf', size: 50_000 }, false);
+        const validIdPdf = validateKycFileMeta({ name: 'aadhaar.pdf', type: 'application/pdf', size: 500_000 }, true);
+        const oversizedIdImg = validateKycFileMeta({ name: 'id.png', type: 'image/png', size: 6 * 1024 * 1024 }, true);
+        const validImgUrl = isValidKycDataUrl('data:image/jpeg;base64,/9j/4AAQSkZJRg==', false);
+        const rejectedScriptUrl = isValidKycDataUrl('data:text/html;base64,PHNjcmlwdD4=', true);
+
+        const pass =
+          validSelfieMeta.valid &&
+          !rejectedSelfiePdf.valid &&
+          validIdPdf.valid &&
+          !oversizedIdImg.valid &&
+          validImgUrl &&
+          !rejectedScriptUrl;
+
+        return {
+          pass,
+          details: pass
+            ? 'KYC selfie & masked ID proof MIME, size, and base64 Data URL guards verified.'
+            : `KYC capture validation failed: selfie=${validSelfieMeta.valid}, rejectPdfSelfie=${!rejectedSelfiePdf.valid}, idPdf=${validIdPdf.valid}, rejectOversize=${!oversizedIdImg.valid}, imgUrl=${validImgUrl}, rejectHtml=${!rejectedScriptUrl}.`
+        };
       }
     }
   ]

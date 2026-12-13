@@ -57,12 +57,21 @@ export default function LegacyImportModal({ isOpen, onClose, onSuccess }: Props)
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMsg('CSV file exceeds 5MB limit. Split the sheet into smaller batches.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (ev) => {
       setCsvText(String(ev.target?.result || ''));
+      setErrorMsg('');
       setPreview(null);
       setSummary(null);
+    };
+    reader.onerror = () => {
+      setErrorMsg('Failed to read CSV file from device. Please check file permissions.');
     };
     reader.readAsText(file);
   };
