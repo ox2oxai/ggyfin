@@ -42,6 +42,13 @@ export default function LoginPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetError, setResetError] = useState('');
 
+  // Forgot Password Request Modal State
+  const [isForgotModalOpen, setIsForgotModalOpen] = useState(false);
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [forgotReason, setForgotReason] = useState('');
+  const [forgotFeedback, setForgotFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [isForgotSubmitting, setIsForgotSubmitting] = useState(false);
+
   const routeByRole = (role: UserRole) => {
     switch (role) {
       case UserRole.SUPER_ADMIN_IT:
@@ -88,6 +95,13 @@ export default function LoginPage() {
       }
 
       const user = data.user;
+
+      if (data.mustResetPassword) {
+        setPendingUser(user);
+        setIsResetModalOpen(true);
+        setIsLoading(false);
+        return;
+      }
 
       // Successful Authentication: Establish staff session
       localStorage.setItem(
@@ -173,6 +187,33 @@ export default function LoginPage() {
       routeByRole(pendingUser.role);
     } catch {
       setResetError('Failed to update password. Please try again.');
+    }
+  };
+
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotFeedback(null);
+    setIsForgotSubmitting(true);
+
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identifier: forgotIdentifier.trim(),
+          reason: forgotReason.trim()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setForgotFeedback({ type: 'error', text: data.message || 'Unable to submit reset request.' });
+      } else {
+        setForgotFeedback({ type: 'success', text: data.message });
+      }
+    } catch {
+      setForgotFeedback({ type: 'error', text: 'Network error while submitting reset request.' });
+    } finally {
+      setIsForgotSubmitting(false);
     }
   };
 
@@ -303,9 +344,23 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
-                Password
-              </label>
+              <div className="flex justify-between items-center mb-1">
+                <label className="block text-xs font-bold text-slate-800">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotIdentifier(username.trim());
+                    setForgotReason('');
+                    setForgotFeedback(null);
+                    setIsForgotModalOpen(true);
+                  }}
+                  className="text-[11px] font-bold text-orange-600 hover:text-orange-700 hover:underline cursor-pointer"
+                >
+                  Forgot Password?
+                </button>
+              </div>
               <div className="relative rounded-xl">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
                   <KeyRound className="h-4 w-4" />
@@ -422,6 +477,81 @@ export default function LoginPage() {
                   className="w-full sm:w-2/3 py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-md transition-all text-center cursor-pointer min-h-[44px]"
                 >
                   Save Password &amp; Open Workspace &rarr;
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* FORGOT PASSWORD / IT-ASSISTED RESET REQUEST MODAL */}
+      {/* ======================================================== */}
+      {isForgotModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95">
+            <div className="text-center space-y-1">
+              <div className="w-12 h-12 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-2 font-bold shadow-xs">
+                <Shield className="w-6 h-6" />
+              </div>
+              <h3 className="text-lg font-black text-slate-950">Request Password Reset</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                For banking security, staff passwords are reset by the IT Super Admin with a one-time temporary password. Submit your identifier below to log a reset request.
+              </p>
+            </div>
+
+            {forgotFeedback && (
+              <div
+                className={`p-3 rounded-xl border text-xs font-medium ${
+                  forgotFeedback.type === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-red-50 border-red-200 text-red-800'
+                }`}
+              >
+                {forgotFeedback.text}
+              </div>
+            )}
+
+            <form onSubmit={handleForgotPasswordSubmit} className="space-y-4 text-xs font-bold">
+              <div>
+                <label className="block text-slate-800 mb-1">Staff Identifier (Username, ID, or Email)</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Enter username, staff ID, or email"
+                  maxLength={80}
+                  value={forgotIdentifier}
+                  onChange={(e) => setForgotIdentifier(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono font-normal focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-800 mb-1">Reason / Contact Note (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Locked out, please send temporary password"
+                  maxLength={240}
+                  value={forgotReason}
+                  onChange={(e) => setForgotReason(e.target.value)}
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-normal focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+
+              <div className="pt-2 flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsForgotModalOpen(false)}
+                  className="w-full sm:w-1/3 py-3 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs rounded-xl transition-all text-center cursor-pointer min-h-[44px]"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={isForgotSubmitting || !forgotIdentifier.trim()}
+                  className="w-full sm:w-2/3 py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-md transition-all text-center cursor-pointer min-h-[44px] disabled:opacity-50"
+                >
+                  {isForgotSubmitting ? 'Submitting...' : 'Submit Reset Request'}
                 </button>
               </div>
             </form>

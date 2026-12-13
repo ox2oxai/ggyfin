@@ -933,7 +933,7 @@ export default function SuperAdminItDashboard() {
     notifySuccess(`Staff account '${user.username}' has been deprovisioned.`);
   };
 
-  const handleResetUserPassword = (userId: string) => {
+  const handleResetUserPassword = async (userId: string) => {
     const user = staffList.find((u) => u.id === userId);
     if (!user) return;
 
@@ -943,35 +943,55 @@ export default function SuperAdminItDashboard() {
     }
 
     const generatedTempPassword = `GGY#Temp${Math.floor(100000 + Math.random() * 900000)}!`;
-    const updated = staffList.map((u) =>
-      u.id === userId
-        ? { ...u, password: generatedTempPassword, mustResetPassword: true }
-        : u
-    );
-    persistStaffList(updated);
 
-    setLastProvisionedInvite({
-      staffNumber: user.staffNumber || '202010',
-      username: user.username,
-      fullName: user.fullName,
-      role: user.role,
-      branchCode: user.branchCode,
-      temporaryPassword: generatedTempPassword
-    });
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identifier: user.username,
+          newPassword: generatedTempPassword,
+          mustResetPassword: true
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        notifyError(data.message || `Failed to reset password for '${user.username}'.`);
+        return;
+      }
 
-    appendAuditEvent({
-      category: 'INTENDED_ADMIN_UPDATE',
-      action: 'PASSWORD_RESET_ISSUED',
-      actorStaffNumber: '202010',
-      actorUsername: 'it_superadmin',
-      actorRole: 'SUPER_ADMIN_IT',
-      target: user.staffNumber || user.username,
-      details: `Temporary password generated and forced password reset flagged for ${user.username}`
-    });
+      const updated = staffList.map((u) =>
+        u.id === userId
+          ? { ...u, mustResetPassword: true }
+          : u
+      );
+      persistStaffList(updated);
 
-    notifySuccess(
-      `Temporary credentials reissued for '${user.username}'. Please copy the updated invite text above and send it securely.`
-    );
+      setLastProvisionedInvite({
+        staffNumber: user.staffNumber || '202010',
+        username: user.username,
+        fullName: user.fullName,
+        role: user.role,
+        branchCode: user.branchCode,
+        temporaryPassword: generatedTempPassword
+      });
+
+      appendAuditEvent({
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'PASSWORD_RESET_ISSUED',
+        actorStaffNumber: '202010',
+        actorUsername: 'it_superadmin',
+        actorRole: 'SUPER_ADMIN_IT',
+        target: user.staffNumber || user.username,
+        details: `Temporary password generated and forced password reset flagged for ${user.username}`
+      });
+
+      notifySuccess(
+        `Temporary credentials reissued for '${user.username}'. Please copy the updated invite text above and send it securely.`
+      );
+    } catch {
+      notifyError(`Network error while resetting password for '${user.username}'.`);
+    }
   };
 
   const handleEditStaff = (user: StaffUser) => {

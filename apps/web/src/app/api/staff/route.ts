@@ -94,6 +94,7 @@ export async function POST(request: Request) {
           role: item.role,
           branch_code: item.branchCode || '2020',
           is_active: item.isActive !== false,
+          ...(typeof item.mustResetPassword === 'boolean' ? { must_reset_password: item.mustResetPassword } : {}),
           updated_at: new Date().toISOString()
         });
       }

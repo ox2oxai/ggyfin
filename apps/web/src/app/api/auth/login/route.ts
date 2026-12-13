@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     // Query user by username, numeric staff_number, or institutional email
     const { data: user, error } = await supabase
       .from('users')
-      .select('id, staff_number, username, full_name, email, phone, password_hash, role, branch_code, is_active')
+      .select('id, staff_number, username, full_name, email, phone, password_hash, role, branch_code, is_active, must_reset_password')
       .or(`username.ilike.${identifier},staff_number.eq.${identifier},email.ilike.${identifier}`)
       .limit(1)
       .maybeSingle();
@@ -136,7 +136,7 @@ export async function POST(request: Request) {
         role: user.role,
         branchCode: user.branch_code || '2020'
       },
-      mustResetPassword: false
+      mustResetPassword: Boolean(user.must_reset_password)
     }, { headers: NO_CACHE_HEADERS });
 
     return attachStaffSessionCookie(res, token);

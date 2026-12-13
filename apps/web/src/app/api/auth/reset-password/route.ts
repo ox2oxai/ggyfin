@@ -16,9 +16,11 @@ export async function POST(request: Request) {
     const auth = requireStaffSession(request);
     if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
-    const identifier = String(body.identifier || body.username || '').trim().toLowerCase();
+    const rawIdentifier = String(body.identifier || body.username || '').trim().toLowerCase();
+    const identifier = rawIdentifier.replace(/[^a-z0-9@._+-]/g, '');
     const currentPassword = String(body.currentPassword || '');
     const newPassword = String(body.newPassword || '');
+    const requestedMustReset = body.mustResetPassword !== false;
 
     if (!identifier || !newPassword) {
       return NextResponse.json(
@@ -46,13 +48,6 @@ export async function POST(request: Request) {
       );
     }
 
-    if (currentPassword && currentPassword === newPassword) {
-      return NextResponse.json(
-        { success: false, message: 'Your new confidential password must be different from your current password.' },
-        { status: 400, headers: NO_CACHE_HEADERS }
-      );
-    }
-
     const supabase = getSupabaseAdminClient();
 
     // Query user by username, staff number, or email
@@ -70,8 +65,33 @@ export async function POST(request: Request) {
       );
     }
 
-    // If current password provided, verify it
-    if (currentPassword) {
+    const isSelf =
+      auth.session.userId === user.id ||
+      auth.session.username.toLowerCase() === String(user.username || '').toLowerCase();
+    const isSuperAdmin = auth.session.role === 'SUPER_ADMIN_IT';
+
+    if (!isSelf && !isSuperAdmin) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden: Only IT Super Admin can reset another staff member password.' },
+        { status: 403, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (!isSelf && user.role === 'SUPER_ADMIN_IT') {
+      return NextResponse.json(
+        { success: false, message: 'Security Guard: Primary Super Admin IT password cannot be reset by another user.' },
+        { status: 403, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    // Self-service password rotation always requires current password verification
+    if (isSelf) {
+      if (!currentPassword) {
+        return NextResponse.json(
+          { success: false, message: 'Current password is required to rotate your own password.' },
+          { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
       const match = await bcrypt.compare(currentPassword, user.password_hash || '');
       if (!match) {
         return NextResponse.json(
@@ -79,16 +99,24 @@ export async function POST(request: Request) {
           { status: 401, headers: NO_CACHE_HEADERS }
         );
       }
+      if (currentPassword === newPassword) {
+        return NextResponse.json(
+          { success: false, message: 'Your new confidential password must be different from your current password.' },
+          { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
     }
 
     // Cryptographically hash new password
     const newPasswordHash = await bcrypt.hash(newPassword, 10);
+    const nextMustReset = isSelf ? false : requestedMustReset;
 
-    // Update password_hash in Supabase
+    // Update password_hash and must_reset_password in Supabase
     const { error: updErr } = await supabase
       .from('users')
       .update({
         password_hash: newPasswordHash,
+        must_reset_password: nextMustReset,
         updated_at: new Date().toISOString()
       })
       .eq('id', user.id);
@@ -103,16 +131,21 @@ export async function POST(request: Request) {
 
     // Record audit log
     await supabase.from('audit_logs').insert({
-      action: 'PASSWORD_RESET_COMPLETED',
+      action: isSelf ? 'PASSWORD_RESET_COMPLETED' : 'PASSWORD_RESET_ISSUED',
       entity_type: 'STAFF_USER',
       entity_id: user.staff_number || user.username,
-      user_id: user.id,
+      user_id: auth.session.userId,
       category: 'INTENDED_ADMIN_UPDATE',
       payload_after: {
-        userRole: user.role,
-        actorUsername: user.username,
-        actorStaffNumber: user.staff_number,
-        details: `Confidential password rotated by staff member @${user.username}`
+        userRole: auth.session.role,
+        actorUsername: auth.session.username,
+        actorStaffNumber: auth.session.staffNumber,
+        targetUsername: user.username,
+        targetStaffNumber: user.staff_number,
+        mustResetPassword: nextMustReset,
+        details: isSelf
+          ? `Confidential password rotated by staff member @${user.username}`
+          : `Temporary password issued by @${auth.session.username} for @${user.username}`
       },
       ip_address: '127.0.0.1'
     });

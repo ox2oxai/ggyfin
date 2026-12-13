@@ -36,6 +36,7 @@ export const users = pgTable('users', {
   role: userRoleEnum('role').notNull(),
   branchCode: varchar('branch_code', { length: 20 }).notNull(),
   isActive: boolean('is_active').default(true).notNull(),
+  mustResetPassword: boolean('must_reset_password').default(false).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
 });
