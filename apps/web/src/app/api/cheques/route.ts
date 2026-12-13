@@ -16,14 +16,15 @@ const NO_CACHE = {
 };
 
 async function resolveUserUuid(supabase: any, staffOrId?: string | null): Promise<string | null> {
-  if (!staffOrId) return null;
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(staffOrId)) {
-    return staffOrId;
+  const clean = String(staffOrId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!clean) return null;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean)) {
+    return clean;
   }
   const { data } = await supabase
     .from('users')
     .select('id')
-    .or(`staff_number.eq.${staffOrId},username.ilike.${staffOrId}`)
+    .or(`staff_number.eq.${clean},username.ilike.${clean}`)
     .limit(1)
     .maybeSingle();
   return data?.id || null;
@@ -99,6 +100,13 @@ export async function POST(request: Request) {
         );
       }
 
+      if (Number(startLeafNo) > Number(endLeafNo)) {
+        return NextResponse.json(
+          { success: false, message: 'Start leaf number must be less than or equal to End leaf number.' },
+          { status: 400 }
+        );
+      }
+
       const { data, error } = await supabase
         .from('cheque_books')
         .insert({
@@ -138,20 +146,43 @@ export async function POST(request: Request) {
       const p = parsed.data;
       const expiryDate = computeChequeExpiryDate(p.issuedDate);
 
+      if (p.chequeBookId) {
+        const { data: book, error: bookErr } = await supabase
+          .from('cheque_books')
+          .select('id, status, start_leaf_no, end_leaf_no')
+          .eq('id', p.chequeBookId)
+          .single();
+        if (bookErr || !book) {
+          return NextResponse.json({ success: false, message: 'Selected cheque book not found.' }, { status: 404 });
+        }
+        if (book.status !== 'ACTIVE') {
+          return NextResponse.json({ success: false, message: `Cheque book is ${book.status}, not ACTIVE.` }, { status: 400 });
+        }
+        const leaf = Number(p.chequeNumber);
+        if (leaf < Number(book.start_leaf_no) || leaf > Number(book.end_leaf_no)) {
+          return NextResponse.json(
+            { success: false, message: `Cheque #${p.chequeNumber} is outside book range (${book.start_leaf_no} - ${book.end_leaf_no}).` },
+            { status: 400 }
+          );
+        }
+      }
+
       // Optional link by account number / legacy account number
       let resolvedAccountId: string | null = p.accountId || null;
       let resolvedCustomerId: string | null = p.customerId || null;
       if (!resolvedAccountId && body.accountRef) {
-        const ref = String(body.accountRef).trim();
-        const { data: acc } = await supabase
-          .from('accounts')
-          .select('id, customer_id')
-          .or(`account_number.eq.${ref},legacy_account_number.eq.${ref}`)
-          .limit(1)
-          .maybeSingle();
-        if (acc) {
-          resolvedAccountId = acc.id;
-          resolvedCustomerId = acc.customer_id;
+        const ref = String(body.accountRef).trim().replace(/[^a-zA-Z0-9_-]/g, '');
+        if (ref) {
+          const { data: acc } = await supabase
+            .from('accounts')
+            .select('id, customer_id')
+            .or(`account_number.eq.${ref},legacy_account_number.eq.${ref}`)
+            .limit(1)
+            .maybeSingle();
+          if (acc) {
+            resolvedAccountId = acc.id;
+            resolvedCustomerId = acc.customer_id;
+          }
         }
       }
 
@@ -214,9 +245,16 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'Cheque not found' }, { status: 404 });
       }
 
-      if (action === 'AUTHORIZE_CHEQUE' && existing.maker_user_id === checkerUuid) {
+      if (!['ISSUED', 'PRESENTED'].includes(existing.status)) {
         return NextResponse.json(
-          { success: false, message: 'RBI Four-Eyes Violation: Maker cannot authorize their own issued cheque.' },
+          { success: false, message: `Cannot perform ${action}: cheque is already ${existing.status}.` },
+          { status: 409 }
+        );
+      }
+
+      if ((action === 'AUTHORIZE_CHEQUE' || action === 'MARK_CLEARED') && existing.maker_user_id === checkerUuid) {
+        return NextResponse.json(
+          { success: false, message: 'RBI Four-Eyes Violation: Maker cannot authorize or clear their own issued cheque.' },
           { status: 403 }
         );
       }
@@ -228,7 +266,7 @@ export async function POST(request: Request) {
         updates.status = 'CLEARED';
         updates.cleared_date = body.clearedDate || new Date().toISOString().slice(0, 10);
         updates.bank_clearing_ref = body.bankClearingRef || `CTS-${Date.now()}`;
-        if (!existing.authorized_by_user_id && existing.maker_user_id !== checkerUuid) {
+        if (!existing.authorized_by_user_id) {
           updates.authorized_by_user_id = checkerUuid;
         }
       } else if (action === 'STOP_PAYMENT') {
@@ -243,11 +281,18 @@ export async function POST(request: Request) {
         .from('issued_cheques')
         .update(updates)
         .eq('id', chequeId)
+        .eq('status', existing.status)
         .select()
-        .single();
+        .maybeSingle();
 
       if (updErr) {
         return NextResponse.json({ success: false, message: updErr.message }, { status: 500 });
+      }
+      if (!updated) {
+        return NextResponse.json(
+          { success: false, message: 'Concurrent modification detected on this cheque. Please refresh and retry.' },
+          { status: 409 }
+        );
       }
 
       await supabase.from('audit_logs').insert({

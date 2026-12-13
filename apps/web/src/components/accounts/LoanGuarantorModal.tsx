@@ -19,6 +19,7 @@ interface Props {
 export default function LoanGuarantorModal({ isOpen, loanAccountId, accountNumber, borrowerName, onClose }: Props) {
   const [guarantors, setGuarantors] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
@@ -74,20 +75,32 @@ export default function LoanGuarantorModal({ isOpen, loanAccountId, accountNumbe
       return;
     }
 
-    const res = await fetch('/api/loans/guarantors', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      setErrorMsg(data.message || 'Failed to attach guarantor.');
-      return;
-    }
+    if (submitting) return;
+    setSubmitting(true);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch('/api/loans/guarantors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'Failed to attach guarantor.');
+        return;
+      }
 
-    setSuccessMsg(data.message);
-    setForm({ fullName: '', mobileNumber: '', relationship: 'Neighbor / Co-Member', addressLine: '', dpdpConsent: true });
-    await loadGuarantors();
+      setSuccessMsg(data.message);
+      setForm({ fullName: '', mobileNumber: '', relationship: 'Neighbor / Co-Member', addressLine: '', dpdpConsent: true });
+      await loadGuarantors();
+    } catch (err: any) {
+      setErrorMsg(err?.name === 'AbortError' ? 'Request timed out on slow network.' : 'Network error attaching guarantor.');
+    } finally {
+      clearTimeout(timer);
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -179,7 +192,9 @@ export default function LoanGuarantorModal({ isOpen, loanAccountId, accountNumbe
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={onClose} className="rounded-xl border border-clay px-4 py-2 text-xs font-bold">Close</button>
-            <button type="submit" className="rounded-xl bg-terracotta-500 px-5 py-2 text-xs font-bold text-white">Attach Guarantor</button>
+            <button type="submit" disabled={submitting} className="rounded-xl bg-terracotta-500 px-5 py-2 text-xs font-bold text-white disabled:opacity-50">
+              {submitting ? 'Attaching...' : 'Attach Guarantor'}
+            </button>
           </div>
         </form>
       </div>

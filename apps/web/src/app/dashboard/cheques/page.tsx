@@ -23,6 +23,7 @@ export default function ChequesPage() {
   const [chequeBooks, setChequeBooks] = useState<any[]>([]);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -99,42 +100,60 @@ export default function ChequesPage() {
       return;
     }
 
-    const res = await fetch('/api/cheques', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'ISSUE_CHEQUE',
-        payload,
-        accountRef: chequeForm.accountRef,
-        makerId: getActiveStaffId()
-      })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      setErrorMsg(data.message || 'Failed to issue cheque.');
-      return;
+    if (submitting) return;
+    setSubmitting(true);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch('/api/cheques', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          action: 'ISSUE_CHEQUE',
+          payload,
+          accountRef: chequeForm.accountRef,
+          makerId: getActiveStaffId()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'Failed to issue cheque.');
+        return;
+      }
+      setToast(data.message);
+      setShowIssueModal(false);
+      await fetchRegister();
+    } catch (err: any) {
+      setErrorMsg(err?.name === 'AbortError' ? 'Request timed out on slow network. Refresh before retrying.' : 'Network error issuing cheque.');
+    } finally {
+      clearTimeout(timer);
+      setSubmitting(false);
     }
-    setToast(data.message);
-    setShowIssueModal(false);
-    await fetchRegister();
   };
 
   const handleCreateBook = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    const res = await fetch('/api/cheques', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'CREATE_CHEQUE_BOOK', ...bookForm })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      setErrorMsg(data.message || 'Failed to register cheque book.');
-      return;
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/cheques', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'CREATE_CHEQUE_BOOK', ...bookForm })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.message || 'Failed to register cheque book.');
+        return;
+      }
+      setToast(data.message);
+      setShowBookModal(false);
+      await fetchRegister();
+    } finally {
+      setSubmitting(false);
     }
-    setToast(data.message);
-    setShowBookModal(false);
-    await fetchRegister();
   };
 
   const handleChequeAction = async (chequeId: string, action: 'AUTHORIZE_CHEQUE' | 'MARK_CLEARED' | 'STOP_PAYMENT') => {
@@ -297,6 +316,23 @@ export default function ChequesPage() {
               <h3 className="text-base font-extrabold text-forest-900">Issue New Cheque</h3>
               <button type="button" onClick={() => setShowIssueModal(false)}><X className="h-5 w-5" /></button>
             </div>
+            {chequeBooks.length > 0 && (
+              <div>
+                <label className="block text-xs font-bold">Cheque Book (Optional)</label>
+                <select
+                  value={chequeForm.chequeBookId}
+                  onChange={(e) => setChequeForm({ ...chequeForm, chequeBookId: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-clay px-3 py-2 text-sm"
+                >
+                  <option value="">-- Unlinked / Standalone Leaf --</option>
+                  {chequeBooks.filter((b) => b.status === 'ACTIVE').map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.bank_name} ({b.start_leaf_no} - {b.end_leaf_no})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold">Cheque No (5-6 digits)*</label>
@@ -376,7 +412,9 @@ export default function ChequesPage() {
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setShowIssueModal(false)} className="rounded-xl border border-clay px-4 py-2 text-xs font-bold">Cancel</button>
-              <button type="submit" className="rounded-xl bg-terracotta-500 px-5 py-2 text-xs font-bold text-white">Issue Cheque</button>
+              <button type="submit" disabled={submitting} className="rounded-xl bg-terracotta-500 px-5 py-2 text-xs font-bold text-white disabled:opacity-50">
+                {submitting ? 'Issuing...' : 'Issue Cheque'}
+              </button>
             </div>
           </form>
         </div>

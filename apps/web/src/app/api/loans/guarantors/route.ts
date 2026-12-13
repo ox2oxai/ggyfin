@@ -69,6 +69,44 @@ export async function POST(request: Request) {
     const supabase = getSupabaseAdminClient();
     const p = parsed.data;
 
+    // Verify loan account exists, is not closed, and prevent borrower self-guarantee
+    const { data: loanAcc, error: loanErr } = await supabase
+      .from('accounts')
+      .select('id, status, customers ( id, phone )')
+      .eq('id', p.loanAccountId)
+      .single();
+
+    if (loanErr || !loanAcc) {
+      return NextResponse.json({ success: false, message: 'Loan account not found.' }, { status: 404 });
+    }
+    if (loanAcc.status === 'CLOSED') {
+      return NextResponse.json({ success: false, message: 'Cannot attach guarantor to a CLOSED account.' }, { status: 400 });
+    }
+    const borrowerCust = Array.isArray((loanAcc as any).customers) ? (loanAcc as any).customers[0] : (loanAcc as any).customers;
+    if (borrowerCust?.phone === p.mobileNumber) {
+      return NextResponse.json(
+        { success: false, message: 'Borrower cannot act as their own guarantor.' },
+        { status: 400 }
+      );
+    }
+
+    // Prevent duplicate active guarantor on the same loan
+    const { data: dupGuarantor } = await supabase
+      .from('loan_guarantors')
+      .select('id')
+      .eq('loan_account_id', p.loanAccountId)
+      .eq('mobile_number', p.mobileNumber)
+      .eq('is_active', true)
+      .limit(1)
+      .maybeSingle();
+
+    if (dupGuarantor) {
+      return NextResponse.json(
+        { success: false, message: 'This guarantor mobile number is already attached to this loan.' },
+        { status: 409 }
+      );
+    }
+
     // Auto-link if guarantor is already an existing CIF customer
     const { data: existingCust } = await supabase
       .from('customers')
