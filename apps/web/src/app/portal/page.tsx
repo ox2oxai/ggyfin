@@ -1009,7 +1009,7 @@ export default function BorrowerPortalPage() {
       {/* NOC MODAL */}
       {showNocModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-sandstone-50 max-w-lg w-full rounded-3xl p-6 sm:p-8 border-2 border-forest-900 shadow-2xl space-y-5">
+          <div className="bg-sandstone-50 max-w-lg w-full rounded-3xl p-6 sm:p-8 border-2 border-forest-900 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="text-center border-b-2 border-forest-900 pb-3">
               <span className="text-[10px] uppercase font-mono tracking-widest text-terracotta-600 block">
                 GGY FINANCE LIMITED • RURAL CORE BANKING
@@ -1082,7 +1082,7 @@ export default function BorrowerPortalPage() {
       {/* e-NACH REGISTRATION MODAL */}
       {showMandateModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-sandstone-50 max-w-md w-full rounded-3xl p-6 sm:p-8 border-2 border-forest-900 shadow-2xl space-y-4">
+          <div className="bg-sandstone-50 max-w-md w-full rounded-3xl p-6 sm:p-8 border-2 border-forest-900 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-clay pb-3">
               <div>
                 <h4 className="font-black text-base text-forest-900 flex items-center gap-2">

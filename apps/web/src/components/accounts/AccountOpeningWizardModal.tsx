@@ -267,7 +267,7 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
         </div>
 
         {/* Stepper */}
-        <div className="grid grid-cols-5 gap-1 border-b border-slate-200 bg-white px-6 py-3">
+        <div className="flex overflow-x-auto sm:grid sm:grid-cols-5 gap-2 sm:gap-1 border-b border-slate-200 bg-white px-4 sm:px-6 py-3">
           {STEPS.map((label, idx) => (
             <button
               key={label}

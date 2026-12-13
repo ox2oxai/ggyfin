@@ -171,7 +171,7 @@ export default function LegacyImportModal({ isOpen, onClose, onSuccess }: Props)
           )}
 
           {preview && (
-            <div className="max-h-56 overflow-y-auto rounded-xl border border-slate-200">
+            <div className="max-h-56 overflow-y-auto overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600">
                   <tr>

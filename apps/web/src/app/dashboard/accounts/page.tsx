@@ -737,7 +737,7 @@ export default function AccountsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block font-bold text-forest-900 mb-1">Sanction (₹)</label>
                   <input
@@ -806,7 +806,7 @@ export default function AccountsPage() {
       {/* SUSPEND MODAL */}
       {showSuspendModal && selectedAccount && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-sandstone-50 rounded-3xl border border-clay max-w-md w-full p-6 shadow-2xl space-y-4">
+          <div className="bg-sandstone-50 rounded-3xl border border-clay max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <h3 className="font-extrabold text-base text-red-700 flex items-center gap-2">
               <Ban className="w-5 h-5 text-red-600" />
               <span>{t.suspendModalTitle}</span>
@@ -850,7 +850,7 @@ export default function AccountsPage() {
       {/* CLOSE LOAN MODAL */}
       {showCloseModal && selectedAccount && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-sandstone-50 rounded-3xl border border-clay max-w-md w-full p-6 shadow-2xl space-y-4">
+          <div className="bg-sandstone-50 rounded-3xl border border-clay max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <h3 className="font-extrabold text-base text-forest-900 flex items-center gap-2">
               <FileCheck2 className="w-5 h-5 text-terracotta-600" />
               <span>Close Loan Account (Dual-Control)</span>
@@ -904,7 +904,7 @@ export default function AccountsPage() {
       {/* NOC CERTIFICATE MODAL */}
       {showNocModal && selectedAccount && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-sandstone-50 rounded-3xl border-2 border-forest-900 max-w-lg w-full p-8 shadow-2xl space-y-5">
+          <div className="bg-sandstone-50 rounded-3xl border-2 border-forest-900 max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="text-center border-b-2 border-forest-900/20 pb-4">
               <p className="text-xs uppercase font-extrabold tracking-widest text-terracotta-600">
                 GGY Finance • Institutional Credit Certificate
@@ -954,7 +954,7 @@ export default function AccountsPage() {
       {/* DELETE / RETENTION NOTICE MODAL */}
       {showDeleteModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-sandstone-50 rounded-3xl border border-clay max-w-md w-full p-6 shadow-2xl space-y-4">
+          <div className="bg-sandstone-50 rounded-3xl border border-clay max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <h3 className="font-extrabold text-base text-forest-900 flex items-center gap-2">
               <Shield className="w-5 h-5 text-terracotta-600" />
               <span>{t.deleteModalTitle}</span>

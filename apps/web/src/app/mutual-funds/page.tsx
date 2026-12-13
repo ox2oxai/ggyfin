@@ -648,7 +648,7 @@ export default function MutualFundsPage() {
                     </div>
 
                     {/* Performance & NAV Metrics Strip */}
-                    <div className="bg-slate-50/90 p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 grid grid-cols-4 gap-2 text-center divide-x divide-slate-200/60">
+                    <div className="bg-slate-50/90 p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-2 text-center sm:divide-x divide-slate-200/60">
                       <div>
                         <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">{t.latestNavLabel}</p>
                         <p className="text-sm sm:text-base font-black text-slate-950 font-mono tabular-nums mt-0.5">

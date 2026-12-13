@@ -165,8 +165,39 @@ interface AuditEvent {
 
 const DEFAULT_SUPER_ADMIN_STAFF: StaffUser[] = DEFAULT_STAFF_DIRECTORY as StaffUser[];
 
+type ItAdminTabKey = 'staff' | 'institution' | 'schemes' | 'branches' | 'gateways' | 'telemetry' | 'mutual-funds' | 'borrowers' | 'regression' | 'db-security';
+const VALID_IT_ADMIN_TABS: ItAdminTabKey[] = ['staff', 'institution', 'schemes', 'branches', 'gateways', 'telemetry', 'mutual-funds', 'borrowers', 'regression', 'db-security'];
+
 export default function SuperAdminItDashboard() {
-  const [activeTab, setActiveTab] = useState<'staff' | 'institution' | 'schemes' | 'branches' | 'gateways' | 'telemetry' | 'mutual-funds' | 'borrowers' | 'regression' | 'db-security'>('institution');
+  const [activeTab, setActiveTab] = useState<ItAdminTabKey>('institution');
+
+  useEffect(() => {
+    const syncTabFromUrl = () => {
+      const param = new URLSearchParams(window.location.search).get('tab') as ItAdminTabKey | null;
+      if (param && VALID_IT_ADMIN_TABS.includes(param)) {
+        setActiveTab(param);
+      }
+    };
+    const handleCustomTab = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail as ItAdminTabKey;
+      if (detail && VALID_IT_ADMIN_TABS.includes(detail)) {
+        setActiveTab(detail);
+      }
+    };
+    syncTabFromUrl();
+    window.addEventListener('popstate', syncTabFromUrl);
+    window.addEventListener('ggy_it_admin_tab', handleCustomTab);
+    return () => {
+      window.removeEventListener('popstate', syncTabFromUrl);
+      window.removeEventListener('ggy_it_admin_tab', handleCustomTab);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'mutual-funds') loadMfSyncStatus();
+    if (activeTab === 'borrowers') fetchBorrowers();
+    if (activeTab === 'regression') loadRegressionCatalog();
+  }, [activeTab]);
   
   // Regression Test Suite & Test Data Isolation State
   const [regressionCatalog, setRegressionCatalog] = useState<any[]>([]);
@@ -1356,136 +1387,27 @@ export default function SuperAdminItDashboard() {
         </div>
       )}
 
-      {/* Executive Segmented Navigation Menu Bar */}
-      <div className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-1 overflow-x-auto text-xs font-bold">
-        <button
-          onClick={() => setActiveTab('institution')}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
-            activeTab === 'institution'
-              ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-xs font-black'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <Building2 className="w-4 h-4" />
-          <span>Institution &amp; Branding</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('staff')}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
-            activeTab === 'staff'
-              ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-xs font-black'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Staff Directory ({staffList.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('schemes')}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
-            activeTab === 'schemes'
-              ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-xs font-black'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <Layers className="w-4 h-4" />
-          <span>Credit Schemes ({schemesList.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('branches')}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
-            activeTab === 'branches'
-              ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-xs font-black'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <Building2 className="w-4 h-4" />
-          <span>Branch SOLs ({branchesList.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('gateways')}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
-            activeTab === 'gateways'
-              ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-xs font-black'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <Settings className="w-4 h-4" />
-          <span>Technical Gateways</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('telemetry')}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
-            activeTab === 'telemetry'
-              ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-xs font-black'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <Activity className="w-4 h-4" />
-          <span>Audit &amp; Governance ({auditEvents.length})</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveTab('mutual-funds');
-            loadMfSyncStatus();
-          }}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
-            activeTab === 'mutual-funds'
-              ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-xs font-black'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <TrendingUp className="w-4 h-4" />
-          <span>Mutual Funds (AMFI)</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveTab('borrowers');
-            fetchBorrowers();
-          }}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
-            activeTab === 'borrowers'
-              ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-xs font-black'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <BadgeCheck className="w-4 h-4" />
-          <span>Borrower Provisioning ({borrowersList.length})</span>
-        </button>
-
-        <button
-          onClick={() => {
-            setActiveTab('regression');
-            loadRegressionCatalog();
-          }}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
-            activeTab === 'regression'
-              ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-xs font-black'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <FlaskConical className="w-4 h-4" />
-          <span>Regression Test Suite</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('db-security')}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all cursor-pointer shrink-0 ${
-            activeTab === 'db-security'
-              ? 'bg-slate-900 text-white shadow-xs font-black'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <Shield className="w-4 h-4" />
-          <span>DB Security &amp; GL</span>
-        </button>
+      {/* Active Module Breadcrumb Bar (Navigation is Menu-Driven via Sidebar & Ctrl+K) */}
+      <div className="bg-slate-50 px-4 py-2.5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2 font-bold text-slate-800">
+          <span className="w-2 h-2 rounded-full bg-orange-500"></span>
+          <span>
+            Active Module:{' '}
+            <strong className="text-orange-700">
+              {activeTab === 'institution' && 'Institution & Branding'}
+              {activeTab === 'staff' && `Staff Directory (${staffList.length})`}
+              {activeTab === 'schemes' && `Credit Schemes (${schemesList.length})`}
+              {activeTab === 'branches' && `Branch SOLs (${branchesList.length})`}
+              {activeTab === 'gateways' && 'Technical Gateways'}
+              {activeTab === 'telemetry' && `Audit & Governance (${auditEvents.length})`}
+              {activeTab === 'mutual-funds' && 'Mutual Funds (AMFI)'}
+              {activeTab === 'borrowers' && `Borrower Provisioning (${borrowersList.length})`}
+              {activeTab === 'regression' && 'Regression Test Suite'}
+              {activeTab === 'db-security' && 'DB Security & GL'}
+            </strong>
+          </span>
+        </div>
+        <span className="text-[11px] text-slate-500">Use the left sidebar menu or <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px]">Ctrl+K</kbd> to switch modules</span>
       </div>
 
       {/* ======================================================== */}
@@ -2205,7 +2127,7 @@ export default function SuperAdminItDashboard() {
                     {scheme.purpose}
                   </p>
 
-                  <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-3 gap-2 text-center">
+                  <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
                     <div className="bg-slate-50 p-2 rounded-xl">
                       <span className="text-[10px] text-slate-400 font-bold block uppercase">Interest Rate</span>
                       <span className="text-xs font-black text-orange-600">{scheme.interestRate}% p.a.</span>

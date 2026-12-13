@@ -1343,7 +1343,7 @@ export default function FieldOfficerPage() {
             </div>
 
             {/* Queue Counter Cards */}
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center text-xs">
               <div className="p-2.5 bg-sandstone-100 rounded-xl border border-clay">
                 <span className="text-[10px] text-forest-800/60 font-semibold uppercase block">Total Items</span>
                 <span className="text-base font-black text-forest-900">{offlineQueue.length}</span>
