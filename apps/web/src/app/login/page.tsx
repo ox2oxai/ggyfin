@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { GGYBrandMark } from '../../components/brand-mark';
 import { recordAuditLog } from '../../lib/audit';
-import { StaffRecord } from '../../lib/staff';
+import { StaffRecord, getWorkspaceRouteForRole } from '../../lib/staff';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -49,25 +49,7 @@ export default function LoginPage() {
   const [isForgotSubmitting, setIsForgotSubmitting] = useState(false);
 
   const routeByRole = (role: UserRole) => {
-    switch (role) {
-      case UserRole.SUPER_ADMIN_IT:
-        router.push('/dashboard/it-admin');
-        break;
-      case UserRole.FIELD_OFFICER:
-        router.push('/dashboard/workspace');
-        break;
-      case UserRole.AUTHORIZER:
-        router.push('/dashboard/approvals');
-        break;
-      case UserRole.BRANCH_MANAGER:
-        router.push('/dashboard/transactions');
-        break;
-      case UserRole.SYSTEM_ADMIN:
-        router.push('/dashboard/analytics');
-        break;
-      default:
-        router.push('/dashboard/workspace');
-    }
+    router.push(getWorkspaceRouteForRole(role));
   };
 
   const handleLogin = async (e: React.FormEvent) => {

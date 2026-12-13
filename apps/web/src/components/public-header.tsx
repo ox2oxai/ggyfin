@@ -5,22 +5,56 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { GGYBrandMark } from './brand-mark';
 import { useLanguage } from './language-context';
-import { Menu, X, MessageCircle } from 'lucide-react';
+import { Menu, X, MessageCircle, User } from 'lucide-react';
 import { getInstitutionConfigSync, InstitutionConfig, DEFAULT_INSTITUTION_CONFIG } from '../lib/institution';
+import { getWorkspaceRouteForRole } from '../lib/staff';
+
+interface PublicStaffSession {
+  userId?: string;
+  staffNumber?: string;
+  username?: string;
+  fullName?: string;
+  role?: string;
+}
 
 export function PublicHeader() {
   const { lang, setLang } = useLanguage();
   const pathname = usePathname();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [config, setConfig] = useState<InstitutionConfig>(DEFAULT_INSTITUTION_CONFIG);
+  const [staffSession, setStaffSession] = useState<PublicStaffSession | null>(null);
 
   useEffect(() => {
     const handleSync = () => {
       setConfig(getInstitutionConfigSync());
     };
+    const syncSession = () => {
+      try {
+        const raw = localStorage.getItem('nbfc_staff_session');
+        if (!raw) {
+          setStaffSession(null);
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (parsed && (parsed.fullName || parsed.username)) {
+          setStaffSession(parsed);
+        } else {
+          setStaffSession(null);
+        }
+      } catch {
+        setStaffSession(null);
+      }
+    };
     handleSync();
+    syncSession();
     window.addEventListener('nbfc_config_updated', handleSync);
-    return () => window.removeEventListener('nbfc_config_updated', handleSync);
+    window.addEventListener('storage', syncSession);
+    window.addEventListener('focus', syncSession);
+    return () => {
+      window.removeEventListener('nbfc_config_updated', handleSync);
+      window.removeEventListener('storage', syncSession);
+      window.removeEventListener('focus', syncSession);
+    };
   }, []);
 
   useEffect(() => {
@@ -207,6 +241,17 @@ export function PublicHeader() {
                 ಕನ್ನಡ
               </button>
             </div>
+
+            {staffSession && (
+              <Link
+                href={getWorkspaceRouteForRole(staffSession.role)}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#053b2d] text-white text-xs font-bold shadow-xs border border-emerald-700/60 transition-all"
+                title="Open your work profile & dashboard"
+              >
+                <User className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span className="truncate max-w-[130px]">{staffSession.fullName || staffSession.username}</span>
+              </Link>
+            )}
           </nav>
 
           {/* Mobile Right Controls: Language + Hamburger */}
@@ -299,7 +344,17 @@ export function PublicHeader() {
               </Link>
             </div>
 
-            <div className="pt-2 border-t border-slate-200 text-center">
+            <div className="pt-2 border-t border-slate-200 space-y-2 text-center">
+              {staffSession && (
+                <Link
+                  href={getWorkspaceRouteForRole(staffSession.role)}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="inline-flex items-center gap-2 text-xs font-extrabold text-white bg-[#064e3b] hover:bg-[#053b2d] px-4 py-3 rounded-xl border border-emerald-800 w-full justify-center min-h-[44px]"
+                >
+                  <User className="w-4 h-4 text-amber-300" />
+                  <span>{staffSession.fullName || staffSession.username} ({staffSession.role || 'Staff'})</span>
+                </Link>
+              )}
               <a
                 href={`https://wa.me/919845123450?text=${encodeURIComponent('Namaskara GGY Finance, I want information about Rural Loans, Investments, and Daily Piggy.')}`}
                 target="_blank"

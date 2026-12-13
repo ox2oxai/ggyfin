@@ -174,3 +174,25 @@ export async function saveStaffDirectory(directory: StaffRecord[]): Promise<void
     window.dispatchEvent(new Event('nbfc_staff_updated'));
   }
 }
+
+export function getWorkspaceRouteForRole(role?: string | UserRole | null): string {
+  switch (role) {
+    case UserRole.SUPER_ADMIN_IT:
+    case 'SUPER_ADMIN_IT':
+      return '/dashboard/it-admin';
+    case UserRole.SYSTEM_ADMIN:
+    case 'SYSTEM_ADMIN':
+      return '/dashboard/analytics';
+    case UserRole.BRANCH_MANAGER:
+    case 'BRANCH_MANAGER':
+      return '/dashboard/transactions';
+    case UserRole.AUTHORIZER:
+    case 'AUTHORIZER':
+      return '/dashboard/approvals';
+    case UserRole.FIELD_OFFICER:
+    case 'FIELD_OFFICER':
+      return '/dashboard/workspace';
+    default:
+      return '/dashboard/workspace';
+  }
+}

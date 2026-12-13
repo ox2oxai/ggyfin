@@ -31,8 +31,10 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
-  BadgeCheck
+  BadgeCheck,
+  Home
 } from 'lucide-react';
+import { getWorkspaceRouteForRole } from '../../lib/staff';
 import { GGYBrandMark } from '../../components/brand-mark';
 import { saveStaffDirectory, getStaffDirectorySync } from '../../lib/staff';
 import { recordAuditLog } from '../../lib/audit';
@@ -432,9 +434,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <header className="bg-bankGreen-950 text-sandstone-100 border-b border-bankGreen-800 sticky top-0 z-50 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between items-center h-16">
           <div className="flex items-center gap-3">
-            <Link href="/" className="flex items-center gap-2.5">
+            <Link
+              href="/"
+              className="flex items-center gap-2.5 group rounded-lg px-1.5 py-1 hover:bg-bankGreen-900/70 transition-colors"
+              title="Switch to Public Home Page"
+            >
               <GGYBrandMark size="sm" />
               <span className="font-bold text-sm tracking-tight text-white hidden sm:inline">GGY Finance</span>
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-200/90 bg-bankGreen-900 px-2 py-0.5 rounded-md border border-bankGreen-700/60 group-hover:text-white">
+                <Home className="w-3 h-3 text-saffron-400" />
+                <span className="hidden md:inline">Home</span>
+              </span>
             </Link>
             <span className="text-xs text-emerald-600 hidden sm:inline">•</span>
             <span className="text-xs bg-bankGreen-900 text-emerald-200 py-0.5 px-2.5 rounded-full border border-bankGreen-700/60 font-medium">
@@ -446,18 +456,22 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Staff ID & Name badge */}
-            <div className="text-right hidden sm:block">
+            {/* Staff ID & Name badge linking to role-based workspace */}
+            <Link
+              href={getWorkspaceRouteForRole(mounted ? session?.role : undefined)}
+              className="text-right rounded-lg px-2 py-1 hover:bg-bankGreen-900/80 transition-colors cursor-pointer"
+              title="Go to your work profile & console"
+            >
               <div className="flex items-center justify-end gap-1.5">
                 <span className="text-[10px] font-mono font-bold bg-amber-400/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-400/30">
                   {mounted ? (session?.staffNumber || '202010') : '...'}
                 </span>
-                <p className="text-xs font-bold text-white truncate max-w-[140px]">
+                <p className="text-xs font-bold text-white truncate max-w-[110px] sm:max-w-[140px]">
                   {mounted ? (session?.fullName || session?.username || 'Staff User') : 'Staff User'}
                 </p>
               </div>
-              <p className="text-[10px] text-saffron-400 font-bold">{mounted ? (session?.role || 'FIELD_OFFICER') : '...'}</p>
-            </div>
+              <p className="text-[10px] text-saffron-400 font-bold hidden sm:block">{mounted ? (session?.role || 'FIELD_OFFICER') : '...'}</p>
+            </Link>
 
             {/* Profile Trigger Button */}
             <button
