@@ -198,7 +198,7 @@ export default function LegacyImportModal({ isOpen, onClose, onSuccess }: Props)
                       <td className="px-3 py-2">{row.openingDate || 'Invalid'}</td>
                       <td className="px-3 py-2">
                         {row.valid ? (
-                          <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">READY (KYC_PENDING)</span>
+                          <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">READY (KYC_PENDING)</span>
                         ) : (
                           <span className="text-red-600">{row.errors.join('; ')}</span>
                         )}

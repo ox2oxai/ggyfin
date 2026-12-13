@@ -108,8 +108,8 @@ export default function LoanGuarantorModal({ isOpen, loanAccountId, accountNumbe
       <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl border border-clay bg-white p-6 shadow-2xl space-y-4">
         <div className="flex items-center justify-between border-b border-clay pb-3">
           <div>
-            <h3 className="text-base font-extrabold text-forest-900">Loan Guarantors & Exposure Check</h3>
-            <p className="text-xs text-slate-500">{borrowerName} — A/C {accountNumber}</p>
+            <h3 className="text-base font-bold text-forest-900">Loan Guarantors & Exposure Check</h3>
+            <p className="text-xs text-slate-500">{borrowerName} â€” A/C {accountNumber}</p>
           </div>
           <button onClick={onClose}><X className="h-5 w-5" /></button>
         </div>
@@ -136,14 +136,14 @@ export default function LoanGuarantorModal({ isOpen, loanAccountId, accountNumbe
               <div key={g.id} className="flex items-center justify-between rounded-xl border border-clay bg-sandstone-50 p-3 text-xs">
                 <div>
                   <div className="font-bold text-forest-900">{g.full_name}</div>
-                  <div className="text-slate-600">{g.mobile_number} • {g.relationship}</div>
+                  <div className="text-slate-600">{g.mobile_number} â€¢ {g.relationship}</div>
                 </div>
                 {g.activeGuaranteeCount > 1 ? (
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-[10px] font-bold text-amber-800">
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">
                     <ShieldAlert className="h-3.5 w-3.5" /> {g.activeGuaranteeCount} Active Guarantees
                   </span>
                 ) : (
-                  <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-800">1 Active Guarantee</span>
+                  <span className="rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">1 Active Guarantee</span>
                 )}
               </div>
             ))

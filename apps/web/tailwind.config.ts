@@ -70,9 +70,9 @@ const config: Config = {
         clay: '#e2e8e4',
       },
       fontFamily: {
-        sans: ['var(--font-inter)', '"Noto Sans Kannada"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
-        display: ['var(--font-inter)', '"Noto Sans Kannada"', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['var(--font-jetbrains-mono)', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+        sans: ['var(--font-ibm-plex-sans)', '"Noto Sans Kannada"', 'system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+        display: ['var(--font-ibm-plex-sans)', '"Noto Sans Kannada"', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['var(--font-ibm-plex-sans)', '"Noto Sans Kannada"', 'system-ui', '-apple-system', 'sans-serif'],
       },
     },
   },

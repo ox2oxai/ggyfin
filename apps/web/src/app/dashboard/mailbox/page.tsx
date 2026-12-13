@@ -260,13 +260,13 @@ export default function StaffMailboxPage() {
   const getCategoryBadge = (cat: StaffMessage['category']) => {
     switch (cat) {
       case 'URGENT_AUDIT':
-        return <span className="bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full">Urgent Audit</span>;
+        return <span className="bg-rose-100 text-rose-800 border border-rose-200 text-[11px] font-bold px-2 py-0.5 rounded-full">Urgent Audit</span>;
       case 'KYC_CLARIFICATION':
-        return <span className="bg-saffron-100 text-saffron-800 border border-saffron-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full">KYC Query</span>;
+        return <span className="bg-saffron-100 text-saffron-800 border border-saffron-200 text-[11px] font-bold px-2 py-0.5 rounded-full">KYC Query</span>;
       case 'CASH_VERIFICATION':
-        return <span className="bg-bankGreen-100 text-bankGreen-800 border border-bankGreen-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full">Cash Vault</span>;
+        return <span className="bg-bankGreen-100 text-bankGreen-800 border border-bankGreen-200 text-[11px] font-bold px-2 py-0.5 rounded-full">Cash Vault</span>;
       case 'BRANCH_NOTICE':
-        return <span className="bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-extrabold px-2 py-0.5 rounded-full">Notice</span>;
+        return <span className="bg-blue-100 text-blue-800 border border-blue-200 text-[11px] font-bold px-2 py-0.5 rounded-full">Notice</span>;
       default:
         return null;
     }
@@ -293,7 +293,7 @@ export default function StaffMailboxPage() {
             <Mail className="w-3.5 h-3.5 text-bankGreen-700" />
             <span>Dual-Control Inter-Staff Communication</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-black text-forest-900 tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-bold text-forest-900 tracking-tight">
             Bank Staff Secure Mailbox
           </h2>
           <p className="text-xs text-forest-800/80 mt-0.5">
@@ -332,7 +332,7 @@ export default function StaffMailboxPage() {
             >
               <span>Unread</span>
               {unreadCount > 0 && (
-                <span className="bg-rose-500 text-white text-[10px] px-1.5 rounded-full">{unreadCount}</span>
+                <span className="bg-rose-500 text-white text-[11px] px-1.5 rounded-full">{unreadCount}</span>
               )}
             </button>
             <button
@@ -395,14 +395,14 @@ export default function StaffMailboxPage() {
                         {!msg.isRead && (
                           <span className="w-2 h-2 rounded-full bg-saffron-600 shrink-0" />
                         )}
-                        <span className={`font-bold text-forest-900 truncate max-w-[180px] ${!msg.isRead ? 'font-black' : ''}`}>
+                        <span className={`font-bold text-forest-900 truncate max-w-[180px] ${!msg.isRead ? 'font-bold' : ''}`}>
                           {msg.senderName.split('(')[0]}
                         </span>
                       </div>
-                      <span className="text-[10px] text-forest-800/60 shrink-0">{msg.timestamp}</span>
+                      <span className="text-[11px] text-forest-800/60 shrink-0">{msg.timestamp}</span>
                     </div>
 
-                    <p className={`text-xs text-forest-900 truncate ${!msg.isRead ? 'font-extrabold' : 'font-semibold'}`}>
+                    <p className={`text-xs text-forest-900 truncate ${!msg.isRead ? 'font-bold' : 'font-semibold'}`}>
                       {msg.subject}
                     </p>
 
@@ -413,7 +413,7 @@ export default function StaffMailboxPage() {
                     <div className="mt-2 flex items-center justify-between">
                       {getCategoryBadge(msg.category)}
                       {msg.referenceId && (
-                        <span className="text-[10px] font-mono font-bold text-forest-800 bg-sandstone-200 px-1.5 py-0.5 rounded">
+                        <span className="text-[11px] font-mono font-bold text-forest-800 bg-sandstone-200 px-1.5 py-0.5 rounded">
                           {msg.referenceId}
                         </span>
                       )}
@@ -451,7 +451,7 @@ export default function StaffMailboxPage() {
                   <span className="text-xs text-forest-800/70 font-semibold">{selectedMessage.timestamp}</span>
                 </div>
 
-                <h3 className="text-lg font-black text-forest-900 tracking-tight">
+                <h3 className="text-lg font-bold text-forest-900 tracking-tight">
                   {selectedMessage.subject}
                 </h3>
 
@@ -521,7 +521,7 @@ export default function StaffMailboxPage() {
             <div className="p-5 border-b border-clay bg-pearl-100 flex justify-between items-center">
               <div className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-saffron-600" />
-                <h3 className="font-extrabold text-sm text-forest-900">Compose Bank Staff Message</h3>
+                <h3 className="font-bold text-sm text-forest-900">Compose Bank Staff Message</h3>
               </div>
               <button
                 onClick={() => setIsComposeOpen(false)}
@@ -539,7 +539,7 @@ export default function StaffMailboxPage() {
                   onChange={(e) => setRecipient(e.target.value)}
                   className="w-full p-2.5 bg-white border border-clay rounded-xl text-xs font-semibold text-forest-900 focus:ring-2 focus:ring-saffron-500"
                 >
-                  <option value="all_staff">📢 Broadcast: All Branch Staff</option>
+                  <option value="all_staff">ðŸ“¢ Broadcast: All Branch Staff</option>
                   {staffDirectory.map((staff) => (
                     <option key={staff.username} value={staff.username}>
                       {staff.fullName} ({staff.role})

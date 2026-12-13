@@ -19,15 +19,18 @@
 body {
   color: var(--foreground);
   background: var(--background);
-  font-family: var(--font-inter), 'Noto Sans Kannada', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'tnum';
+  font-family: var(--font-ibm-plex-sans), 'Noto Sans Kannada', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-feature-settings: 'tnum' 1, 'cv02' 1;
+  line-height: 1.5;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Balanced text wrapping for headlines to eliminate orphans on 4K & mobile */
+/* Institutional banking heading hierarchy: crisp tracking without heavy distortion */
 h1, h2, h3, h4 {
+  font-family: var(--font-ibm-plex-sans), 'Noto Sans Kannada', system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.015em;
   text-wrap: balance;
 }
 
@@ -35,11 +38,11 @@ p {
   text-wrap: pretty;
 }
 
-/* Tabular numerals & crystal-clear monospace for currency, percentages, and ledgers */
+/* Unified tabular numerals in the same banking typeface for ₹ amounts, IDs, and ledgers */
 .tabular-nums, .font-mono {
-  font-family: var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-ibm-plex-sans), 'Noto Sans Kannada', system-ui, -apple-system, sans-serif;
   font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum', 'zero';
+  font-feature-settings: 'tnum' 1, 'zero' 1;
 }
 
 /* Custom Bank-Grade Scrollbar */

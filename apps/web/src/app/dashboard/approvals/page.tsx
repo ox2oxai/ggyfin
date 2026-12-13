@@ -128,7 +128,7 @@ export default function ApprovalsPage() {
           category: 'OPERATIONAL_BANKING_EVENT',
           action: 'LOAN_APPROVED',
           target: accountNo,
-          details: `Four-Eyes approval sanctioned by Authorizer (${currentChecker}) for ${activeApp.customerName} (₹${activeApp.principalAmount.toLocaleString('en-IN')}) - CBS Account Issued: ${accountNo}`
+          details: `Four-Eyes approval sanctioned by Authorizer (${currentChecker}) for ${activeApp.customerName} (â‚¹${activeApp.principalAmount.toLocaleString('en-IN')}) - CBS Account Issued: ${accountNo}`
         });
         setDecisionNotice({ type: 'APPROVED', accountNo });
         await fetchPending();
@@ -189,9 +189,9 @@ export default function ApprovalsPage() {
         <div>
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-forest-800 bg-sandstone-200 px-2.5 py-1 rounded-full border border-clay mb-2">
             <UserCheck className="w-3.5 h-3.5 text-terracotta-600" />
-            <span>Dual-Control Checker Queue • RBI Four-Eyes Governance</span>
+            <span>Dual-Control Checker Queue â€¢ RBI Four-Eyes Governance</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-black text-forest-900">Credit Sanctions & Authorizations</h2>
+          <h2 className="text-xl sm:text-2xl font-bold text-forest-900">Credit Sanctions & Authorizations</h2>
           <p className="text-xs text-forest-800/70 mt-0.5">
             Independent checker adjudication. Verification of field KYC, livelihood, and CBS account issuance.
           </p>
@@ -199,12 +199,12 @@ export default function ApprovalsPage() {
 
         <div className="flex items-center gap-3 bg-sandstone-100 px-4 py-2 rounded-2xl border border-clay text-xs">
           <div>
-            <span className="text-[10px] text-forest-800/60 uppercase block font-semibold">Active Authorizer</span>
+            <span className="text-[11px] text-forest-800/60 uppercase block font-semibold">Active Authorizer</span>
             <span className="font-bold text-forest-900">Checker #{currentChecker}</span>
           </div>
           <div className="h-6 w-px bg-clay"></div>
           <div>
-            <span className="text-[10px] text-forest-800/60 uppercase block font-semibold">Pending Queue</span>
+            <span className="text-[11px] text-forest-800/60 uppercase block font-semibold">Pending Queue</span>
             <span className="font-bold text-terracotta-600">{applications.length} Loans</span>
           </div>
         </div>
@@ -288,15 +288,15 @@ export default function ApprovalsPage() {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-sm text-forest-900">{app.customerName}</span>
-                        <span className="text-[10px] font-mono font-bold bg-sandstone-200 px-2 py-0.5 rounded text-forest-800">
+                        <span className="text-[11px] font-mono font-bold bg-sandstone-200 px-2 py-0.5 rounded text-forest-800">
                           {app.cifNumber}
                         </span>
                       </div>
-                      <p className="text-xs text-forest-800/70 mt-0.5">{app.loanPurpose} • {app.address}</p>
+                      <p className="text-xs text-forest-800/70 mt-0.5">{app.loanPurpose} â€¢ {app.address}</p>
                     </div>
                     <div className="text-right">
-                      <div className="text-sm font-extrabold text-forest-900">₹ {app.principalAmount.toLocaleString('en-IN')}</div>
-                      <span className="text-[10px] text-terracotta-600 font-semibold block">{app.tenureMonths} Mo @ {app.interestRate}%</span>
+                      <div className="text-sm font-bold text-forest-900">â‚¹ {app.principalAmount.toLocaleString('en-IN')}</div>
+                      <span className="text-[11px] text-terracotta-600 font-semibold block">{app.tenureMonths} Mo @ {app.interestRate}%</span>
                     </div>
                   </div>
 
@@ -369,7 +369,7 @@ export default function ApprovalsPage() {
                 <Lock className="w-4 h-4 text-emerald-600" />
                 <span>Encrypted KYC Document Vault</span>
               </h4>
-              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+              <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                 AES-256-GCM
               </span>
             </div>
@@ -386,25 +386,25 @@ export default function ApprovalsPage() {
               </div>
               <div>
                 <p className="text-xs font-bold text-forest-900">{activeApp?.customerName}</p>
-                <p className="text-[10px] text-forest-800/60">Live Field Selfie & Biometric Verified</p>
+                <p className="text-[11px] text-forest-800/60">Live Field Selfie & Biometric Verified</p>
               </div>
 
               {/* Masked Card Mockup */}
               <div className="bg-sandstone-50 p-4 rounded-xl border border-clay text-left shadow-xs space-y-2">
                 <div className="flex justify-between items-center">
-                  <span className="text-[10px] font-bold text-forest-800/60 uppercase">GOVT OF INDIA ID PROOF</span>
-                  <span className="text-[10px] font-bold text-emerald-700">MASKED</span>
+                  <span className="text-[11px] font-bold text-forest-800/60 uppercase">GOVT OF INDIA ID PROOF</span>
+                  <span className="text-[11px] font-bold text-emerald-700">MASKED</span>
                 </div>
-                <div className="font-mono text-xs font-extrabold text-forest-900 tracking-wider">
+                <div className="font-mono text-xs font-bold text-forest-900 tracking-wider">
                   {activeApp?.maskedAadhaar}
                 </div>
-                <p className="text-[9px] text-forest-800/50">
+                <p className="text-[11px] text-forest-800/50">
                   First 8 digits masked under UIDAI regulations. Verified against field physical document.
                 </p>
               </div>
             </div>
 
-            <div className="p-3 bg-sandstone-100 rounded-xl text-[10px] text-forest-800/70 leading-relaxed border border-clay/60">
+            <div className="p-3 bg-sandstone-100 rounded-xl text-[11px] text-forest-800/70 leading-relaxed border border-clay/60">
               <p>
                 <strong>Audit Notice:</strong> Every inspection view event logs your Authorizer user ID, timestamp, and IP address under Section 8 of the DPDP Act 2023.
               </p>

@@ -137,7 +137,7 @@ export default function PigmyPage() {
 
       <div className="flex flex-col justify-between gap-4 rounded-3xl border border-clay bg-sandstone-50 p-6 sm:flex-row sm:items-center">
         <div>
-          <h2 className="flex items-center gap-2 text-xl font-extrabold text-forest-900 sm:text-2xl">
+          <h2 className="flex items-center gap-2 text-xl font-bold text-forest-900 sm:text-2xl">
             <CalendarDays className="h-6 w-6 text-terracotta-600" />
             <span>Pigmy Daily Deposit & Monthly Matrix</span>
           </h2>
@@ -167,7 +167,7 @@ export default function PigmyPage() {
       {/* Quick Daily Collector Bar */}
       <div className="rounded-3xl border border-clay bg-white p-5 shadow-xs space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-extrabold text-forest-900">
+          <div className="flex items-center gap-2 text-xs font-bold text-forest-900">
             <IndianRupee className="h-4 w-4 text-terracotta-600" />
             <span>Quick Daily Tap-to-Collect</span>
           </div>
@@ -189,7 +189,7 @@ export default function PigmyPage() {
               <div key={row.pigmyAccountId} className="flex items-center justify-between rounded-xl border border-clay bg-sandstone-50 p-3 text-xs">
                 <div>
                   <div className="font-bold text-forest-900">{row.name}</div>
-                  <div className="font-mono text-[11px] text-slate-500">{row.accountNo} • Daily ₹{row.expectedDailyAmount}</div>
+                  <div className="font-mono text-[11px] text-slate-500">{row.accountNo} â€¢ Daily â‚¹{row.expectedDailyAmount}</div>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <input
@@ -240,7 +240,7 @@ export default function PigmyPage() {
                   <td className="sticky left-0 bg-white px-3 py-2">{r.slNo}</td>
                   <td className="sticky left-10 bg-white px-3 py-2 font-semibold whitespace-nowrap">{r.name}</td>
                   <td className="px-3 py-2 font-mono">{r.accountNo}</td>
-                  <td className="px-3 py-2 font-bold text-emerald-700">₹{r.monthTotal.toLocaleString('en-IN')}</td>
+                  <td className="px-3 py-2 font-bold text-emerald-700">â‚¹{r.monthTotal.toLocaleString('en-IN')}</td>
                   {Array.from({ length: daysInMonth }, (_, i) => {
                     const val = r.days[i + 1] || 0;
                     return (
@@ -257,7 +257,7 @@ export default function PigmyPage() {
             <tfoot className="border-t-2 border-clay bg-amber-50 font-bold text-forest-900">
               <tr>
                 <td colSpan={3} className="px-3 py-2 text-right">Total Daily</td>
-                <td className="px-3 py-2 text-emerald-800">₹{grandMonthTotal.toLocaleString('en-IN')}</td>
+                <td className="px-3 py-2 text-emerald-800">â‚¹{grandMonthTotal.toLocaleString('en-IN')}</td>
                 {Array.from({ length: daysInMonth }, (_, i) => (
                   <td key={i} className="px-2 py-2 text-right font-mono">
                     {dailyTotals[i + 1] || 0}

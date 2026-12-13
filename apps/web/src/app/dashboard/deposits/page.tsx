@@ -112,7 +112,7 @@ export default function DepositsPage() {
 
       <div className="flex flex-col justify-between gap-4 rounded-3xl border border-clay bg-sandstone-50 p-6 sm:flex-row sm:items-center">
         <div>
-          <h2 className="flex items-center gap-2 text-xl font-extrabold text-forest-900 sm:text-2xl">
+          <h2 className="flex items-center gap-2 text-xl font-bold text-forest-900 sm:text-2xl">
             <PiggyBank className="h-6 w-6 text-terracotta-600" />
             <span>Fixed Deposits (FD) & Recurring Deposits (RD)</span>
           </h2>
@@ -132,19 +132,19 @@ export default function DepositsPage() {
 
       {/* Live Maturity Simulator */}
       <div className="rounded-3xl border border-clay bg-white p-5 shadow-xs">
-        <div className="mb-3 flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-forest-900">
+        <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-forest-900">
           <Calculator className="h-4 w-4 text-amber-600" />
           <span>Live {tab === 'FD' ? 'Fixed Deposit' : 'Recurring Deposit'} Maturity Simulator</span>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
           {tab === 'FD' ? (
             <div>
-              <label className="block text-[11px] font-bold text-slate-600">FD Principal (₹)</label>
+              <label className="block text-[11px] font-bold text-slate-600">FD Principal (â‚¹)</label>
               <input type="number" value={calcPrincipal} onChange={(e) => setCalcPrincipal(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-clay px-3 py-2 text-sm font-bold" />
             </div>
           ) : (
             <div>
-              <label className="block text-[11px] font-bold text-slate-600">Monthly RD Installment (₹)</label>
+              <label className="block text-[11px] font-bold text-slate-600">Monthly RD Installment (â‚¹)</label>
               <input type="number" value={calcMonthlyRd} onChange={(e) => setCalcMonthlyRd(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-clay px-3 py-2 text-sm font-bold" />
             </div>
           )}
@@ -158,11 +158,11 @@ export default function DepositsPage() {
           </div>
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3">
             <div className="text-[11px] font-bold text-emerald-800">Estimated Maturity Value</div>
-            <div className="text-lg font-extrabold text-emerald-900">
-              ₹{(tab === 'FD' ? fdPreview.totalPayable : rdPreview.maturityValue).toLocaleString('en-IN')}
+            <div className="text-lg font-bold text-emerald-900">
+              â‚¹{(tab === 'FD' ? fdPreview.totalPayable : rdPreview.maturityValue).toLocaleString('en-IN')}
             </div>
             <div className="text-[11px] text-emerald-700">
-              Interest: ₹{(tab === 'FD' ? fdPreview.expectedInterest : rdPreview.interestEarned).toLocaleString('en-IN')}
+              Interest: â‚¹{(tab === 'FD' ? fdPreview.expectedInterest : rdPreview.interestEarned).toLocaleString('en-IN')}
             </div>
           </div>
         </div>
@@ -195,22 +195,22 @@ export default function DepositsPage() {
                       <div className="font-mono font-bold">{fd.fd_receipt_number}</div>
                       <div className="text-slate-600">{fd.accounts?.customers?.full_name || 'Member'}</div>
                     </td>
-                    <td className="px-4 py-3 font-bold">₹{Number(fd.principal_amount).toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-3 font-bold">â‚¹{Number(fd.principal_amount).toLocaleString('en-IN')}</td>
                     <td className="px-4 py-3">
                       <div>{fd.deposit_date}</div>
                       <div className="text-[11px] text-slate-500">Mat: {fd.maturity_date}</div>
                     </td>
-                    <td className="px-4 py-3">{fd.roi_percent}% • {fd.tenure_months}m</td>
-                    <td className="px-4 py-3 font-bold">₹{Number(fd.total_payable).toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-3">{fd.roi_percent}% â€¢ {fd.tenure_months}m</td>
+                    <td className="px-4 py-3 font-bold">â‚¹{Number(fd.total_payable).toLocaleString('en-IN')}</td>
                     <td className="px-4 py-3">
-                      <div>Paid: ₹{Number(fd.amount_paid).toLocaleString('en-IN')}</div>
-                      <div className="font-bold text-amber-800">Bal: ₹{Number(fd.balance_payable).toLocaleString('en-IN')}</div>
+                      <div>Paid: â‚¹{Number(fd.amount_paid).toLocaleString('en-IN')}</div>
+                      <div className="font-bold text-amber-800">Bal: â‚¹{Number(fd.balance_payable).toLocaleString('en-IN')}</div>
                     </td>
                     <td className="px-4 py-3">
                       {fd.closed_date ? (
-                        <span className="rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-bold">CLOSED ({fd.closed_date})</span>
+                        <span className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold">CLOSED ({fd.closed_date})</span>
                       ) : fd.is_lien_marked ? (
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-red-100 px-2 py-1 text-[10px] font-bold text-red-700">
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-red-100 px-2 py-1 text-[11px] font-bold text-red-700">
                           <Lock className="h-3 w-3" /> LIEN LOCKED
                         </span>
                       ) : (
@@ -252,11 +252,11 @@ export default function DepositsPage() {
                       <div className="font-mono font-bold">{rd.rd_certificate_number}</div>
                       <div className="text-slate-600">{rd.accounts?.customers?.full_name || 'Member'}</div>
                     </td>
-                    <td className="px-4 py-3 font-bold">₹{Number(rd.monthly_installment).toLocaleString('en-IN')}</td>
-                    <td className="px-4 py-3">{rd.roi_percent}% • {rd.tenure_months}m</td>
+                    <td className="px-4 py-3 font-bold">â‚¹{Number(rd.monthly_installment).toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-3">{rd.roi_percent}% â€¢ {rd.tenure_months}m</td>
                     <td className="px-4 py-3">{rd.installments_paid} / {rd.tenure_months}</td>
-                    <td className="px-4 py-3">₹{Number(rd.total_principal_deposited).toLocaleString('en-IN')}</td>
-                    <td className="px-4 py-3 font-bold text-emerald-700">₹{Number(rd.maturity_value).toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-3">â‚¹{Number(rd.total_principal_deposited).toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-3 font-bold text-emerald-700">â‚¹{Number(rd.maturity_value).toLocaleString('en-IN')}</td>
                   </tr>
                 ))
               )}

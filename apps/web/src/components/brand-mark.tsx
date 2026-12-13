@@ -40,7 +40,7 @@ export function GGYBrandMark({
   }, [customLogoUrl, customTitle]);
 
   const sizeMap = {
-    sm: { box: 'w-8 h-8 rounded-lg', svg: 20, text: 'text-sm', sub: 'text-[9px]' },
+    sm: { box: 'w-8 h-8 rounded-lg', svg: 20, text: 'text-sm', sub: 'text-[11px]' },
     md: { box: 'w-11 h-11 rounded-xl', svg: 26, text: 'text-base sm:text-lg', sub: 'text-[11px]' },
     lg: { box: 'w-14 h-14 rounded-2xl', svg: 34, text: 'text-xl', sub: 'text-xs' },
     xl: { box: 'w-16 h-16 rounded-2xl', svg: 40, text: 'text-2xl', sub: 'text-xs' }

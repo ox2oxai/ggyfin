@@ -672,7 +672,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         return (
           <div key={group} className="space-y-1">
             {!collapsed && (
-              <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              <div className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 {group}
               </div>
             )}
@@ -719,7 +719,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   </span>
                   {badge && !collapsed && (
                     <span
-                      className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
+                      className={`text-[11px] font-bold px-1.5 py-0.2 rounded-full ${
                         isActive ? 'bg-white/20 text-white' : 'bg-orange-500 text-white'
                       }`}
                     >
@@ -775,13 +775,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               title="Switch to Public Home Page"
             >
               <GGYBrandMark size="sm" />
-              <span className="font-black text-sm tracking-tight text-white hidden sm:inline">GGY Finance</span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-white bg-white/20 px-2 py-0.5 rounded-md border border-white/30 group-hover:bg-white/30">
+              <span className="font-bold text-sm tracking-tight text-white hidden sm:inline">GGY Finance</span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-white/20 px-2 py-0.5 rounded-md border border-white/30 group-hover:bg-white/30">
                 <Home className="w-3 h-3 text-white" />
                 <span className="hidden md:inline">Home</span>
               </span>
             </Link>
-            <span className="text-xs text-white/60 hidden md:inline">•</span>
+            <span className="text-xs text-white/60 hidden md:inline">â€¢</span>
             <span className="hidden md:inline-flex text-xs bg-black/15 text-white py-0.5 px-2.5 rounded-full border border-white/25 font-medium shrink-0">
               Branch: <strong className="ml-1">{mounted ? (session?.branchCode || '2020') : '2020'}</strong>
             </span>
@@ -804,8 +804,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             >
               <Search className="w-3.5 h-3.5 text-white" />
               <span className="hidden xl:inline">Quick Jump...</span>
-              <kbd className="hidden lg:inline px-1.5 py-0.2 rounded bg-black/20 text-[10px] font-mono text-white border border-white/20">
-                ⌘K
+              <kbd className="hidden lg:inline px-1.5 py-0.2 rounded bg-black/20 text-[11px] font-mono text-white border border-white/20">
+                âŒ˜K
               </kbd>
             </button>
 
@@ -816,14 +816,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               title="Go to your work profile & console"
             >
               <div className="flex items-center justify-end gap-1.5">
-                <span className="hidden sm:inline text-[10px] font-mono font-bold bg-black/20 text-amber-100 px-1.5 py-0.2 rounded border border-white/25">
+                <span className="hidden sm:inline text-[11px] font-mono font-bold bg-black/20 text-amber-100 px-1.5 py-0.2 rounded border border-white/25">
                   {mounted ? (session?.staffNumber || '202010') : '...'}
                 </span>
                 <p className="text-xs font-bold text-white truncate max-w-[85px] sm:max-w-[130px]">
                   {mounted ? (session?.fullName || session?.username || 'Staff User') : 'Staff User'}
                 </p>
               </div>
-              <p className="text-[10px] text-amber-100 font-bold hidden md:block">{mounted ? (session?.role || 'FIELD_OFFICER') : '...'}</p>
+              <p className="text-[11px] text-amber-100 font-bold hidden md:block">{mounted ? (session?.role || 'FIELD_OFFICER') : '...'}</p>
             </Link>
 
             {/* Profile Trigger Button */}
@@ -897,8 +897,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <div className="px-4 py-3 flex items-center justify-between bg-gradient-to-r from-orange-500 to-amber-600 text-white">
                 <div className="min-w-0">
                   <span className="font-bold text-sm block">Banking Modules</span>
-                  <span className="text-[10px] text-amber-100 font-mono block truncate">
-                    {mounted ? `${session?.staffNumber || '202010'} • ${userRole}` : 'Staff'}
+                  <span className="text-[11px] text-amber-100 font-mono block truncate">
+                    {mounted ? `${session?.staffNumber || '202010'} â€¢ ${userRole}` : 'Staff'}
                   </span>
                 </div>
                 <button
@@ -931,7 +931,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
               <ShieldAlert className="w-6 h-6" />
             </div>
-            <h3 className="text-lg font-black text-forest-900">Access Restricted — Segregation of Duties</h3>
+            <h3 className="text-lg font-bold text-forest-900">Access Restricted â€” Segregation of Duties</h3>
             <p className="text-xs text-forest-800/80 leading-relaxed">
               {userRole === UserRole.SUPER_ADMIN_IT ? (
                 <>
@@ -971,7 +971,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <BadgeCheck className="w-3.5 h-3.5" />
                   <span>Institutional Staff Identity</span>
                 </div>
-                <h3 className="text-lg font-black tracking-tight">Staff Profile & Biodata</h3>
+                <h3 className="text-lg font-bold tracking-tight">Staff Profile & Biodata</h3>
                 <p className="text-xs text-amber-100 mt-0.5">
                   Permanent Staff Identification: <strong className="font-mono text-white">{session?.staffNumber || '202010'}</strong>
                 </p>
@@ -990,7 +990,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 onClick={() => setProfileTab('DETAILS')}
                 className={`py-2.5 px-4 border-b-2 transition-colors cursor-pointer ${
                   profileTab === 'DETAILS'
-                    ? 'border-orange-500 text-orange-600 font-black'
+                    ? 'border-orange-500 text-orange-600 font-bold'
                     : 'border-transparent hover:text-slate-900'
                 }`}
               >
@@ -1000,7 +1000,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 onClick={() => setProfileTab('PASSWORD')}
                 className={`py-2.5 px-4 border-b-2 transition-colors cursor-pointer ${
                   profileTab === 'PASSWORD'
-                    ? 'border-orange-500 text-orange-600 font-black'
+                    ? 'border-orange-500 text-orange-600 font-bold'
                     : 'border-transparent hover:text-slate-900'
                 }`}
               >
@@ -1028,19 +1028,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 {/* Identification Banner */}
                 <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80">
                   <div>
-                    <span className="text-[10px] text-slate-500 font-bold uppercase block">Staff ID (Immutable)</span>
-                    <span className="font-mono font-black text-slate-900 text-xs">{session?.staffNumber || '202010'}</span>
+                    <span className="text-[11px] text-slate-500 font-bold uppercase block">Staff ID (Immutable)</span>
+                    <span className="font-mono font-bold text-slate-900 text-xs">{session?.staffNumber || '202010'}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 font-bold uppercase block">Username</span>
+                    <span className="text-[11px] text-slate-500 font-bold uppercase block">Username</span>
                     <span className="font-mono font-bold text-slate-900 text-xs">@{session?.username}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 font-bold uppercase block">Institutional Role</span>
+                    <span className="text-[11px] text-slate-500 font-bold uppercase block">Institutional Role</span>
                     <span className="font-bold text-orange-700 text-xs">{session?.role}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 font-bold uppercase block">Branch SOL Code</span>
+                    <span className="text-[11px] text-slate-500 font-bold uppercase block">Branch SOL Code</span>
                     <span className="font-mono font-bold text-slate-900 text-xs">{session?.branchCode}</span>
                   </div>
                 </div>
@@ -1050,7 +1050,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
                     <span>Full Legal Name</span>
                     {userRole !== UserRole.SUPER_ADMIN_IT && userRole !== UserRole.SYSTEM_ADMIN && (
-                      <span className="text-[10px] text-amber-700 font-semibold flex items-center gap-1">
+                      <span className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">
                         <Lock className="w-3 h-3" />
                         Locked (Set by IT Admin)
                       </span>
@@ -1066,7 +1066,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         placeholder="Enter your administrative name"
                         className="w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-900 font-bold focus:ring-2 focus:ring-orange-500 outline-hidden"
                       />
-                      <p className="text-[10px] text-slate-500 mt-1">
+                      <p className="text-[11px] text-slate-500 mt-1">
                         Administrators can customize their institutional profile identity.
                       </p>
                     </div>
@@ -1081,7 +1081,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         />
                         <Lock className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-2.5" />
                       </div>
-                      <p className="text-[10px] text-slate-500 mt-1">
+                      <p className="text-[11px] text-slate-500 mt-1">
                         Staff legal names are permanent upon provisioning. Contact Super Admin IT for any corrections.
                       </p>
                     </div>
@@ -1099,7 +1099,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     required
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-900 font-medium focus:ring-2 focus:ring-orange-500 outline-hidden"
                   />
-                  <p className="text-[10px] text-slate-500 mt-1">Used for system alerts, notices, and communications.</p>
+                  <p className="text-[11px] text-slate-500 mt-1">Used for system alerts, notices, and communications.</p>
                 </div>
 
                 {/* Mobile Number */}
@@ -1114,7 +1114,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     required
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl text-slate-900 font-mono font-medium focus:ring-2 focus:ring-orange-500 outline-hidden"
                   />
-                  <p className="text-[10px] text-slate-500 mt-1">Required for 2FA, OTPs, and statutory communication logs.</p>
+                  <p className="text-[11px] text-slate-500 mt-1">Required for 2FA, OTPs, and statutory communication logs.</p>
                 </div>
 
                 {/* Form Actions: Forest Green Footer */}
@@ -1206,11 +1206,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="flex items-center gap-2">
           <span className="inline-block w-2 h-2 rounded-full bg-orange-500"></span>
           <span className="font-bold text-white">GGY Finance Ltd</span>
-          <span className="text-emerald-300/80 hidden sm:inline">• Core Banking Workspace</span>
+          <span className="text-emerald-300/80 hidden sm:inline">â€¢ Core Banking Workspace</span>
         </div>
         <div className="flex items-center gap-3 text-emerald-200/80">
           <span className="hidden sm:inline">DPDP Act 2023 Compliant</span>
-          <span className="hidden sm:inline">•</span>
+          <span className="hidden sm:inline">â€¢</span>
           <span>
             Branch SOL: <strong className="text-amber-300 font-mono">{mounted ? (session?.branchCode || '2020') : '2020'}</strong>
           </span>
@@ -1297,7 +1297,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         <Icon className={`w-4 h-4 ${isActive ? 'text-orange-600' : 'text-emerald-700'}`} />
                         <span>{tab.label}</span>
                       </span>
-                      <span className="text-[10px] text-slate-400 font-normal">{tab.group}</span>
+                      <span className="text-[11px] text-slate-400 font-normal">{tab.group}</span>
                     </button>
                   );
                 })

@@ -109,9 +109,9 @@ export default function CBSSettingsPage() {
       <div className="bg-sandstone-50 p-6 sm:p-8 rounded-3xl border border-clay shadow-xs space-y-3">
         <div className="inline-flex items-center gap-1.5 text-xs font-bold text-terracotta-600 bg-terracotta-50 px-2.5 py-1 rounded-full border border-terracotta-100">
           <Settings className="w-3.5 h-3.5" />
-          <span>Executive Administration • System & Bank Extensibility</span>
+          <span>Executive Administration â€¢ System & Bank Extensibility</span>
         </div>
-        <h2 className="text-xl sm:text-2xl font-black text-forest-900 tracking-tight">
+        <h2 className="text-xl sm:text-2xl font-bold text-forest-900 tracking-tight">
           Core Banking (CBS) Account Numbering & CIF Configuration Studio
         </h2>
         <p className="text-xs text-forest-800/80 max-w-3xl leading-relaxed">
@@ -124,7 +124,7 @@ export default function CBSSettingsPage() {
         {/* Left Column: Interactive Configuration Form */}
         <div className="lg:col-span-2 space-y-6">
           <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs space-y-5">
-            <h3 className="font-extrabold text-sm text-forest-900 flex items-center gap-2 border-b border-clay pb-3">
+            <h3 className="font-bold text-sm text-forest-900 flex items-center gap-2 border-b border-clay pb-3">
               <Sliders className="w-4 h-4 text-terracotta-600" />
               <span>1. Account Number Scheme Parameters</span>
             </h3>
@@ -141,7 +141,7 @@ export default function CBSSettingsPage() {
                   onChange={(e) => setBankCode(e.target.value.replace(/\D/g, ''))}
                   className="w-full px-3 py-2 bg-sandstone-100 border border-clay rounded-xl font-mono text-forest-900 font-bold focus:ring-2 focus:ring-terracotta-500 outline-hidden"
                 />
-                <p className="text-[10px] text-forest-800/60 mt-1">Default 1084 assigned to GGY Finance Platform.</p>
+                <p className="text-[11px] text-forest-800/60 mt-1">Default 1084 assigned to GGY Finance Platform.</p>
               </div>
 
               <div>
@@ -156,7 +156,7 @@ export default function CBSSettingsPage() {
                   onChange={(e) => setSequenceNumber(Math.max(1, Number(e.target.value)))}
                   className="w-full px-3 py-2 bg-sandstone-100 border border-clay rounded-xl font-mono text-forest-900 font-bold focus:ring-2 focus:ring-terracotta-500 outline-hidden"
                 />
-                <p className="text-[10px] text-forest-800/60 mt-1">Unique sequential account index across branch.</p>
+                <p className="text-[11px] text-forest-800/60 mt-1">Unique sequential account index across branch.</p>
               </div>
             </div>
 
@@ -199,7 +199,7 @@ export default function CBSSettingsPage() {
             {/* Live Generated Display */}
             <div className="bg-forest-900 text-sandstone-100 p-5 rounded-2xl space-y-3">
               <div className="flex justify-between items-center text-xs text-sandstone-300">
-                <span className="uppercase tracking-wider font-bold text-[10px]">Real-Time Core Banking Specimen</span>
+                <span className="uppercase tracking-wider font-bold text-[11px]">Real-Time Core Banking Specimen</span>
                 <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>Mod-11 Verified</span>
@@ -208,11 +208,11 @@ export default function CBSSettingsPage() {
 
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-forest-950 p-4 rounded-xl border border-forest-800">
                 <div>
-                  <p className="text-[10px] text-sandstone-400 font-bold uppercase">16-Digit Standard Loan Account Number</p>
-                  <p className="text-xl sm:text-2xl font-mono font-black text-amber-400 tracking-wider mt-0.5">
+                  <p className="text-[11px] text-sandstone-400 font-bold uppercase">16-Digit Standard Loan Account Number</p>
+                  <p className="text-xl sm:text-2xl font-mono font-bold text-amber-400 tracking-wider mt-0.5">
                     {generatedFormattedAcc}
                   </p>
-                  <p className="text-[10px] text-sandstone-400 font-mono mt-0.5">Raw Numeric: {generatedNumericAcc}</p>
+                  <p className="text-[11px] text-sandstone-400 font-mono mt-0.5">Raw Numeric: {generatedNumericAcc}</p>
                 </div>
 
                 <button
@@ -225,7 +225,7 @@ export default function CBSSettingsPage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-sandstone-300 pt-1 font-mono">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-sandstone-300 pt-1 font-mono">
                 <div className="bg-forest-800/50 p-2 rounded-lg">
                   <p className="text-sandstone-400">Bank Code:</p>
                   <p className="font-bold text-white">{bankCode}</p>
@@ -248,7 +248,7 @@ export default function CBSSettingsPage() {
 
           {/* Customer ID (CIF) Card */}
           <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs space-y-4">
-            <h3 className="font-extrabold text-sm text-forest-900 flex items-center gap-2 border-b border-clay pb-3">
+            <h3 className="font-bold text-sm text-forest-900 flex items-center gap-2 border-b border-clay pb-3">
               <UserCheck className="w-4 h-4 text-emerald-600" />
               <span>2. Decoupled Customer Information File (CIF / Customer ID)</span>
             </h3>
@@ -260,8 +260,8 @@ export default function CBSSettingsPage() {
 
             <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <div>
-                <p className="text-[10px] font-bold uppercase text-forest-800/60">Generated Borrower Customer ID (CIF)</p>
-                <p className="text-xl font-mono font-black text-forest-900 tracking-wider">{generatedCIF}</p>
+                <p className="text-[11px] font-bold uppercase text-forest-800/60">Generated Borrower Customer ID (CIF)</p>
+                <p className="text-xl font-mono font-bold text-forest-900 tracking-wider">{generatedCIF}</p>
                 <p className="text-[11px] text-forest-800/70 mt-0.5">Used for Borrower Portal login credentials & multi-loan aggregation.</p>
               </div>
 
@@ -275,7 +275,7 @@ export default function CBSSettingsPage() {
         {/* Right Column: CBS Migration Matrix */}
         <div className="space-y-6">
           <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs space-y-4">
-            <h3 className="font-extrabold text-sm text-forest-900 flex items-center gap-2 border-b border-clay pb-3">
+            <h3 className="font-bold text-sm text-forest-900 flex items-center gap-2 border-b border-clay pb-3">
               <Database className="w-4 h-4 text-terracotta-600" />
               <span>Core Banking Migration Schema</span>
             </h3>
@@ -288,31 +288,31 @@ export default function CBSSettingsPage() {
               <div className="py-2.5">
                 <p className="font-mono font-bold text-forest-900">FORACID</p>
                 <p className="text-[11px] text-forest-800/70">16-Digit Full Account Number</p>
-                <p className="text-[10px] font-mono text-emerald-700">{generatedFormattedAcc}</p>
+                <p className="text-[11px] font-mono text-emerald-700">{generatedFormattedAcc}</p>
               </div>
 
               <div className="py-2.5">
                 <p className="font-mono font-bold text-forest-900">CUST_ID (CIF)</p>
                 <p className="text-[11px] text-forest-800/70">Permanent Borrower Identification</p>
-                <p className="text-[10px] font-mono text-emerald-700">{generatedCIF}</p>
+                <p className="text-[11px] font-mono text-emerald-700">{generatedCIF}</p>
               </div>
 
               <div className="py-2.5">
                 <p className="font-mono font-bold text-forest-900">SOL_ID</p>
                 <p className="text-[11px] text-forest-800/70">Branch Service Outlet</p>
-                <p className="text-[10px] font-mono text-emerald-700">{selectedBranch} ({selectedBranchObj?.name})</p>
+                <p className="text-[11px] font-mono text-emerald-700">{selectedBranch} ({selectedBranchObj?.name})</p>
               </div>
 
               <div className="py-2.5">
                 <p className="font-mono font-bold text-forest-900">SCHM_CODE</p>
                 <p className="text-[11px] text-forest-800/70">Product Scheme</p>
-                <p className="text-[10px] font-mono text-emerald-700">{selectedScheme} ({selectedSchemeObj?.name})</p>
+                <p className="text-[11px] font-mono text-emerald-700">{selectedScheme} ({selectedSchemeObj?.name})</p>
               </div>
 
               <div className="py-2.5">
                 <p className="font-mono font-bold text-forest-900">CHECK_DIGIT</p>
                 <p className="text-[11px] text-forest-800/70">ISO 7064 Mod-11 Anti-Typo</p>
-                <p className="text-[10px] font-mono text-emerald-700">{generatedFormattedAcc.slice(-1)} (Valid: Yes)</p>
+                <p className="text-[11px] font-mono text-emerald-700">{generatedFormattedAcc.slice(-1)} (Valid: Yes)</p>
               </div>
             </div>
 

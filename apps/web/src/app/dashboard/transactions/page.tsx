@@ -94,9 +94,9 @@ export default function TransactionsPage() {
           category: 'OPERATIONAL_BANKING_EVENT',
           action: 'NACH_BATCH_CLEARED',
           target: data.summary.batchRef,
-          details: `Monthly NPCI e-NACH clearing batch ${data.summary.batchRef} executed. Cleared ${data.summary.processedCount} accounts totaling ₹${data.summary.totalDebited.toLocaleString('en-IN')}`
+          details: `Monthly NPCI e-NACH clearing batch ${data.summary.batchRef} executed. Cleared ${data.summary.processedCount} accounts totaling â‚¹${data.summary.totalDebited.toLocaleString('en-IN')}`
         });
-        setToastMsg(`NPCI e-NACH Clearing Run Succeeded! Cleared ₹${data.summary.totalDebited.toLocaleString('en-IN')} across ${data.summary.processedCount} accounts.`);
+        setToastMsg(`NPCI e-NACH Clearing Run Succeeded! Cleared â‚¹${data.summary.totalDebited.toLocaleString('en-IN')} across ${data.summary.processedCount} accounts.`);
       } else {
         setToastMsg(data.message || 'NACH batch clearing failed.');
       }
@@ -226,34 +226,34 @@ export default function TransactionsPage() {
       activeLedgerCount: 'Total Transactions'
     },
     kn: {
-      title: 'ಲೆಡ್ಜರ್ ಮತ್ತು ಹಣಕಾಸು ವಹಿವಾಟುಗಳು (Transactions & Ledger)',
-      subtitle: 'ಆರ್.ಬಿ.ಐ ನಿಯಮಾವಳಿಗಳ ಅನ್ವಯ ಡಬಲ್-ಎಂಟ್ರಿ ಜನರಲ್ ಲೆಡ್ಜರ್ ಮತ್ತು ಯುಪಿಐ ತ್ವರಿತ ಜಮಾ ವ್ಯವಸ್ಥೆ.',
-      tabLedger: 'ಲೆಡ್ಜರ್ ವೀಕ್ಷಣೆ (Ledger View)',
-      tabUpi: 'ಯುಪಿಐ ಮರುಪಾವತಿ ಸಿಮ್ಯುಲೇಟರ್ (UPI Repayment)',
-      tabCash: 'ನಗದು ಸಂಗ್ರಹ ಮತ್ತು ಪರಿಶೀಲನೆ (Cash Collection)',
-      colTxnId: 'ವಹಿವಾಟು ಸಂಖ್ಯೆ & ಉಲ್ಲೇಖ',
-      colDateTime: 'ದಿನಾಂಕ & ಸಮಯ',
-      colAccount: 'ಖಾತೆ & ಸಾಲಗಾರರು',
-      colType: 'ವಿಧ (Type)',
-      colDebit: 'ಡೆಬಿಟ್ (ಖರ್ಚು)',
-      colCredit: 'ಕ್ರೆಡಿಟ್ (ಜಮಾ)',
-      colBalance: 'ಪ್ರಸ್ತುತ ಬಾಕಿ',
-      colDualControl: 'ಮೇಕರ್ / ಚೆಕ್ಕರ್ ಸಹಿ',
-      colStatus: 'ಸ್ಥಿತಿ',
-      verifyCashBtn: 'ನಗದು ಪರಿಶೀಲಿಸಿ (ಚೆಕ್ಕರ್)',
-      exportCsv: 'ಆಡಿಟ್ CSV ಡೌನ್‌ಲೋಡ್',
-      disbursement: 'ಸಾಲ ವಿತರಣೆ (Disbursement)',
-      upiRepayment: 'ಯುಪಿಐ ಜಮಾ (UPI Credit)',
-      cashRepayment: 'ಮನೆಬಾಗಿಲಿನ ನಗದು ಜಮಾ',
-      upiSimulatorTitle: 'NPCI ಯುಪಿಐ ಮರುಪಾವತಿ ವೆಬ್‌ಹುಕ್ ಪ್ರಕ್ರಿಯೆ',
-      upiSimulatorDesc: 'PhonePe / GPay ಮೂಲಕ ಬಂದ ಯುಪಿಐ ಪಾವತಿಯನ್ನು ತಕ್ಷಣವೇ ಖಾತೆಗೆ ಜಮಾ ಮಾಡಿ ಬಾಕಿ ಮೊತ್ತವನ್ನು ಕಡಿಮೆ ಮಾಡುತ್ತದೆ.',
-      fireUpiWebhook: 'ಯುಪಿಐ ಪಾವತಿ ದೃಢೀಕರಿಸಿ',
-      cashEntryTitle: 'ಕ್ಷೇತ್ರ ನಗದು ರಶೀದಿ ದಾಖಲಿಸಿ (ಮೇಕರ್)',
-      cashEntryDesc: 'ಫೀಲ್ಡ್ ಆಫೀಸರ್ ಸಂಗ್ರಹಿಸಿದ ನಗದನ್ನು ನಮೂದಿಸುತ್ತಾರೆ. ಶಾಖಾ ವ್ಯವಸ್ಥಾಪಕರು ಪರಿಶೀಲಿಸಿದ ನಂತರವೇ ಖಾತೆಗೆ ಜಮೆಯಾಗುತ್ತದೆ.',
-      submitCashEntry: 'ನಗದು ದಾಖಲಿಸಿ',
-      totalDisbursed: 'ಒಟ್ಟು ಸಾಲ ವಿತರಣೆ',
-      totalCollected: 'ಒಟ್ಟು ಮರುಪಾವತಿ ಸಂಗ್ರಹ',
-      activeLedgerCount: 'ಒಟ್ಟು ವಹಿವಾಟುಗಳು'
+      title: 'à²²à³†à²¡à³à²œà²°à³ à²®à²¤à³à²¤à³ à²¹à²£à²•à²¾à²¸à³ à²µà²¹à²¿à²µà²¾à²Ÿà³à²—à²³à³ (Transactions & Ledger)',
+      subtitle: 'à²†à²°à³.à²¬à²¿.à² à²¨à²¿à²¯à²®à²¾à²µà²³à²¿à²—à²³ à²…à²¨à³à²µà²¯ à²¡à²¬à²²à³-à²Žà²‚à²Ÿà³à²°à²¿ à²œà²¨à²°à²²à³ à²²à³†à²¡à³à²œà²°à³ à²®à²¤à³à²¤à³ à²¯à³à²ªà²¿à² à²¤à³à²µà²°à²¿à²¤ à²œà²®à²¾ à²µà³à²¯à²µà²¸à³à²¥à³†.',
+      tabLedger: 'à²²à³†à²¡à³à²œà²°à³ à²µà³€à²•à³à²·à²£à³† (Ledger View)',
+      tabUpi: 'à²¯à³à²ªà²¿à² à²®à²°à³à²ªà²¾à²µà²¤à²¿ à²¸à²¿à²®à³à²¯à³à²²à³‡à²Ÿà²°à³ (UPI Repayment)',
+      tabCash: 'à²¨à²—à²¦à³ à²¸à²‚à²—à³à²°à²¹ à²®à²¤à³à²¤à³ à²ªà²°à²¿à²¶à³€à²²à²¨à³† (Cash Collection)',
+      colTxnId: 'à²µà²¹à²¿à²µà²¾à²Ÿà³ à²¸à²‚à²–à³à²¯à³† & à²‰à²²à³à²²à³‡à²–',
+      colDateTime: 'à²¦à²¿à²¨à²¾à²‚à²• & à²¸à²®à²¯',
+      colAccount: 'à²–à²¾à²¤à³† & à²¸à²¾à²²à²—à²¾à²°à²°à³',
+      colType: 'à²µà²¿à²§ (Type)',
+      colDebit: 'à²¡à³†à²¬à²¿à²Ÿà³ (à²–à²°à³à²šà³)',
+      colCredit: 'à²•à³à²°à³†à²¡à²¿à²Ÿà³ (à²œà²®à²¾)',
+      colBalance: 'à²ªà³à²°à²¸à³à²¤à³à²¤ à²¬à²¾à²•à²¿',
+      colDualControl: 'à²®à³‡à²•à²°à³ / à²šà³†à²•à³à²•à²°à³ à²¸à²¹à²¿',
+      colStatus: 'à²¸à³à²¥à²¿à²¤à²¿',
+      verifyCashBtn: 'à²¨à²—à²¦à³ à²ªà²°à²¿à²¶à³€à²²à²¿à²¸à²¿ (à²šà³†à²•à³à²•à²°à³)',
+      exportCsv: 'à²†à²¡à²¿à²Ÿà³ CSV à²¡à³Œà²¨à³â€Œà²²à³‹à²¡à³',
+      disbursement: 'à²¸à²¾à²² à²µà²¿à²¤à²°à²£à³† (Disbursement)',
+      upiRepayment: 'à²¯à³à²ªà²¿à² à²œà²®à²¾ (UPI Credit)',
+      cashRepayment: 'à²®à²¨à³†à²¬à²¾à²—à²¿à²²à²¿à²¨ à²¨à²—à²¦à³ à²œà²®à²¾',
+      upiSimulatorTitle: 'NPCI à²¯à³à²ªà²¿à² à²®à²°à³à²ªà²¾à²µà²¤à²¿ à²µà³†à²¬à³â€Œà²¹à³à²•à³ à²ªà³à²°à²•à³à²°à²¿à²¯à³†',
+      upiSimulatorDesc: 'PhonePe / GPay à²®à³‚à²²à²• à²¬à²‚à²¦ à²¯à³à²ªà²¿à² à²ªà²¾à²µà²¤à²¿à²¯à²¨à³à²¨à³ à²¤à²•à³à²·à²£à²µà³‡ à²–à²¾à²¤à³†à²—à³† à²œà²®à²¾ à²®à²¾à²¡à²¿ à²¬à²¾à²•à²¿ à²®à³Šà²¤à³à²¤à²µà²¨à³à²¨à³ à²•à²¡à²¿à²®à³† à²®à²¾à²¡à³à²¤à³à²¤à²¦à³†.',
+      fireUpiWebhook: 'à²¯à³à²ªà²¿à² à²ªà²¾à²µà²¤à²¿ à²¦à³ƒà²¢à³€à²•à²°à²¿à²¸à²¿',
+      cashEntryTitle: 'à²•à³à²·à³‡à²¤à³à²° à²¨à²—à²¦à³ à²°à²¶à³€à²¦à²¿ à²¦à²¾à²–à²²à²¿à²¸à²¿ (à²®à³‡à²•à²°à³)',
+      cashEntryDesc: 'à²«à³€à²²à³à²¡à³ à²†à²«à³€à²¸à²°à³ à²¸à²‚à²—à³à²°à²¹à²¿à²¸à²¿à²¦ à²¨à²—à²¦à²¨à³à²¨à³ à²¨à²®à³‚à²¦à²¿à²¸à³à²¤à³à²¤à²¾à²°à³†. à²¶à²¾à²–à²¾ à²µà³à²¯à²µà²¸à³à²¥à²¾à²ªà²•à²°à³ à²ªà²°à²¿à²¶à³€à²²à²¿à²¸à²¿à²¦ à²¨à²‚à²¤à²°à²µà³‡ à²–à²¾à²¤à³†à²—à³† à²œà²®à³†à²¯à²¾à²—à³à²¤à³à²¤à²¦à³†.',
+      submitCashEntry: 'à²¨à²—à²¦à³ à²¦à²¾à²–à²²à²¿à²¸à²¿',
+      totalDisbursed: 'à²’à²Ÿà³à²Ÿà³ à²¸à²¾à²² à²µà²¿à²¤à²°à²£à³†',
+      totalCollected: 'à²’à²Ÿà³à²Ÿà³ à²®à²°à³à²ªà²¾à²µà²¤à²¿ à²¸à²‚à²—à³à²°à²¹',
+      activeLedgerCount: 'à²’à²Ÿà³à²Ÿà³ à²µà²¹à²¿à²µà²¾à²Ÿà³à²—à²³à³'
     }
   }[lang];
 
@@ -280,7 +280,7 @@ export default function TransactionsPage() {
 
     const upiAmount = Number(upiForm.amount);
     if (isNaN(upiAmount) || upiAmount <= 0 || upiAmount > 100000) {
-      setToastMsg('UPI repayment amount must be a positive number up to ₹1,00,000.');
+      setToastMsg('UPI repayment amount must be a positive number up to â‚¹1,00,000.');
       setTimeout(() => setToastMsg(''), 4000);
       return;
     }
@@ -305,10 +305,10 @@ export default function TransactionsPage() {
           category: 'OPERATIONAL_BANKING_EVENT',
           action: 'UPI_PAYMENT_CONFIRMED',
           target: upiForm.accountNumber,
-          details: `Repayment credit of ₹${upiAmount.toLocaleString('en-IN')} settled via UPI UTR ${upiForm.utr} for ${upiForm.borrowerName}`
+          details: `Repayment credit of â‚¹${upiAmount.toLocaleString('en-IN')} settled via UPI UTR ${upiForm.utr} for ${upiForm.borrowerName}`
         });
         setActiveTab('LEDGER');
-        setToastMsg(`₹${upiAmount.toLocaleString('en-IN')} successfully credited via UPI UTR ${upiForm.utr}!`);
+        setToastMsg(`â‚¹${upiAmount.toLocaleString('en-IN')} successfully credited via UPI UTR ${upiForm.utr}!`);
         setUpiForm({
           ...upiForm,
           utr: '2026111498' + Math.floor(1000 + Math.random() * 9000)
@@ -333,7 +333,7 @@ export default function TransactionsPage() {
 
     const cashAmount = Number(cashForm.amount);
     if (isNaN(cashAmount) || cashAmount <= 0 || cashAmount > 200000) {
-      setToastMsg('Cash collection amount must be between ₹1 and ₹2,00,000 (Statutory Income Tax Act Sec 269ST limit).');
+      setToastMsg('Cash collection amount must be between â‚¹1 and â‚¹2,00,000 (Statutory Income Tax Act Sec 269ST limit).');
       setTimeout(() => setToastMsg(''), 4000);
       return;
     }
@@ -360,10 +360,10 @@ export default function TransactionsPage() {
           category: 'OPERATIONAL_BANKING_EVENT',
           action: 'CASH_RECEIPT_RECORDED',
           target: cashForm.accountNumber,
-          details: `Field Officer recorded doorstep cash receipt ${cashForm.receiptNumber} for ₹${cashAmount.toLocaleString('en-IN')}`
+          details: `Field Officer recorded doorstep cash receipt ${cashForm.receiptNumber} for â‚¹${cashAmount.toLocaleString('en-IN')}`
         });
         setActiveTab('LEDGER');
-        setToastMsg(`Cash entry of ₹${cashAmount.toLocaleString('en-IN')} recorded for ${cashForm.borrowerName} (Pending Counter Verification)!`);
+        setToastMsg(`Cash entry of â‚¹${cashAmount.toLocaleString('en-IN')} recorded for ${cashForm.borrowerName} (Pending Counter Verification)!`);
         setCashForm({
           ...cashForm,
           receiptNumber: 'RCPT-KA-' + Math.floor(10000 + Math.random() * 90000)
@@ -407,9 +407,9 @@ export default function TransactionsPage() {
           category: 'OPERATIONAL_BANKING_EVENT',
           action: 'CASH_RECEIPT_VERIFIED',
           target: item.accountNumber,
-          details: `Branch Manager (${activeChecker}) verified and deposited field cash ${item.referenceId}. ₹${item.credit.toLocaleString('en-IN')} confirmed into branch SOL cash vault for ${item.borrowerName}`
+          details: `Branch Manager (${activeChecker}) verified and deposited field cash ${item.referenceId}. â‚¹${item.credit.toLocaleString('en-IN')} confirmed into branch SOL cash vault for ${item.borrowerName}`
         });
-        setToastMsg(`Manager verified cash collection ${item.referenceId}. ₹${item.credit} confirmed into branch SOL cash vault!`);
+        setToastMsg(`Manager verified cash collection ${item.referenceId}. â‚¹${item.credit} confirmed into branch SOL cash vault!`);
         setTimeout(() => setToastMsg(''), 5000);
       } else {
         setToastMsg(data.message || 'Failed to verify cash collection');
@@ -456,7 +456,7 @@ export default function TransactionsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs">
         <div>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-forest-900 tracking-tight flex items-center gap-2.5">
+          <h2 className="text-xl sm:text-2xl font-bold text-forest-900 tracking-tight flex items-center gap-2.5">
             <ArrowLeftRight className="w-6 h-6 text-terracotta-600" />
             <span>{t.title}</span>
           </h2>
@@ -476,21 +476,21 @@ export default function TransactionsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay">
           <p className="text-[11px] font-bold text-forest-800/70 uppercase">{t.totalDisbursed} (Debits)</p>
-          <p className="text-2xl font-black text-forest-900 mt-1">
-            ₹{totalDebit.toLocaleString('en-IN')}
+          <p className="text-2xl font-bold text-forest-900 mt-1">
+            â‚¹{totalDebit.toLocaleString('en-IN')}
           </p>
         </div>
 
         <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
           <p className="text-[11px] font-bold text-emerald-800 uppercase">{t.totalCollected} (Credits)</p>
-          <p className="text-2xl font-black text-emerald-700 mt-1">
-            ₹{totalCredit.toLocaleString('en-IN')}
+          <p className="text-2xl font-bold text-emerald-700 mt-1">
+            â‚¹{totalCredit.toLocaleString('en-IN')}
           </p>
         </div>
 
         <div className="bg-sandstone-200/50 p-4 rounded-2xl border border-clay">
           <p className="text-[11px] font-bold text-forest-800/70 uppercase">{t.activeLedgerCount}</p>
-          <p className="text-2xl font-black text-forest-900 mt-1">{ledger.length}</p>
+          <p className="text-2xl font-bold text-forest-900 mt-1">{ledger.length}</p>
         </div>
       </div>
 
@@ -563,7 +563,7 @@ export default function TransactionsPage() {
           <div className="bg-sandstone-50 rounded-3xl border border-clay shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-sandstone-200/70 border-b border-clay text-forest-900 font-extrabold">
+                <thead className="bg-sandstone-200/70 border-b border-clay text-forest-900 font-bold">
                   <tr>
                     <th className="py-3 px-4">{t.colTxnId}</th>
                     <th className="py-3 px-4">{t.colDateTime}</th>
@@ -594,7 +594,7 @@ export default function TransactionsPage() {
                       <tr key={item.id} className="hover:bg-sandstone-100/60 transition-colors">
                         <td className="py-3 px-4 font-mono font-bold text-forest-900">
                           <div>{item.id}</div>
-                          <div className="text-[10px] text-forest-800/60 font-sans">{item.referenceId}</div>
+                          <div className="text-[11px] text-forest-800/60 font-sans">{item.referenceId}</div>
                         </td>
 
                         <td className="py-3 px-4 text-forest-800/80 whitespace-nowrap">
@@ -603,13 +603,13 @@ export default function TransactionsPage() {
 
                         <td className="py-3 px-4">
                           <p className="font-bold text-forest-900">{item.borrowerName}</p>
-                          <p className="text-[10px] font-mono text-forest-800/80">{item.accountNumber}</p>
-                          <p className="text-[9px] font-mono text-terracotta-600 font-semibold">CIF: {item.customerId}</p>
+                          <p className="text-[11px] font-mono text-forest-800/80">{item.accountNumber}</p>
+                          <p className="text-[11px] font-mono text-terracotta-600 font-semibold">CIF: {item.customerId}</p>
                         </td>
 
                         <td className="py-3 px-4">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                            className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-bold ${
                               item.type === 'DISBURSEMENT'
                                 ? 'bg-amber-100 text-amber-900'
                                 : item.type === 'UPI_REPAYMENT'
@@ -624,18 +624,18 @@ export default function TransactionsPage() {
                         </td>
 
                         <td className="py-3 px-4 text-right font-mono font-bold text-terracotta-600">
-                          {item.debit > 0 ? `₹${item.debit.toLocaleString('en-IN')}` : '-'}
+                          {item.debit > 0 ? `â‚¹${item.debit.toLocaleString('en-IN')}` : '-'}
                         </td>
 
                         <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
-                          {item.credit > 0 ? `₹${item.credit.toLocaleString('en-IN')}` : '-'}
+                          {item.credit > 0 ? `â‚¹${item.credit.toLocaleString('en-IN')}` : '-'}
                         </td>
 
                         <td className="py-3 px-4 text-right font-mono font-bold text-forest-900">
-                          ₹{item.balanceAfter.toLocaleString('en-IN')}
+                          â‚¹{item.balanceAfter.toLocaleString('en-IN')}
                         </td>
 
-                        <td className="py-3 px-4 text-[10px]">
+                        <td className="py-3 px-4 text-[11px]">
                           <div>Maker: <strong className="font-mono">{item.makerId}</strong></div>
                           {item.checkerId ? (
                             <div>Checker: <strong className="font-mono text-emerald-700">{item.checkerId}</strong></div>
@@ -652,10 +652,10 @@ export default function TransactionsPage() {
                             </span>
                           ) : (
                             <div className="flex flex-col items-center gap-1">
-                              <span className="text-[10px] text-amber-700 font-bold">Unverified</span>
+                              <span className="text-[11px] text-amber-700 font-bold">Unverified</span>
                               <button
                                 onClick={() => handleVerifyCash(item)}
-                                className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[10px] font-bold shadow-xs transition-all"
+                                className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[11px] font-bold shadow-xs transition-all"
                               >
                                 {t.verifyCashBtn}
                               </button>
@@ -687,7 +687,7 @@ export default function TransactionsPage() {
           <div className="flex items-center gap-2 border-b border-clay pb-3">
             <QrCode className="w-5 h-5 text-terracotta-600" />
             <div>
-              <h3 className="font-extrabold text-sm text-forest-900">{t.upiSimulatorTitle}</h3>
+              <h3 className="font-bold text-sm text-forest-900">{t.upiSimulatorTitle}</h3>
               <p className="text-[11px] text-forest-800/70">{t.upiSimulatorDesc}</p>
             </div>
           </div>
@@ -717,7 +717,7 @@ export default function TransactionsPage() {
                   <option value="">-- Select Active Loan Account --</option>
                   {liveAccounts.map((acc) => (
                     <option key={acc.accountNumber} value={acc.accountNumber}>
-                      {acc.accountNumber} ({acc.borrowerName} • Balance: ₹{acc.balance.toLocaleString('en-IN')})
+                      {acc.accountNumber} ({acc.borrowerName} â€¢ Balance: â‚¹{acc.balance.toLocaleString('en-IN')})
                     </option>
                   ))}
                 </select>
@@ -745,7 +745,7 @@ export default function TransactionsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-bold text-forest-900 mb-1">Repayment Credit Amount (₹)</label>
+                <label className="block font-bold text-forest-900 mb-1">Repayment Credit Amount (â‚¹)</label>
                 <input
                   type="number"
                   min={100}
@@ -794,7 +794,7 @@ export default function TransactionsPage() {
           <div className="flex items-center gap-2 border-b border-clay pb-3">
             <Banknote className="w-5 h-5 text-emerald-600" />
             <div>
-              <h3 className="font-extrabold text-sm text-forest-900">{t.cashEntryTitle}</h3>
+              <h3 className="font-bold text-sm text-forest-900">{t.cashEntryTitle}</h3>
               <p className="text-[11px] text-forest-800/70">{t.cashEntryDesc}</p>
             </div>
           </div>
@@ -824,7 +824,7 @@ export default function TransactionsPage() {
                   <option value="">-- Select Active Loan Account --</option>
                   {liveAccounts.map((acc) => (
                     <option key={acc.accountNumber} value={acc.accountNumber}>
-                      {acc.accountNumber} ({acc.borrowerName} • Balance: ₹{acc.balance.toLocaleString('en-IN')})
+                      {acc.accountNumber} ({acc.borrowerName} â€¢ Balance: â‚¹{acc.balance.toLocaleString('en-IN')})
                     </option>
                   ))}
                 </select>
@@ -852,7 +852,7 @@ export default function TransactionsPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-bold text-forest-900 mb-1">Cash Collected Amount (₹)</label>
+                <label className="block font-bold text-forest-900 mb-1">Cash Collected Amount (â‚¹)</label>
                 <input
                   type="number"
                   min={100}
@@ -901,9 +901,9 @@ export default function TransactionsPage() {
           <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold text-terracotta-600 bg-terracotta-50 px-2.5 py-1 rounded-full border border-terracotta-100 w-fit">
               <Building2 className="w-3.5 h-3.5" />
-              <span>National Automated Clearing House (NACH) • Recurring Direct Debit</span>
+              <span>National Automated Clearing House (NACH) â€¢ Recurring Direct Debit</span>
             </div>
-            <h3 className="text-xl font-black text-forest-900 tracking-tight">
+            <h3 className="text-xl font-bold text-forest-900 tracking-tight">
               NPCI e-NACH Auto-Debit Batch Clearing Run
             </h3>
             <p className="text-xs text-forest-800/80 max-w-3xl leading-relaxed">
@@ -915,25 +915,25 @@ export default function TransactionsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-sandstone-50 p-5 rounded-2xl border border-clay">
-              <span className="text-[10px] font-bold text-forest-800/60 uppercase">Active Accounts with Balance</span>
-              <p className="text-2xl font-black text-forest-900 mt-1">
+              <span className="text-[11px] font-bold text-forest-800/60 uppercase">Active Accounts with Balance</span>
+              <p className="text-2xl font-bold text-forest-900 mt-1">
                 {liveAccounts.filter((a) => a.balance > 0).length} Loans
               </p>
-              <p className="text-[10px] text-forest-800/60 mt-1">Eligible for monthly recurring clearing.</p>
+              <p className="text-[11px] text-forest-800/60 mt-1">Eligible for monthly recurring clearing.</p>
             </div>
 
             <div className="bg-emerald-50/70 p-5 rounded-2xl border border-emerald-200">
-              <span className="text-[10px] font-bold text-emerald-800 uppercase">Estimated Monthly Clearing Volume</span>
-              <p className="text-2xl font-black text-emerald-700 mt-1">
-                ₹{liveAccounts.reduce((sum, a) => sum + (a.balance > 0 ? Math.min(5000, a.balance) : 0), 0).toLocaleString('en-IN')}
+              <span className="text-[11px] font-bold text-emerald-800 uppercase">Estimated Monthly Clearing Volume</span>
+              <p className="text-2xl font-bold text-emerald-700 mt-1">
+                â‚¹{liveAccounts.reduce((sum, a) => sum + (a.balance > 0 ? Math.min(5000, a.balance) : 0), 0).toLocaleString('en-IN')}
               </p>
-              <p className="text-[10px] text-emerald-800/70 mt-1">Aggregated installment demand across live accounts.</p>
+              <p className="text-[11px] text-emerald-800/70 mt-1">Aggregated installment demand across live accounts.</p>
             </div>
 
             <div className="bg-sandstone-200/50 p-5 rounded-2xl border border-clay">
-              <span className="text-[10px] font-bold text-forest-800/60 uppercase">Clearing Frequency &amp; Protocol</span>
+              <span className="text-[11px] font-bold text-forest-800/60 uppercase">Clearing Frequency &amp; Protocol</span>
               <p className="text-sm font-bold text-forest-900 mt-1">NPCI ACH-DR / ISO 20022</p>
-              <p className="text-[10px] text-forest-800/60 mt-1">
+              <p className="text-[11px] text-forest-800/60 mt-1">
                 {isAnyCommunicationConfigured(gatewayConfig)
                   ? 'Automated retry logic & TRAI DLT confirmation.'
                   : 'Automated retry logic & core ledger posting.'}
@@ -971,28 +971,28 @@ export default function TransactionsPage() {
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                     <div>
-                      <p className="font-black text-sm text-emerald-950">
+                      <p className="font-bold text-sm text-emerald-950">
                         Clearing Batch Complete: {nachBatchResult.batchRef}
                       </p>
                       <p className="text-xs text-emerald-800">
-                        Successfully debited <strong>{nachBatchResult.processedCount}</strong> accounts totaling <strong>₹{nachBatchResult.totalDebited.toLocaleString('en-IN')}</strong>.
+                        Successfully debited <strong>{nachBatchResult.processedCount}</strong> accounts totaling <strong>â‚¹{nachBatchResult.totalDebited.toLocaleString('en-IN')}</strong>.
                       </p>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {isAnyCommunicationConfigured(gatewayConfig) && (
-                      <span className="text-[10px] font-mono font-bold bg-blue-200/80 text-blue-900 px-2.5 py-1 rounded-full flex items-center gap-1">
+                      <span className="text-[11px] font-mono font-bold bg-blue-200/80 text-blue-900 px-2.5 py-1 rounded-full flex items-center gap-1">
                         <Radio className="w-3 h-3 text-blue-700" />
                         <span>TRAI DLT DISPATCHED</span>
                       </span>
                     )}
                     {isWebhookConfigured(gatewayConfig) && (
-                      <span className="text-[10px] font-mono font-bold bg-indigo-200/80 text-indigo-900 px-2.5 py-1 rounded-full flex items-center gap-1">
+                      <span className="text-[11px] font-mono font-bold bg-indigo-200/80 text-indigo-900 px-2.5 py-1 rounded-full flex items-center gap-1">
                         <Webhook className="w-3 h-3 text-indigo-700" />
                         <span>WEBHOOK BROADCAST</span>
                       </span>
                     )}
-                    <span className="text-[10px] font-mono font-bold bg-emerald-200/80 text-emerald-900 px-2.5 py-1 rounded-full">
+                    <span className="text-[11px] font-mono font-bold bg-emerald-200/80 text-emerald-900 px-2.5 py-1 rounded-full">
                       STATUS: SETTLED IN CORE LEDGER
                     </span>
                   </div>
@@ -1001,7 +1001,7 @@ export default function TransactionsPage() {
                 {Array.isArray(nachBatchResult.settlements) && nachBatchResult.settlements.length > 0 && (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="text-[10px] uppercase font-bold text-emerald-900/70 border-b border-emerald-200">
+                      <thead className="text-[11px] uppercase font-bold text-emerald-900/70 border-b border-emerald-200">
                         <tr>
                           <th className="py-2 px-3">Account Number</th>
                           <th className="py-2 px-3">Borrower</th>
@@ -1016,11 +1016,11 @@ export default function TransactionsPage() {
                           <tr key={idx} className="hover:bg-emerald-100/50">
                             <td className="py-2 px-3 font-bold">{s.accountNumber}</td>
                             <td className="py-2 px-3 font-sans font-semibold">{s.borrowerName}</td>
-                            <td className="py-2 px-3 text-[10px] text-emerald-800">{s.umrn}</td>
-                            <td className="py-2 px-3 text-right font-bold text-emerald-800">₹{s.amount.toLocaleString('en-IN')}</td>
-                            <td className="py-2 px-3 text-right">₹{s.balanceAfter.toLocaleString('en-IN')}</td>
+                            <td className="py-2 px-3 text-[11px] text-emerald-800">{s.umrn}</td>
+                            <td className="py-2 px-3 text-right font-bold text-emerald-800">â‚¹{s.amount.toLocaleString('en-IN')}</td>
+                            <td className="py-2 px-3 text-right">â‚¹{s.balanceAfter.toLocaleString('en-IN')}</td>
                             <td className="py-2 px-3">
-                              <span className="bg-emerald-200 text-emerald-900 font-sans font-bold text-[10px] px-2 py-0.5 rounded-full">
+                              <span className="bg-emerald-200 text-emerald-900 font-sans font-bold text-[11px] px-2 py-0.5 rounded-full">
                                 {s.status}
                               </span>
                             </td>

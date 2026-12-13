@@ -218,9 +218,9 @@ export default function AnalyticsPage() {
         <div>
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-forest-800 bg-sandstone-200 px-2.5 py-1 rounded-full border border-clay mb-2">
             <ShieldCheck className="w-3.5 h-3.5 text-terracotta-600" />
-            <span>Executive Portfolio Intelligence • Super Admin & Manager Console</span>
+            <span>Executive Portfolio Intelligence â€¢ Super Admin & Manager Console</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-black text-forest-900">Portfolio Analytics & Reports</h2>
+          <h2 className="text-xl sm:text-2xl font-bold text-forest-900">Portfolio Analytics & Reports</h2>
           <p className="text-xs text-forest-800/70 mt-0.5">
             Real-time turnover, asset quality (PAR/SMA), geographic concentration, and compliance reporting.
           </p>
@@ -282,10 +282,10 @@ export default function AnalyticsPage() {
         {/* KPI 1: Gross AUM */}
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-800/60 uppercase block">Gross AUM</span>
-          <div className="text-xl font-black text-forest-900 mt-1">
-            {summary ? summary.grossAumFormatted : '₹ 2.34 L'}
+          <div className="text-xl font-bold text-forest-900 mt-1">
+            {summary ? summary.grossAumFormatted : 'â‚¹ 2.34 L'}
           </div>
-          <div className="text-[10px] text-emerald-700 font-semibold mt-1 flex items-center gap-0.5">
+          <div className="text-[11px] text-emerald-700 font-semibold mt-1 flex items-center gap-0.5">
             <ArrowUpRight className="w-3 h-3" />
             <span>Live Core Banking</span>
           </div>
@@ -294,10 +294,10 @@ export default function AnalyticsPage() {
         {/* KPI 2: Active Borrowers */}
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-800/60 uppercase block">Active Borrowers</span>
-          <div className="text-xl font-black text-forest-900 mt-1">
+          <div className="text-xl font-bold text-forest-900 mt-1">
             {summary ? summary.activeBorrowers : 4}
           </div>
-          <span className="inline-block mt-1 text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
+          <span className="inline-block mt-1 text-[11px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
             {summary ? summary.womenBorrowersPercent : 80}% Women
           </span>
         </div>
@@ -305,37 +305,37 @@ export default function AnalyticsPage() {
         {/* KPI 3: Collection Efficiency Ratio */}
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-800/60 uppercase block">Collection Ratio</span>
-          <div className="text-xl font-black text-emerald-700 mt-1">
+          <div className="text-xl font-bold text-emerald-700 mt-1">
             {summary ? summary.collectionRatio : '99.2%'}
           </div>
-          <div className="text-[10px] text-forest-800/60 mt-1">Target: ≥ 98.5%</div>
+          <div className="text-[11px] text-forest-800/60 mt-1">Target: â‰¥ 98.5%</div>
         </div>
 
         {/* KPI 4: Gross NPA Ratio */}
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-800/60 uppercase block">Gross NPA (90+ DPD)</span>
-          <div className="text-xl font-black text-emerald-700 mt-1">
+          <div className="text-xl font-bold text-emerald-700 mt-1">
             {summary ? summary.grossNpaRatio : '0.00%'}
           </div>
-          <div className="text-[10px] text-forest-800/60 mt-1">Risk Cap: &lt; 5.0%</div>
+          <div className="text-[11px] text-forest-800/60 mt-1">Risk Cap: &lt; 5.0%</div>
         </div>
 
         {/* KPI 5: Quarterly Turnover */}
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-800/60 uppercase block">Quarterly Turnover</span>
-          <div className="text-xl font-black text-forest-900 mt-1">
-            {summary ? summary.quarterlyTurnover : '₹ 0.26 L'}
+          <div className="text-xl font-bold text-forest-900 mt-1">
+            {summary ? summary.quarterlyTurnover : 'â‚¹ 0.26 L'}
           </div>
-          <div className="text-[10px] text-forest-800/60 mt-1">Repayments Realized</div>
+          <div className="text-[11px] text-forest-800/60 mt-1">Repayments Realized</div>
         </div>
 
         {/* KPI 6: Estimated Net Profit */}
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-800/60 uppercase block">Est. Net Surplus</span>
-          <div className="text-xl font-black text-forest-900 mt-1">
-            {summary ? summary.estimatedNetProfit : '₹ 0.12 L'}
+          <div className="text-xl font-bold text-forest-900 mt-1">
+            {summary ? summary.estimatedNetProfit : 'â‚¹ 0.12 L'}
           </div>
-          <div className="text-[10px] text-emerald-700 font-semibold mt-1">Operational Margin</div>
+          <div className="text-[11px] text-emerald-700 font-semibold mt-1">Operational Margin</div>
         </div>
       </div>
 
@@ -368,7 +368,7 @@ export default function AnalyticsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-clay text-forest-800/60 uppercase font-bold text-[10px]">
+                <tr className="border-b border-clay text-forest-800/60 uppercase font-bold text-[11px]">
                   <th className="py-2">Category</th>
                   <th className="py-2">DPD Window</th>
                   <th className="py-2">Accounts</th>
@@ -399,7 +399,7 @@ export default function AnalyticsPage() {
                       </td>
                       <td className="py-2 text-forest-800/70">{b.dpdWindow}</td>
                       <td className="py-2 font-bold">{b.accountCount}</td>
-                      <td className="py-2">₹ {(b.exposure / 100000).toFixed(2)} L</td>
+                      <td className="py-2">â‚¹ {(b.exposure / 100000).toFixed(2)} L</td>
                       <td className="py-2 font-bold text-emerald-700">{b.share}</td>
                       <td className="py-2 text-forest-800/60">{b.provisionRate}</td>
                     </tr>
@@ -412,7 +412,7 @@ export default function AnalyticsPage() {
                       </td>
                       <td className="py-2 text-forest-800/70">0 Days</td>
                       <td className="py-2 font-bold">{summary ? summary.activeBorrowers : 4}</td>
-                      <td className="py-2">{summary ? summary.grossAumFormatted : '₹ 2.34 L'}</td>
+                      <td className="py-2">{summary ? summary.grossAumFormatted : 'â‚¹ 2.34 L'}</td>
                       <td className="py-2 font-bold text-emerald-700">100.0%</td>
                       <td className="py-2 text-forest-800/60">0.25%</td>
                     </tr>
@@ -422,7 +422,7 @@ export default function AnalyticsPage() {
                       </td>
                       <td className="py-2 text-forest-800/70">1-30 Days</td>
                       <td className="py-2 font-bold">0</td>
-                      <td className="py-2">₹ 0.00 L</td>
+                      <td className="py-2">â‚¹ 0.00 L</td>
                       <td className="py-2 font-bold text-amber-800">0.00%</td>
                       <td className="py-2 text-forest-800/60">0.25%</td>
                     </tr>
@@ -451,7 +451,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Dairy & Animal Husbandry</span>
-                <span>42% (₹ 2.02 Cr)</span>
+                <span>42% (â‚¹ 2.02 Cr)</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '42%' }} className="bg-terracotta-500 h-full rounded-full"></div>
@@ -461,7 +461,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Kirana & Retail Inventory</span>
-                <span>28% (₹ 1.35 Cr)</span>
+                <span>28% (â‚¹ 1.35 Cr)</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '28%' }} className="bg-forest-800 h-full rounded-full"></div>
@@ -471,7 +471,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Two-Wheeler & Mobility</span>
-                <span>18% (₹ 0.87 Cr)</span>
+                <span>18% (â‚¹ 0.87 Cr)</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '18%' }} className="bg-amber-600 h-full rounded-full"></div>
@@ -481,7 +481,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Farm Solar & Machinery</span>
-                <span>12% (₹ 0.58 Cr)</span>
+                <span>12% (â‚¹ 0.58 Cr)</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '12%' }} className="bg-emerald-700 h-full rounded-full"></div>
@@ -521,13 +521,13 @@ export default function AnalyticsPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
           <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay">
             <div className="flex justify-between items-start">
-              <span className="font-extrabold text-forest-900 text-sm">Maddur & Malavalli</span>
+              <span className="font-bold text-forest-900 text-sm">Maddur & Malavalli</span>
               <span className="font-bold text-amber-700">34.0%</span>
             </div>
             <p className="text-[11px] text-forest-800/60 mt-0.5">District: Mandya</p>
             <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
               <span>AUM Exposure:</span>
-              <span className="font-bold">₹ 1.64 Cr</span>
+              <span className="font-bold">â‚¹ 1.64 Cr</span>
             </div>
             <div className="flex justify-between text-emerald-700 font-semibold mt-1">
               <span>Collection Ratio:</span>
@@ -537,13 +537,13 @@ export default function AnalyticsPage() {
 
           <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay">
             <div className="flex justify-between items-start">
-              <span className="font-extrabold text-forest-900 text-sm">Ramanagara & Channapatna</span>
+              <span className="font-bold text-forest-900 text-sm">Ramanagara & Channapatna</span>
               <span className="font-bold text-amber-700">26.0%</span>
             </div>
             <p className="text-[11px] text-forest-800/60 mt-0.5">District: Ramanagara</p>
             <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
               <span>AUM Exposure:</span>
-              <span className="font-bold">₹ 1.25 Cr</span>
+              <span className="font-bold">â‚¹ 1.25 Cr</span>
             </div>
             <div className="flex justify-between text-emerald-700 font-semibold mt-1">
               <span>Collection Ratio:</span>
@@ -553,13 +553,13 @@ export default function AnalyticsPage() {
 
           <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay">
             <div className="flex justify-between items-start">
-              <span className="font-extrabold text-forest-900 text-sm">Hunsur & Nanjangud</span>
+              <span className="font-bold text-forest-900 text-sm">Hunsur & Nanjangud</span>
               <span className="font-bold text-emerald-700">22.0%</span>
             </div>
             <p className="text-[11px] text-forest-800/60 mt-0.5">District: Mysuru</p>
             <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
               <span>AUM Exposure:</span>
-              <span className="font-bold">₹ 1.06 Cr</span>
+              <span className="font-bold">â‚¹ 1.06 Cr</span>
             </div>
             <div className="flex justify-between text-emerald-700 font-semibold mt-1">
               <span>Collection Ratio:</span>
@@ -569,13 +569,13 @@ export default function AnalyticsPage() {
 
           <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay">
             <div className="flex justify-between items-start">
-              <span className="font-extrabold text-forest-900 text-sm">Magadi & Kanakapura</span>
+              <span className="font-bold text-forest-900 text-sm">Magadi & Kanakapura</span>
               <span className="font-bold text-emerald-700">18.0%</span>
             </div>
             <p className="text-[11px] text-forest-800/60 mt-0.5">District: Ramanagara</p>
             <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
               <span>AUM Exposure:</span>
-              <span className="font-bold">₹ 0.87 Cr</span>
+              <span className="font-bold">â‚¹ 0.87 Cr</span>
             </div>
             <div className="flex justify-between text-emerald-700 font-semibold mt-1">
               <span>Collection Ratio:</span>
@@ -598,7 +598,7 @@ export default function AnalyticsPage() {
             </p>
           </div>
           <span className="text-[11px] font-bold text-forest-800 bg-sandstone-200 px-3 py-1 rounded-full border border-clay">
-            Member Code: NBFC002020 • Cycle Date: 2026-11-30
+            Member Code: NBFC002020 â€¢ Cycle Date: 2026-11-30
           </span>
         </div>
 
@@ -612,10 +612,10 @@ export default function AnalyticsPage() {
             <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
               <div>
                 <div className="flex justify-between items-start">
-                  <span className="text-[10px] font-bold text-indigo-700 uppercase bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
+                  <span className="text-[11px] font-bold text-indigo-700 uppercase bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
                     TransUnion CIBIL
                   </span>
-                  <span className="text-[10px] font-mono font-bold text-forest-800/60">TUDF v2.0</span>
+                  <span className="text-[11px] font-mono font-bold text-forest-800/60">TUDF v2.0</span>
                 </div>
                 <h4 className="font-bold text-forest-900 text-sm mt-2">CIBIL Monthly Batch Submission</h4>
                 <p className="text-[11px] text-forest-800/70 mt-1">
@@ -646,10 +646,10 @@ export default function AnalyticsPage() {
             <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
               <div>
                 <div className="flex justify-between items-start">
-                  <span className="text-[10px] font-bold text-red-700 uppercase bg-red-50 px-2 py-0.5 rounded-full border border-red-200">
+                  <span className="text-[11px] font-bold text-red-700 uppercase bg-red-50 px-2 py-0.5 rounded-full border border-red-200">
                     Equifax India
                   </span>
-                  <span className="text-[10px] font-mono font-bold text-forest-800/60">MFI XML 1.0</span>
+                  <span className="text-[11px] font-mono font-bold text-forest-800/60">MFI XML 1.0</span>
                 </div>
                 <h4 className="font-bold text-forest-900 text-sm mt-2">Equifax Microfinance Return</h4>
                 <p className="text-[11px] text-forest-800/70 mt-1">
@@ -680,10 +680,10 @@ export default function AnalyticsPage() {
             <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
               <div>
                 <div className="flex justify-between items-start">
-                  <span className="text-[10px] font-bold text-emerald-700 uppercase bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                  <span className="text-[11px] font-bold text-emerald-700 uppercase bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                     RBI Supervision
                   </span>
-                  <span className="text-[10px] font-mono font-bold text-forest-800/60">FORM SBR-BL</span>
+                  <span className="text-[11px] font-mono font-bold text-forest-800/60">FORM SBR-BL</span>
                 </div>
                 <h4 className="font-bold text-forest-900 text-sm mt-2">RBI Scale Based Regulation Return</h4>
                 <p className="text-[11px] text-forest-800/70 mt-1">
@@ -721,7 +721,7 @@ export default function AnalyticsPage() {
             {/* Operational Report 1 */}
             <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
               <div>
-                <span className="text-[10px] font-bold text-emerald-700 uppercase bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                <span className="text-[11px] font-bold text-emerald-700 uppercase bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                   Daily Operations
                 </span>
                 <h4 className="font-bold text-forest-900 text-sm mt-2">Daily Field Collection Sheet (DCF)</h4>
@@ -742,7 +742,7 @@ export default function AnalyticsPage() {
             {/* Operational Report 2 */}
             <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
               <div>
-                <span className="text-[10px] font-bold text-terracotta-700 uppercase bg-terracotta-50 px-2 py-0.5 rounded-full border border-terracotta-200">
+                <span className="text-[11px] font-bold text-terracotta-700 uppercase bg-terracotta-50 px-2 py-0.5 rounded-full border border-terracotta-200">
                   Portfolio Audit
                 </span>
                 <h4 className="font-bold text-forest-900 text-sm mt-2">Monthly Asset Quality &amp; NPA Report</h4>
@@ -763,7 +763,7 @@ export default function AnalyticsPage() {
             {/* Operational Report 3 */}
             <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay flex flex-col justify-between space-y-3">
               <div>
-                <span className="text-[10px] font-bold text-purple-700 uppercase bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
+                <span className="text-[11px] font-bold text-purple-700 uppercase bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
                   Board &amp; Investors
                 </span>
                 <h4 className="font-bold text-forest-900 text-sm mt-2">Quarterly P&amp;L &amp; Turnover Statement</h4>
@@ -791,12 +791,12 @@ export default function AnalyticsPage() {
             <div className="flex justify-between items-start border-b border-clay pb-3">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
                     CICRA / RBI SBR Compliant
                   </span>
                   <span className="text-xs font-mono text-forest-800/60 font-semibold">{previewData.filename}</span>
                 </div>
-                <h3 className="text-lg font-black text-forest-900">{previewData.title}</h3>
+                <h3 className="text-lg font-bold text-forest-900">{previewData.title}</h3>
               </div>
               <button
                 onClick={() => setPreviewData(null)}
@@ -845,9 +845,9 @@ export default function AnalyticsPage() {
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold text-forest-800 bg-sandstone-200 px-2.5 py-1 rounded-full border border-clay mb-2">
               <Lock className="w-3.5 h-3.5 text-terracotta-600" />
-              <span>Dual-Control Governance • CEO &amp; Executive Oversight</span>
+              <span>Dual-Control Governance â€¢ CEO &amp; Executive Oversight</span>
             </div>
-            <h3 className="font-extrabold text-lg text-forest-900">
+            <h3 className="font-bold text-lg text-forest-900">
               Institutional Governance &amp; Immutable Audit Trail
             </h3>
             <p className="text-xs text-forest-800/80 mt-0.5 max-w-3xl">
@@ -865,20 +865,20 @@ export default function AnalyticsPage() {
         {/* Audit Category KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white p-4 rounded-2xl border border-clay">
-            <span className="text-[10px] font-bold text-cyan-800 uppercase tracking-wider block">Intended IT Admin Updates</span>
-            <div className="text-xl font-black text-cyan-950 mt-1">{intendedUpdatesCount} Actions</div>
+            <span className="text-[11px] font-bold text-cyan-800 uppercase tracking-wider block">Intended IT Admin Updates</span>
+            <div className="text-xl font-bold text-cyan-950 mt-1">{intendedUpdatesCount} Actions</div>
             <p className="text-[11px] text-slate-500 mt-0.5">Gateway settings, staff accounts &amp; profiles</p>
           </div>
 
           <div className="bg-white p-4 rounded-2xl border border-clay">
-            <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">Banking Operational Events</span>
-            <div className="text-xl font-black text-emerald-950 mt-1">{operationalEventsCount} Actions</div>
+            <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">Banking Operational Events</span>
+            <div className="text-xl font-bold text-emerald-950 mt-1">{operationalEventsCount} Actions</div>
             <p className="text-[11px] text-slate-500 mt-0.5">Loan approvals, ledger entries &amp; closures</p>
           </div>
 
           <div className="bg-white p-4 rounded-2xl border border-clay">
-            <span className="text-[10px] font-bold text-red-800 uppercase tracking-wider block">Security &amp; Auth Events</span>
-            <div className="text-xl font-black text-red-950 mt-1">{securityEventsCount} Actions</div>
+            <span className="text-[11px] font-bold text-red-800 uppercase tracking-wider block">Security &amp; Auth Events</span>
+            <div className="text-xl font-bold text-red-950 mt-1">{securityEventsCount} Actions</div>
             <p className="text-[11px] text-slate-500 mt-0.5">Password resets &amp; access policy checks</p>
           </div>
         </div>
@@ -955,20 +955,20 @@ export default function AnalyticsPage() {
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     {evt.category === 'INTENDED_ADMIN_UPDATE' ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-900 border border-cyan-300">
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-900 border border-cyan-300">
                         Intended Admin Update
                       </span>
                     ) : evt.category === 'OPERATIONAL_BANKING_EVENT' ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300">
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300">
                         Banking Operational
                       </span>
                     ) : (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-900 border border-red-300">
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-900 border border-red-300">
                         Security Event
                       </span>
                     )}
 
-                    <span className="font-mono text-[10px] font-black bg-sandstone-100 text-forest-900 px-2 py-0.5 rounded-md border border-clay">
+                    <span className="font-mono text-[11px] font-bold bg-sandstone-100 text-forest-900 px-2 py-0.5 rounded-md border border-clay">
                       {evt.action}
                     </span>
 
@@ -986,7 +986,7 @@ export default function AnalyticsPage() {
 
                 <div className="text-right text-[11px] text-forest-800/60 font-mono shrink-0">
                   <p>{evt.timestamp}</p>
-                  <p className="text-[10px] text-forest-800/40">IP: {evt.ip}</p>
+                  <p className="text-[11px] text-forest-800/40">IP: {evt.ip}</p>
                 </div>
               </div>
             ))
