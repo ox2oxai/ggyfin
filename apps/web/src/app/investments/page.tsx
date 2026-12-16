@@ -209,12 +209,12 @@ export default function InvestmentsPage() {
       {/* HERO BANNER: OPTION B ROYAL SAFFRON SUNBURST */}
       <section className="relative bg-gradient-to-br from-orange-600 via-amber-600 to-orange-700 text-white pt-14 pb-16 px-4 sm:px-10 text-center border-b border-orange-800 shadow-inner overflow-hidden">
         <div className="max-w-4xl mx-auto relative z-10 space-y-4">
-          <div className="inline-flex items-center gap-2 bg-white/20 border border-white/30 backdrop-blur-md px-4 py-1.5 rounded-full text-xs font-black text-white shadow-sm">
+          <div className="inline-flex items-center gap-2 bg-white/20 border border-white/30 backdrop-blur-md px-4 py-1.5 rounded-full text-xs font-bold text-white shadow-sm">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-300 animate-pulse"></span>
             <span>{t.badge}</span>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-tight sm:leading-tight drop-shadow-md">
+          <h1 className="text-3xl sm:text-5xl font-bold text-white tracking-tight leading-tight sm:leading-tight drop-shadow-md">
             {t.title}
           </h1>
 
@@ -228,7 +228,7 @@ export default function InvestmentsPage() {
               href={`https://wa.me/919845123450?text=${encodeURIComponent('Namaskara GGY Finance, I am interested in Rural Mutual Fund Micro-SIP, Fixed Deposits, and Daily Piggy savings.')}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2.5 px-6 py-3 bg-white hover:bg-amber-50 text-orange-700 font-black text-xs sm:text-sm rounded-xl shadow-xl transition-all transform hover:-translate-y-0.5"
+              className="inline-flex items-center gap-2.5 px-6 py-3 bg-white hover:bg-amber-50 text-orange-700 font-bold text-xs sm:text-sm rounded-xl shadow-xl transition-all transform hover:-translate-y-0.5"
             >
               <MessageCircle className="w-4 h-4 text-emerald-600" />
               <span>{t.chatWhatsapp}</span>
@@ -242,7 +242,7 @@ export default function InvestmentsPage() {
         <div className="bg-white p-2 rounded-2xl border border-slate-200 shadow-lg flex flex-col sm:flex-row gap-2">
           <button
             onClick={() => setActiveTab('mf')}
-            className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition-all min-h-[44px] flex items-center justify-center gap-2 ${
+            className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all min-h-[44px] flex items-center justify-center gap-2 ${
               activeTab === 'mf'
                 ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-md'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -254,7 +254,7 @@ export default function InvestmentsPage() {
 
           <button
             onClick={() => setActiveTab('fd')}
-            className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition-all min-h-[44px] flex items-center justify-center gap-2 ${
+            className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all min-h-[44px] flex items-center justify-center gap-2 ${
               activeTab === 'fd'
                 ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-md'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -266,7 +266,7 @@ export default function InvestmentsPage() {
 
           <button
             onClick={() => setActiveTab('piggy')}
-            className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-extrabold transition-all min-h-[44px] flex items-center justify-center gap-2 ${
+            className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all min-h-[44px] flex items-center justify-center gap-2 ${
               activeTab === 'piggy'
                 ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-md'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -287,11 +287,11 @@ export default function InvestmentsPage() {
           <div className="space-y-10 animate-in fade-in duration-200">
             {/* Simple Village Cooperative Analogy Card */}
             <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-              <div className="inline-flex items-center gap-2 text-xs font-black text-orange-700 bg-orange-50 border border-orange-200 px-3 py-1 rounded-full">
+              <div className="inline-flex items-center gap-2 text-xs font-bold text-orange-700 bg-orange-50 border border-orange-200 px-3 py-1 rounded-full">
                 <Users2 className="w-3.5 h-3.5 text-orange-600" />
                 <span>Financial Literacy for Rural India</span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight">
                 {t.whatIsMfTitle}
               </h2>
               <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-normal">
@@ -303,10 +303,10 @@ export default function InvestmentsPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
               <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs flex flex-col justify-between h-full space-y-3">
                 <div className="space-y-3">
-                  <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center font-black border border-orange-200">
-                    <span className="text-base font-black">₹</span>
+                  <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center font-bold border border-orange-200">
+                    <span className="text-base font-bold">₹</span>
                   </div>
-                  <h3 className="text-sm font-black text-slate-950">{t.mfBenefit1Title}</h3>
+                  <h3 className="text-sm font-bold text-slate-950">{t.mfBenefit1Title}</h3>
                   <p className="text-slate-600 leading-relaxed font-normal">{t.mfBenefit1Desc}</p>
                 </div>
                 <div className="pt-2 text-[11px] font-bold text-orange-600 flex items-center gap-1">
@@ -317,10 +317,10 @@ export default function InvestmentsPage() {
 
               <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs flex flex-col justify-between h-full space-y-3">
                 <div className="space-y-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-black border border-amber-200">
+                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold border border-amber-200">
                     <TrendingUp className="w-5 h-5 text-amber-600" />
                   </div>
-                  <h3 className="text-sm font-black text-slate-950">{t.mfBenefit2Title}</h3>
+                  <h3 className="text-sm font-bold text-slate-950">{t.mfBenefit2Title}</h3>
                   <p className="text-slate-600 leading-relaxed font-normal">{t.mfBenefit2Desc}</p>
                 </div>
                 <div className="pt-2 text-[11px] font-bold text-amber-700 flex items-center gap-1">
@@ -331,10 +331,10 @@ export default function InvestmentsPage() {
 
               <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs flex flex-col justify-between h-full space-y-3">
                 <div className="space-y-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-800 flex items-center justify-center font-black border border-emerald-200">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-800 flex items-center justify-center font-bold border border-emerald-200">
                     <ShieldCheck className="w-5 h-5 text-emerald-600" />
                   </div>
-                  <h3 className="text-sm font-black text-slate-950">{t.mfBenefit3Title}</h3>
+                  <h3 className="text-sm font-bold text-slate-950">{t.mfBenefit3Title}</h3>
                   <p className="text-slate-600 leading-relaxed font-normal">{t.mfBenefit3Desc}</p>
                 </div>
                 <div className="pt-2 text-[11px] font-bold text-emerald-700 flex items-center gap-1">
@@ -351,7 +351,7 @@ export default function InvestmentsPage() {
                   <Calculator className="w-3.5 h-3.5 text-orange-600" />
                   <span>Interactive SIP Calculator</span>
                 </div>
-                <h3 className="text-xl sm:text-2xl font-black text-slate-950">{t.sipCalcTitle}</h3>
+                <h3 className="text-xl sm:text-2xl font-bold text-slate-950">{t.sipCalcTitle}</h3>
                 <p className="text-xs text-slate-500 font-medium">{t.sipCalcSubtitle}</p>
               </div>
 
@@ -361,7 +361,7 @@ export default function InvestmentsPage() {
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center text-xs font-bold">
                       <label>{t.monthlyInvestment}</label>
-                      <span className="font-mono text-base font-black text-orange-600 bg-white px-3 py-1 rounded-xl border border-slate-200">
+                      <span className="font-mono text-base font-bold text-orange-600 bg-white px-3 py-1 rounded-xl border border-slate-200">
                         ₹{sipMonthly.toLocaleString('en-IN')}
                       </span>
                     </div>
@@ -374,7 +374,7 @@ export default function InvestmentsPage() {
                       onChange={(e) => setSipMonthly(Number(e.target.value))}
                       className="w-full accent-orange-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
                     />
-                    <div className="flex justify-between text-[10px] text-slate-400 font-mono font-bold">
+                    <div className="flex justify-between text-[11px] text-slate-600 font-mono font-bold">
                       <span>₹250</span>
                       <span>₹2,500</span>
                       <span>₹5,000</span>
@@ -384,7 +384,7 @@ export default function InvestmentsPage() {
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center text-xs font-bold">
                       <label>{t.investmentPeriod}</label>
-                      <span className="font-mono text-base font-black text-slate-900 bg-white px-3 py-1 rounded-xl border border-slate-200">
+                      <span className="font-mono text-base font-bold text-slate-900 bg-white px-3 py-1 rounded-xl border border-slate-200">
                         {sipYears} Years
                       </span>
                     </div>
@@ -397,7 +397,7 @@ export default function InvestmentsPage() {
                       onChange={(e) => setSipYears(Number(e.target.value))}
                       className="w-full accent-orange-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
                     />
-                    <div className="flex justify-between text-[10px] text-slate-400 font-mono font-bold">
+                    <div className="flex justify-between text-[11px] text-slate-600 font-mono font-bold">
                       <span>1 Year</span>
                       <span>5 Years</span>
                       <span>15 Years</span>
@@ -407,7 +407,7 @@ export default function InvestmentsPage() {
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center text-xs font-bold">
                       <label>{t.expectedReturn}</label>
-                      <span className="font-mono text-base font-black text-emerald-700 bg-white px-3 py-1 rounded-xl border border-slate-200">
+                      <span className="font-mono text-base font-bold text-emerald-700 bg-white px-3 py-1 rounded-xl border border-slate-200">
                         {sipRate}% p.a.
                       </span>
                     </div>
@@ -426,10 +426,10 @@ export default function InvestmentsPage() {
                 {/* Result Card: Deep Institutional Green (5 cols) */}
                 <div className="lg:col-span-5 bg-gradient-to-b from-[#064e3b] to-[#022c22] text-white p-6 sm:p-7 rounded-2xl border border-emerald-900 shadow-xl space-y-5">
                   <div>
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
                       {t.totalMaturity}
                     </p>
-                    <p className="text-3xl sm:text-4xl font-black text-white font-mono mt-1">
+                    <p className="text-3xl sm:text-4xl font-bold text-white font-mono mt-1">
                       ₹{estimatedWealthSip.toLocaleString('en-IN')}
                     </p>
                     <p className="text-[11px] text-emerald-200/80 mt-1">
@@ -452,7 +452,7 @@ export default function InvestmentsPage() {
                     href={`https://wa.me/919845123450?text=${encodeURIComponent(`Namaskara, I want to start a Monthly Micro-SIP of Rs. ${sipMonthly} for ${sipYears} years.`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-lg transition-all text-center block"
+                    className="w-full py-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl shadow-lg transition-all text-center block"
                   >
                     Start This SIP on WhatsApp &rarr;
                   </a>
@@ -475,11 +475,11 @@ export default function InvestmentsPage() {
           <div className="space-y-10 animate-in fade-in duration-200">
             {/* FD Overview Header */}
             <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-3">
-              <div className="inline-flex items-center gap-2 text-xs font-black text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+              <div className="inline-flex items-center gap-2 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
                 <Award className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Capital Protection &amp; Guaranteed Payout</span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight">
                 {t.fdTitle}
               </h2>
               <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-normal">
@@ -493,7 +493,7 @@ export default function InvestmentsPage() {
                 <div className="space-y-1.5">
                   <div className="flex justify-between items-center font-bold">
                     <label>{t.fdAmountLabel}</label>
-                    <span className="font-mono text-base font-black text-slate-950 bg-slate-50 px-3 py-1 rounded-xl border border-slate-200">
+                    <span className="font-mono text-base font-bold text-slate-950 bg-slate-50 px-3 py-1 rounded-xl border border-slate-200">
                       ₹{fdAmount.toLocaleString('en-IN')}
                     </span>
                   </div>
@@ -506,7 +506,7 @@ export default function InvestmentsPage() {
                     onChange={(e) => setFdAmount(Number(e.target.value))}
                     className="w-full accent-orange-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
                   />
-                  <div className="flex justify-between text-[10px] text-slate-400 font-mono font-bold">
+                  <div className="flex justify-between text-[11px] text-slate-600 font-mono font-bold">
                     <span>₹10,000</span>
                     <span>₹2,50,000</span>
                     <span>₹5,00,000</span>
@@ -516,7 +516,7 @@ export default function InvestmentsPage() {
                 <div className="space-y-1.5">
                   <div className="flex justify-between items-center font-bold">
                     <label>{t.fdTenureLabel}</label>
-                    <span className="font-mono text-base font-black text-slate-950 bg-slate-50 px-3 py-1 rounded-xl border border-slate-200">
+                    <span className="font-mono text-base font-bold text-slate-950 bg-slate-50 px-3 py-1 rounded-xl border border-slate-200">
                       {fdTenureMonths} Months
                     </span>
                   </div>
@@ -554,10 +554,10 @@ export default function InvestmentsPage() {
               {/* FD Result Box: Deep Green */}
               <div className="lg:col-span-5 bg-gradient-to-b from-[#064e3b] to-[#022c22] text-white p-6 sm:p-7 rounded-3xl border border-emerald-900 shadow-xl space-y-5">
                 <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
                     {t.fdMaturityLabel}
                   </p>
-                  <p className="text-3xl sm:text-4xl font-black text-white font-mono mt-1">
+                  <p className="text-3xl sm:text-4xl font-bold text-white font-mono mt-1">
                     ₹{fdMaturityAmount.toLocaleString('en-IN')}
                   </p>
                   <p className="text-[11px] text-emerald-200/80 mt-1">
@@ -580,7 +580,7 @@ export default function InvestmentsPage() {
                   href={`https://wa.me/919845123450?text=${encodeURIComponent(`Namaskara, I am interested in booking a Fixed Deposit of Rs. ${fdAmount.toLocaleString('en-IN')} for ${fdTenureMonths} months at ${effectiveFdRate.toFixed(2)}% p.a.`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-lg transition-all text-center block"
+                  className="w-full py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl shadow-lg transition-all text-center block"
                 >
                   Book Doorstep Paperwork &rarr;
                 </a>
@@ -596,11 +596,11 @@ export default function InvestmentsPage() {
           <div className="space-y-10 animate-in fade-in duration-200">
             {/* Overview Card */}
             <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-              <div className="inline-flex items-center gap-2 text-xs font-black text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full">
+              <div className="inline-flex items-center gap-2 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full">
                 <Coins className="w-3.5 h-3.5 text-amber-600" />
                 <span>Doorstep Micro-Savings Scheme • ಮನೆಬಾಗಿಲ ಕಿರು ಉಳಿತಾಯ</span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-950 tracking-tight">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight">
                 {t.piggyHeading}
               </h2>
               <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-normal">
@@ -612,10 +612,10 @@ export default function InvestmentsPage() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
               <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs flex flex-col justify-between h-full space-y-3">
                 <div className="space-y-3">
-                  <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center font-black border border-orange-200">
+                  <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center font-bold border border-orange-200">
                     <Wallet className="w-5 h-5 text-orange-600" />
                   </div>
-                  <h3 className="text-sm font-black text-slate-950">{t.piggyBenefit1Title}</h3>
+                  <h3 className="text-sm font-bold text-slate-950">{t.piggyBenefit1Title}</h3>
                   <p className="text-slate-600 leading-relaxed">{t.piggyBenefit1Desc}</p>
                 </div>
                 <div className="pt-2 text-[11px] font-bold text-orange-600 flex items-center gap-1">
@@ -626,10 +626,10 @@ export default function InvestmentsPage() {
 
               <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs flex flex-col justify-between h-full space-y-3">
                 <div className="space-y-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-black border border-amber-200">
+                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold border border-amber-200">
                     <Sparkles className="w-5 h-5 text-amber-600" />
                   </div>
-                  <h3 className="text-sm font-black text-slate-950">{t.piggyBenefit2Title}</h3>
+                  <h3 className="text-sm font-bold text-slate-950">{t.piggyBenefit2Title}</h3>
                   <p className="text-slate-600 leading-relaxed">{t.piggyBenefit2Desc}</p>
                 </div>
                 <div className="pt-2 text-[11px] font-bold text-amber-700 flex items-center gap-1">
@@ -640,10 +640,10 @@ export default function InvestmentsPage() {
 
               <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs flex flex-col justify-between h-full space-y-3">
                 <div className="space-y-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-800 flex items-center justify-center font-black border border-emerald-200">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-800 flex items-center justify-center font-bold border border-emerald-200">
                     <ShieldCheck className="w-5 h-5 text-emerald-600" />
                   </div>
-                  <h3 className="text-sm font-black text-slate-950">{t.piggyBenefit3Title}</h3>
+                  <h3 className="text-sm font-bold text-slate-950">{t.piggyBenefit3Title}</h3>
                   <p className="text-slate-600 leading-relaxed">{t.piggyBenefit3Desc}</p>
                 </div>
                 <div className="pt-2 text-[11px] font-bold text-emerald-700 flex items-center gap-1">
@@ -660,7 +660,7 @@ export default function InvestmentsPage() {
                   <Calculator className="w-3.5 h-3.5 text-orange-600" />
                   <span>Daily Micro-Savings & Loan Buffer Simulator</span>
                 </div>
-                <h3 className="text-lg sm:text-xl font-black text-slate-950">
+                <h3 className="text-lg sm:text-xl font-bold text-slate-950">
                   {t.piggyCalcTitle}
                 </h3>
                 <p className="text-xs text-slate-500 font-medium">
@@ -675,7 +675,7 @@ export default function InvestmentsPage() {
                   <div className="space-y-2">
                     <div className="flex justify-between items-baseline text-xs font-bold">
                       <span className="text-slate-800">{t.dailyDepositLabel}</span>
-                      <span className="text-base font-black text-orange-600 font-mono">
+                      <span className="text-base font-bold text-orange-600 font-mono">
                         ₹{piggyDaily} / day
                       </span>
                     </div>
@@ -717,7 +717,7 @@ export default function InvestmentsPage() {
                   <div className="space-y-2">
                     <div className="flex justify-between items-baseline text-xs font-bold">
                       <span className="text-slate-800">{t.piggyDaysLabel}</span>
-                      <span className="text-base font-black text-orange-600 font-mono">
+                      <span className="text-base font-bold text-orange-600 font-mono">
                         {piggyDays} Days ({piggyDays >= 365 ? '1 Year' : piggyDays >= 180 ? '6 Months' : piggyDays >= 90 ? '3 Months' : '1 Month'})
                       </span>
                     </div>
@@ -748,12 +748,12 @@ export default function InvestmentsPage() {
                   <div className="p-4 rounded-2xl bg-emerald-50/90 border border-emerald-200 text-xs flex items-start gap-3">
                     <Sparkles className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
                     <div className="space-y-1">
-                      <p className="font-extrabold text-emerald-950">
+                      <p className="font-bold text-emerald-950">
                         {t.piggyPrepayBonus}
                       </p>
                       <p className="text-slate-700 leading-relaxed font-normal">
                         {t.piggyPrepayDesc}
-                        <strong className="font-mono text-emerald-800 font-extrabold text-sm mx-1">
+                        <strong className="font-mono text-emerald-800 font-bold text-sm mx-1">
                           ₹{potentialLoanInterestSaved.toLocaleString('en-IN')}
                         </strong>
                         {t.piggyPrepaySuffix}
@@ -765,10 +765,10 @@ export default function InvestmentsPage() {
                 {/* Piggy Result Box: Deep Forest Green */}
                 <div className="lg:col-span-5 bg-gradient-to-b from-[#064e3b] to-[#022c22] text-white p-6 sm:p-7 rounded-3xl border border-emerald-900 shadow-xl space-y-5">
                   <div>
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
                       {t.piggyTotalFund}
                     </p>
-                    <p className="text-3xl sm:text-4xl font-black text-white font-mono mt-1">
+                    <p className="text-3xl sm:text-4xl font-bold text-white font-mono mt-1">
                       ₹{piggyMaturity.toLocaleString('en-IN')}
                     </p>
                     <p className="text-[11px] text-emerald-200/80 mt-1">
@@ -795,7 +795,7 @@ export default function InvestmentsPage() {
                     href={`https://wa.me/919845123450?text=${encodeURIComponent(`Namaskara, I want to start a Daily Piggy Deposit of Rs. ${piggyDaily} per day for ${piggyDays} days.`)}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-lg transition-all text-center block"
+                    className="w-full py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl shadow-lg transition-all text-center block"
                   >
                     Start Daily Doorstep Piggy &rarr;
                   </a>
@@ -811,14 +811,14 @@ export default function InvestmentsPage() {
         <section className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-10 shadow-sm">
           <div className="max-w-2xl mx-auto space-y-6">
             <div className="text-center space-y-1">
-              <h3 className="text-xl sm:text-2xl font-black text-slate-950">{t.formTitle}</h3>
+              <h3 className="text-xl sm:text-2xl font-bold text-slate-950">{t.formTitle}</h3>
               <p className="text-xs text-slate-500 font-medium">{t.formSubtitle}</p>
             </div>
 
             {isSubmitted ? (
               <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-3 text-xs">
                 <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
-                <p className="font-extrabold text-emerald-950">{t.formSuccess}</p>
+                <p className="font-bold text-emerald-950">{t.formSuccess}</p>
                 <div>
                   <button
                     type="button"
@@ -877,7 +877,7 @@ export default function InvestmentsPage() {
                 <div className="pt-2 flex flex-col sm:flex-row gap-3">
                   <button
                     type="submit"
-                    className="flex-1 py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white rounded-xl font-extrabold shadow-md transition-all text-center"
+                    className="flex-1 py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white rounded-xl font-bold shadow-md transition-all text-center"
                   >
                     {t.formBtn}
                   </button>
@@ -886,7 +886,7 @@ export default function InvestmentsPage() {
                     href={`https://wa.me/919845123450?text=${encodeURIComponent('Namaskara, I want information regarding Rural Investments and Daily Piggy.')}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="py-3.5 px-5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 rounded-xl font-extrabold flex items-center justify-center gap-2 transition-all"
+                    className="py-3.5 px-5 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 rounded-xl font-bold flex items-center justify-center gap-2 transition-all"
                   >
                     <MessageCircle className="w-4 h-4 text-emerald-600" />
                     <span>WhatsApp</span>

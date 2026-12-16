@@ -1492,7 +1492,7 @@ export default function SuperAdminItDashboard() {
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <Search className="w-3.5 h-3.5 text-slate-600 absolute left-3 top-2.5" />
                 <input
                   type="text"
                   placeholder="Search by ID, username, name..."
@@ -1603,7 +1603,7 @@ export default function SuperAdminItDashboard() {
 
                       <td className="py-3 px-4 text-center">
                         {user.username === 'it_superadmin' ? (
-                          <span className="text-[11px] text-slate-400 italic">Locked (Root IT)</span>
+                          <span className="text-[11px] text-slate-600 italic">Locked (Root IT)</span>
                         ) : (
                           <select
                             value={user.role}
@@ -1727,7 +1727,7 @@ export default function SuperAdminItDashboard() {
                     {logoPreview ? (
                       <img src={logoPreview} alt="Institution Logo Preview" className="w-full h-full object-contain" />
                     ) : (
-                      <div className="text-center text-slate-400">
+                      <div className="text-center text-slate-600">
                         <Upload className="w-6 h-6 mx-auto mb-1 text-slate-300" />
                         <span className="text-[11px] font-semibold">No Custom Logo</span>
                       </div>
@@ -1744,7 +1744,7 @@ export default function SuperAdminItDashboard() {
                       onChange={handleLogoFileUpload}
                       className="block w-full text-xs text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100 cursor-pointer"
                     />
-                    <p className="text-[11px] text-slate-400 font-medium">
+                    <p className="text-[11px] text-slate-600 font-medium">
                       Recommended: High-resolution PNG or SVG with transparent background.
                     </p>
                   </div>
@@ -1793,7 +1793,7 @@ export default function SuperAdminItDashboard() {
                     onChange={(e) => setInstConfig({ ...instConfig, registrationNumber: e.target.value })}
                     className="w-full p-3 bg-white border border-slate-200 rounded-xl font-mono text-xs font-bold text-slate-900 focus:ring-2 focus:ring-orange-500"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="text-[11px] text-slate-600 mt-1">
                     Displayed in public footers, disclosures, and statutory loan agreements.
                   </p>
                 </div>
@@ -1890,7 +1890,7 @@ export default function SuperAdminItDashboard() {
                       <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
                         Official Merchant QR
                       </span>
-                      <span className="text-[11px] font-mono text-slate-400">
+                      <span className="text-[11px] font-mono text-slate-600">
                         {instConfig.upiMerchantCode || '6012'} • NPCI Verified
                       </span>
                     </div>
@@ -1906,7 +1906,7 @@ export default function SuperAdminItDashboard() {
                         <div className="text-center p-3 space-y-1">
                           <QrCode className="w-16 h-16 mx-auto text-emerald-800" />
                           <p className="text-[11px] font-bold text-slate-700">Default Dynamic QR</p>
-                          <p className="text-[11px] text-slate-400">Upload bank merchant QR image</p>
+                          <p className="text-[11px] text-slate-600">Upload bank merchant QR image</p>
                         </div>
                       )}
                     </div>
@@ -1944,7 +1944,7 @@ export default function SuperAdminItDashboard() {
                         onChange={handleQrFileUpload}
                         className="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-800 hover:file:bg-emerald-100 cursor-pointer"
                       />
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-slate-600">
                         Upload the official settlement QR code issued by your current account bank (ICICI, HDFC, SBI, Axis) or merchant provider (PhonePe, Paytm, BharatPe).
                       </p>
                     </div>
@@ -2219,15 +2219,15 @@ export default function SuperAdminItDashboard() {
 
                   <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
                     <div className="bg-slate-50 p-2 rounded-xl">
-                      <span className="text-[11px] text-slate-400 font-bold block uppercase">Interest Rate</span>
+                      <span className="text-[11px] text-slate-600 font-bold block uppercase">Interest Rate</span>
                       <span className="text-xs font-bold text-orange-600">{scheme.interestRate}% p.a.</span>
                     </div>
                     <div className="bg-slate-50 p-2 rounded-xl">
-                      <span className="text-[11px] text-slate-400 font-bold block uppercase">Loan Limits</span>
+                      <span className="text-[11px] text-slate-600 font-bold block uppercase">Loan Limits</span>
                       <span className="text-xs font-bold text-slate-900">₹{(scheme.minAmount/1000)}k - ₹{(scheme.maxAmount/1000)}k</span>
                     </div>
                     <div className="bg-slate-50 p-2 rounded-xl">
-                      <span className="text-[11px] text-slate-400 font-bold block uppercase">Tenure</span>
+                      <span className="text-[11px] text-slate-600 font-bold block uppercase">Tenure</span>
                       <span className="text-xs font-bold text-slate-900">{scheme.minTenureMonths}-{scheme.maxTenureMonths}m</span>
                     </div>
                   </div>
@@ -2856,7 +2856,7 @@ export default function SuperAdminItDashboard() {
             {/* Filter Bar */}
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <Search className="w-3.5 h-3.5 text-slate-600 absolute left-3 top-2.5" />
                 <input
                   type="text"
                   placeholder="Search audits by staff ID, action..."
@@ -2928,7 +2928,7 @@ export default function SuperAdminItDashboard() {
             {/* Audit Table */}
             <div className="divide-y divide-slate-100 text-xs pt-2">
               {filteredAudits.length === 0 ? (
-                <div className="p-8 text-center text-slate-400 font-medium">
+                <div className="p-8 text-center text-slate-600 font-medium">
                   No audit records match the current filter.
                 </div>
               ) : (
@@ -2951,7 +2951,7 @@ export default function SuperAdminItDashboard() {
                     </div>
                     <div className="text-right text-[11px] text-slate-500 font-mono shrink-0">
                       <p>{evt.timestamp}</p>
-                      <p className="text-[11px] text-slate-400">IP: {evt.ip}</p>
+                      <p className="text-[11px] text-slate-600">IP: {evt.ip}</p>
                     </div>
                   </div>
                 ))
@@ -3000,13 +3000,13 @@ export default function SuperAdminItDashboard() {
             {/* Ingestion Telemetry Stats Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
-                <span className="text-[11px] text-slate-400 font-bold uppercase block">Ingestion Source</span>
+                <span className="text-[11px] text-slate-600 font-bold uppercase block">Ingestion Source</span>
                 <span className="font-bold text-slate-900 text-sm">AMFI India Official</span>
                 <span className="text-[11px] text-emerald-700 font-bold block">Daily NAVAll.txt Feed</span>
               </div>
 
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
-                <span className="text-[11px] text-slate-400 font-bold uppercase block">Schemes Catalog</span>
+                <span className="text-[11px] text-slate-600 font-bold uppercase block">Schemes Catalog</span>
                 <span className="font-bold font-mono text-slate-900 text-sm">
                   {mfSyncData.totalSchemes || 12} Verified Schemes
                 </span>
@@ -3014,7 +3014,7 @@ export default function SuperAdminItDashboard() {
               </div>
 
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
-                <span className="text-[11px] text-slate-400 font-bold uppercase block">Last Successful Sync</span>
+                <span className="text-[11px] text-slate-600 font-bold uppercase block">Last Successful Sync</span>
                 <span className="font-mono text-slate-900 font-bold text-xs">
                   {mfSyncData.lastSyncTimestamp ? mfSyncData.lastSyncTimestamp.slice(0, 19).replace('T', ' ') : '2026-11-14 23:00'}
                 </span>
@@ -3022,7 +3022,7 @@ export default function SuperAdminItDashboard() {
               </div>
 
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
-                <span className="text-[11px] text-slate-400 font-bold uppercase block">Performance Math</span>
+                <span className="text-[11px] text-slate-600 font-bold uppercase block">Performance Math</span>
                 <span className="font-bold text-emerald-800 text-sm">Automated CAGR Engine</span>
                 <span className="text-[11px] text-slate-500 font-medium block">1Y Return, 3Y/5Y CAGR</span>
               </div>
@@ -3080,13 +3080,13 @@ export default function SuperAdminItDashboard() {
             {/* Ingestion & Portfolio KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
-                <span className="text-[11px] text-slate-400 font-bold uppercase block">Master CIF Profiles</span>
+                <span className="text-[11px] text-slate-600 font-bold uppercase block">Master CIF Profiles</span>
                 <span className="font-bold font-mono text-slate-900 text-lg">{borrowersList.length}</span>
                 <span className="text-[11px] text-emerald-700 font-bold block">100% Core Banking Registered</span>
               </div>
 
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
-                <span className="text-[11px] text-slate-400 font-bold uppercase block">Total Capital Sanctioned</span>
+                <span className="text-[11px] text-slate-600 font-bold uppercase block">Total Capital Sanctioned</span>
                 <span className="font-bold font-mono text-slate-900 text-lg">
                   ₹{borrowersList.reduce((acc, b) => acc + b.totalSanctioned, 0).toLocaleString('en-IN')}
                 </span>
@@ -3094,7 +3094,7 @@ export default function SuperAdminItDashboard() {
               </div>
 
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
-                <span className="text-[11px] text-slate-400 font-bold uppercase block">Outstanding AUM Exposure</span>
+                <span className="text-[11px] text-slate-600 font-bold uppercase block">Outstanding AUM Exposure</span>
                 <span className="font-bold font-mono text-orange-600 text-lg">
                   ₹{borrowersList.reduce((acc, b) => acc + b.totalBalance, 0).toLocaleString('en-IN')}
                 </span>
@@ -3102,7 +3102,7 @@ export default function SuperAdminItDashboard() {
               </div>
 
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1">
-                <span className="text-[11px] text-slate-400 font-bold uppercase block">Borrower Portal Entitlements</span>
+                <span className="text-[11px] text-slate-600 font-bold uppercase block">Borrower Portal Entitlements</span>
                 <span className="font-bold font-mono text-slate-900 text-lg">
                   {borrowersList.filter(b => b.portalEnabled).length} / {borrowersPagination?.totalCount ?? borrowersList.length}
                 </span>
@@ -3113,7 +3113,7 @@ export default function SuperAdminItDashboard() {
             {/* Filter and Search Bar */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pt-2">
               <div className="relative w-full sm:w-80">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
+                <Search className="w-3.5 h-3.5 text-slate-600 absolute left-3 top-3" />
                 <input
                   type="text"
                   placeholder="Search by CIF, borrower name, or mobile..."
@@ -3156,7 +3156,7 @@ export default function SuperAdminItDashboard() {
                             </span>
                           </div>
                           <span className="font-bold text-slate-900 block text-xs mt-0.5">{b.fullName}</span>
-                          <span className="text-[11px] text-slate-400">Created: {b.createdAt ? new Date(b.createdAt).toISOString().slice(0, 10) : '2026-11-15'}</span>
+                          <span className="text-[11px] text-slate-600">Created: {b.createdAt ? new Date(b.createdAt).toISOString().slice(0, 10) : '2026-11-15'}</span>
                         </td>
 
                         <td className="py-3 px-4">
@@ -3350,7 +3350,7 @@ export default function SuperAdminItDashboard() {
                     )
                   ) : (
                     <>
-                      <Clock className="w-5 h-5 text-slate-400 shrink-0" />
+                      <Clock className="w-5 h-5 text-slate-600 shrink-0" />
                       <span className="text-base font-bold text-slate-700">READY TO EXECUTE</span>
                     </>
                   )}
@@ -3518,7 +3518,7 @@ export default function SuperAdminItDashboard() {
                               >
                                 <div>
                                   <div className="flex items-center gap-2">
-                                    <span className="font-mono text-[11px] text-slate-400 font-bold">{test.id}</span>
+                                    <span className="font-mono text-[11px] text-slate-600 font-bold">{test.id}</span>
                                     <span className="font-bold text-slate-800">{test.name}</span>
                                   </div>
                                   {test.assertionDetails && (
@@ -3546,7 +3546,7 @@ export default function SuperAdminItDashboard() {
                                       </span>
                                     </>
                                   ) : (
-                                    <span className="text-[11px] font-bold text-slate-400">PENDING</span>
+                                    <span className="text-[11px] font-bold text-slate-600">PENDING</span>
                                   )}
                                 </div>
                               </div>
@@ -3590,7 +3590,7 @@ export default function SuperAdminItDashboard() {
               </div>
               <button
                 onClick={() => setIsProvisionModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                className="text-slate-600 hover:text-slate-600 p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -3744,7 +3744,7 @@ export default function SuperAdminItDashboard() {
               </div>
               <button
                 onClick={() => setIsEditModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                className="text-slate-600 hover:text-slate-600 p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -3855,7 +3855,7 @@ export default function SuperAdminItDashboard() {
                   setIsSchemeModalOpen(false);
                   setEditingScheme(null);
                 }}
-                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                className="text-slate-600 hover:text-slate-600 p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -4040,7 +4040,7 @@ export default function SuperAdminItDashboard() {
                   setIsBranchModalOpen(false);
                   setEditingBranch(null);
                 }}
-                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                className="text-slate-600 hover:text-slate-600 p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -4174,7 +4174,7 @@ export default function SuperAdminItDashboard() {
               <button
                 type="button"
                 onClick={() => setIsPrescribeModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                className="text-slate-600 hover:text-slate-600 p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -4309,7 +4309,7 @@ export default function SuperAdminItDashboard() {
               <button
                 type="button"
                 onClick={() => setIsFacilitiesModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                className="text-slate-600 hover:text-slate-600 p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -4337,19 +4337,19 @@ export default function SuperAdminItDashboard() {
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs pt-1">
                       <div>
-                        <span className="text-[11px] text-slate-400 block">Sanction Principal</span>
+                        <span className="text-[11px] text-slate-600 block">Sanction Principal</span>
                         <span className="font-mono font-bold text-slate-900">₹{acc.principal.toLocaleString('en-IN')}</span>
                       </div>
                       <div>
-                        <span className="text-[11px] text-slate-400 block">Current Balance</span>
+                        <span className="text-[11px] text-slate-600 block">Current Balance</span>
                         <span className="font-mono font-bold text-orange-600">₹{acc.balance.toLocaleString('en-IN')}</span>
                       </div>
                       <div>
-                        <span className="text-[11px] text-slate-400 block">Monthly Installment</span>
+                        <span className="text-[11px] text-slate-600 block">Monthly Installment</span>
                         <span className="font-mono font-bold text-slate-900">₹{acc.emiAmount.toLocaleString('en-IN')}</span>
                       </div>
                       <div>
-                        <span className="text-[11px] text-slate-400 block">Tenure / Rate</span>
+                        <span className="text-[11px] text-slate-600 block">Tenure / Rate</span>
                         <span className="font-bold text-slate-900">{acc.tenureMonths}M @ {acc.interestRate}%</span>
                       </div>
                     </div>

@@ -672,7 +672,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         return (
           <div key={group} className="space-y-1">
             {!collapsed && (
-              <div className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                 {group}
               </div>
             )}
@@ -711,7 +711,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         isActive
                           ? 'text-white'
                           : isMenuDark
-                            ? 'text-slate-400 group-hover:text-orange-400'
+                            ? 'text-slate-600 group-hover:text-orange-400'
                             : 'text-slate-500 group-hover:text-orange-600'
                       }`}
                     />
@@ -863,7 +863,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           {renderSidebarNav(isSidebarCollapsed)}
           <div
             className={`p-3 border-t text-[11px] flex items-center justify-between ${
-              isMenuDark ? 'border-slate-800 text-slate-400' : 'border-slate-200 text-slate-500'
+              isMenuDark ? 'border-slate-800 text-slate-600' : 'border-slate-200 text-slate-500'
             }`}
           >
             {!isSidebarCollapsed && <span className="truncate font-semibold">GGY Core Banking</span>}
@@ -1079,7 +1079,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                           disabled
                           className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-500 font-bold cursor-not-allowed pr-8"
                         />
-                        <Lock className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-2.5" />
+                        <Lock className="w-3.5 h-3.5 text-slate-600 absolute right-3 top-2.5" />
                       </div>
                       <p className="text-[11px] text-slate-500 mt-1">
                         Staff legal names are permanent upon provisioning. Contact Super Admin IT for any corrections.
@@ -1252,7 +1252,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-200">
-              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+              <Search className="w-4 h-4 text-slate-600 shrink-0" />
               <input
                 type="text"
                 autoFocus
@@ -1265,7 +1265,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     router.push(quickJumpResults[0].href);
                   }
                 }}
-                className="flex-1 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-hidden"
+                className="flex-1 text-xs font-medium text-slate-900 placeholder:text-slate-600 focus:outline-hidden"
               />
               <button
                 type="button"
@@ -1308,7 +1308,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         <Icon className={`w-4 h-4 ${isActive ? 'text-orange-600' : 'text-emerald-700'}`} />
                         <span>{tab.label}</span>
                       </span>
-                      <span className="text-[11px] text-slate-400 font-normal">{tab.group}</span>
+                      <span className="text-[11px] text-slate-600 font-normal">{tab.group}</span>
                     </button>
                   );
                 })

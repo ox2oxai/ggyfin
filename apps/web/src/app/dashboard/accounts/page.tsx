@@ -497,7 +497,7 @@ export default function AccountsPage() {
       {/* KPI Counters */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay">
-          <p className="text-[11px] font-bold text-forest-800/70 uppercase">Total Accounts</p>
+          <p className="text-[11px] font-bold text-forest-900/85 uppercase">Total Accounts</p>
           <p className="text-2xl font-bold text-forest-900 mt-1">{accounts.length}</p>
         </div>
         <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
@@ -513,7 +513,7 @@ export default function AccountsPage() {
           </p>
         </div>
         <div className="bg-sandstone-200/50 p-4 rounded-2xl border border-clay">
-          <p className="text-[11px] font-bold text-forest-800/70 uppercase">{t.closed}</p>
+          <p className="text-[11px] font-bold text-forest-900/85 uppercase">{t.closed}</p>
           <p className="text-2xl font-bold text-forest-800 mt-1">
             {accounts.filter((a) => a.status === 'CLOSED').length}
           </p>
@@ -523,7 +523,7 @@ export default function AccountsPage() {
       {/* Search and Filters */}
       <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
         <div className="relative w-full sm:w-96">
-          <Search className="w-4 h-4 absolute left-3.5 top-3 text-forest-800/50" />
+          <Search className="w-4 h-4 absolute left-3.5 top-3 text-forest-900/75" />
           <input
             type="text"
             placeholder={t.searchPlaceholder}
@@ -584,7 +584,7 @@ export default function AccountsPage() {
                   <td colSpan={6} className="py-12 text-center text-slate-500">
                     <Users className="w-10 h-10 text-slate-300 mx-auto mb-2" />
                     <p className="font-bold text-sm text-slate-800">No Loan Accounts Found</p>
-                    <p className="text-xs text-slate-400 max-w-md mx-auto mt-1">
+                    <p className="text-xs text-slate-600 max-w-md mx-auto mt-1">
                       Active borrower accounts will appear here once onboarded by Field Officers and sanctioned by Authorizers under NBFC guidelines.
                     </p>
                   </td>
@@ -597,7 +597,7 @@ export default function AccountsPage() {
                     <div className="text-[11px] text-terracotta-600 font-sans mt-0.5 font-bold">
                       CIF: <span className="font-mono">{acc.customerId}</span>
                     </div>
-                    <div className="text-[11px] text-forest-800/60 font-sans mt-0.5">
+                    <div className="text-[11px] text-forest-900/80 font-sans mt-0.5">
                       {t.makerSignature}: <span className="font-semibold">{acc.makerId}</span>
                       {acc.checkerId && (
                         <span> • {t.checkerSignature}: {acc.checkerId}</span>
@@ -607,14 +607,14 @@ export default function AccountsPage() {
 
                   <td className="py-3.5 px-4">
                     <p className="font-bold text-forest-900">{acc.borrowerName}</p>
-                    <p className="text-[11px] text-forest-800/70">
+                    <p className="text-[11px] text-forest-900/85">
                       {acc.maskedAadhaar} • {acc.taluk}
                     </p>
                   </td>
 
                   <td className="py-3.5 px-4">
                     <p className="font-semibold text-forest-900">{acc.product}</p>
-                    <p className="text-[11px] text-forest-800/70">
+                    <p className="text-[11px] text-forest-900/85">
                       ₹{acc.principal.toLocaleString('en-IN')} • {acc.interestRate}% • {acc.tenureMonths}m
                     </p>
                   </td>
@@ -709,7 +709,7 @@ export default function AccountsPage() {
                           setSelectedAccount(acc);
                           setShowDeleteModal(true);
                         }}
-                        className="px-2 py-1 text-forest-800/60 hover:text-red-600 rounded-lg text-[11px] transition-all"
+                        className="px-2 py-1 text-forest-900/80 hover:text-red-600 rounded-lg text-[11px] transition-all"
                         title="Delete / Retention Policy"
                       >
                         <Info className="w-3.5 h-3.5" />
@@ -738,7 +738,7 @@ export default function AccountsPage() {
                 <PlusCircle className="w-5 h-5 text-terracotta-600" />
                 <span>{t.createModalTitle}</span>
               </h3>
-              <button onClick={() => setShowCreateModal(false)} className="text-forest-800/60 hover:text-forest-900">
+              <button onClick={() => setShowCreateModal(false)} className="text-forest-900/80 hover:text-forest-900">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -997,7 +997,7 @@ export default function AccountsPage() {
                 GGY Finance • Institutional Credit Certificate
               </p>
               <h2 className="text-xl font-bold text-forest-900 mt-1">{t.closeNocTitle}</h2>
-              <p className="text-[11px] font-mono text-forest-800/70 mt-0.5">Certificate Ref: NOC-2026-{selectedAccount.id.toUpperCase()}</p>
+              <p className="text-[11px] font-mono text-forest-900/85 mt-0.5">Certificate Ref: NOC-2026-{selectedAccount.id.toUpperCase()}</p>
             </div>
 
             <div className="text-xs space-y-3 text-forest-900 leading-relaxed">
@@ -1013,7 +1013,7 @@ export default function AccountsPage() {
             </div>
 
             <div className="pt-2 flex justify-between items-center border-t border-clay">
-              <div className="text-[11px] text-forest-800/60 font-mono">
+              <div className="text-[11px] text-forest-900/80 font-mono">
                 Digitally Sealed • SHA-256 Verified
               </div>
               <div className="flex gap-2">

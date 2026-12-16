@@ -461,10 +461,10 @@ export default function BorrowerPortalPage() {
           <Link href="/" className="flex items-center gap-2.5">
             <GGYBrandMark size="sm" />
             <div>
-              <span className="font-extrabold text-sm sm:text-base tracking-tight text-white block leading-tight">
+              <span className="font-bold text-sm sm:text-base tracking-tight text-white block leading-tight">
                 GGY Finance
               </span>
-              <span className="text-[10px] text-terracotta-400 font-bold tracking-wider uppercase block">
+              <span className="text-[11px] text-terracotta-400 font-bold tracking-wider uppercase block">
                 {t.portalTitle}
               </span>
             </div>
@@ -500,8 +500,8 @@ export default function BorrowerPortalPage() {
                 <div className="w-12 h-12 rounded-2xl bg-terracotta-50 text-terracotta-600 flex items-center justify-center mx-auto border border-terracotta-200">
                   <User className="w-6 h-6" />
                 </div>
-                <h2 className="text-xl font-black text-forest-900">{t.portalTitle}</h2>
-                <p className="text-xs text-forest-800/70">{t.portalSubtitle}</p>
+                <h2 className="text-xl font-bold text-forest-900">{t.portalTitle}</h2>
+                <p className="text-xs text-forest-900/85">{t.portalSubtitle}</p>
               </div>
 
               {loginError && (
@@ -524,7 +524,7 @@ export default function BorrowerPortalPage() {
                       className="w-full px-3 py-2.5 bg-sandstone-100 border border-clay rounded-xl font-mono text-forest-900 font-bold focus:ring-2 focus:ring-terracotta-500 outline-hidden"
                     />
                   </div>
-                  <p className="text-[10px] text-forest-800/60 mt-1">{t.cifHelp}</p>
+                  <p className="text-[11px] text-forest-900/80 mt-1">{t.cifHelp}</p>
                 </div>
 
                 <div>
@@ -559,8 +559,8 @@ export default function BorrowerPortalPage() {
             <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs space-y-4">
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-clay pb-4">
                 <div>
-                  <p className="text-xs text-forest-800/70 font-semibold">{t.welcome}</p>
-                  <h2 className="text-xl sm:text-2xl font-black text-forest-900">
+                  <p className="text-xs text-forest-900/85 font-semibold">{t.welcome}</p>
+                  <h2 className="text-xl sm:text-2xl font-bold text-forest-900">
                     {currentBorrower.fullName}
                   </h2>
                 </div>
@@ -573,19 +573,19 @@ export default function BorrowerPortalPage() {
               {/* Profile KYC Details */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div className="bg-sandstone-100 p-3 rounded-xl border border-clay">
-                  <p className="text-[10px] text-forest-800/60 uppercase font-bold">{t.aadhaar}</p>
+                  <p className="text-[11px] text-forest-900/80 uppercase font-bold">{t.aadhaar}</p>
                   <p className="font-mono font-bold text-forest-900 mt-0.5">{currentBorrower.maskedAadhaar}</p>
                 </div>
                 <div className="bg-sandstone-100 p-3 rounded-xl border border-clay">
-                  <p className="text-[10px] text-forest-800/60 uppercase font-bold">{t.phone}</p>
+                  <p className="text-[11px] text-forest-900/80 uppercase font-bold">{t.phone}</p>
                   <p className="font-mono font-bold text-forest-900 mt-0.5">+91 {currentBorrower.phone}</p>
                 </div>
                 <div className="bg-sandstone-100 p-3 rounded-xl border border-clay">
-                  <p className="text-[10px] text-forest-800/60 uppercase font-bold">{t.district}</p>
+                  <p className="text-[11px] text-forest-900/80 uppercase font-bold">{t.district}</p>
                   <p className="font-bold text-forest-900 mt-0.5">{currentBorrower.taluk}</p>
                 </div>
                 <div className="bg-sandstone-100 p-3 rounded-xl border border-clay">
-                  <p className="text-[10px] text-forest-800/60 uppercase font-bold">{t.dpdpConsent}</p>
+                  <p className="text-[11px] text-forest-900/80 uppercase font-bold">{t.dpdpConsent}</p>
                   <p className="font-bold text-emerald-700 mt-0.5">Active ({currentBorrower.dpdpConsentDate})</p>
                 </div>
               </div>
@@ -593,13 +593,13 @@ export default function BorrowerPortalPage() {
 
             {/* Linked Loan Facilities */}
             <div className="space-y-4">
-              <h3 className="font-black text-base text-forest-900 flex items-center gap-2">
+              <h3 className="font-bold text-base text-forest-900 flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-terracotta-600" />
                 <span>{t.myFacilities} (Linked to CIF: {currentBorrower.customerId})</span>
               </h3>
 
               {currentBorrower.accounts.length === 0 ? (
-                <div className="bg-sandstone-50 p-8 rounded-3xl border border-clay text-center text-xs text-forest-800/60">
+                <div className="bg-sandstone-50 p-8 rounded-3xl border border-clay text-center text-xs text-forest-900/80">
                   <CreditCard className="w-8 h-8 text-forest-800/30 mx-auto mb-2" />
                   <p className="font-bold text-forest-900 text-sm">No Active Loan Facilities</p>
                   <p className="mt-1">All loan facilities linked to this Customer ID have been completed or are in processing.</p>
@@ -614,11 +614,11 @@ export default function BorrowerPortalPage() {
                       <div>
                         <div className="flex justify-between items-start gap-2">
                           <div>
-                            <p className="text-[10px] font-mono text-forest-800/60 uppercase font-bold">16-Digit CBS Account</p>
-                            <p className="font-mono font-black text-forest-900 text-sm">{acc.accountNumber}</p>
+                            <p className="text-[11px] font-mono text-forest-900/80 uppercase font-bold">16-Digit CBS Account</p>
+                            <p className="font-mono font-bold text-forest-900 text-sm">{acc.accountNumber}</p>
                           </div>
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                               acc.status === 'ACTIVE'
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : 'bg-sandstone-200 text-forest-800'
@@ -632,11 +632,11 @@ export default function BorrowerPortalPage() {
 
                         <div className="grid grid-cols-2 gap-2 text-xs pt-3 font-medium">
                           <div>
-                            <p className="text-[10px] text-forest-800/60">{t.principal}:</p>
+                            <p className="text-[11px] text-forest-900/80">{t.principal}:</p>
                             <p className="font-mono font-bold text-forest-900">₹{acc.sanctionAmount.toLocaleString('en-IN')}</p>
                           </div>
                           <div>
-                            <p className="text-[10px] text-forest-800/60">{t.balance}:</p>
+                            <p className="text-[11px] text-forest-900/80">{t.balance}:</p>
                             <p className={`font-mono font-bold ${acc.balance === 0 ? 'text-emerald-700' : 'text-forest-900'}`}>
                               ₹{acc.balance.toLocaleString('en-IN')}
                             </p>
@@ -644,11 +644,11 @@ export default function BorrowerPortalPage() {
                           {acc.status === 'ACTIVE' && (
                             <>
                               <div>
-                                <p className="text-[10px] text-forest-800/60">{t.emi}:</p>
+                                <p className="text-[11px] text-forest-900/80">{t.emi}:</p>
                                 <p className="font-mono font-bold text-terracotta-600">₹{acc.monthlyEmi.toLocaleString('en-IN')}</p>
                               </div>
                               <div>
-                                <p className="text-[10px] text-forest-800/60">{t.dueDate}:</p>
+                                <p className="text-[11px] text-forest-900/80">{t.dueDate}:</p>
                                 <p className="font-bold text-forest-900">{acc.nextDueDate}</p>
                               </div>
                             </>
@@ -687,9 +687,9 @@ export default function BorrowerPortalPage() {
                 <div>
                   <div className="flex items-center gap-2">
                     <Building2 className="w-5 h-5 text-terracotta-600" />
-                    <h3 className="font-black text-base text-forest-900">NPCI e-NACH Auto-Debit Mandate</h3>
+                    <h3 className="font-bold text-base text-forest-900">NPCI e-NACH Auto-Debit Mandate</h3>
                   </div>
-                  <p className="text-xs text-forest-800/70 mt-0.5">
+                  <p className="text-xs text-forest-900/85 mt-0.5">
                     Automated monthly EMI auto-clearance from your bank account via the NPCI Clearing Network.
                   </p>
                 </div>
@@ -711,22 +711,22 @@ export default function BorrowerPortalPage() {
               {activeMandate ? (
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-white p-4 rounded-2xl border border-clay/60 text-xs font-medium">
                   <div>
-                    <p className="text-[10px] text-forest-800/60 uppercase font-bold">Bank &amp; Destination</p>
+                    <p className="text-[11px] text-forest-900/80 uppercase font-bold">Bank &amp; Destination</p>
                     <p className="font-bold text-forest-900">{activeMandate.bankName}</p>
-                    <p className="text-[11px] font-mono text-forest-800/70">{activeMandate.maskedAccountNumber}</p>
+                    <p className="text-[11px] font-mono text-forest-900/85">{activeMandate.maskedAccountNumber}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] text-forest-800/60 uppercase font-bold">IFSC Code</p>
+                    <p className="text-[11px] text-forest-900/80 uppercase font-bold">IFSC Code</p>
                     <p className="font-mono font-bold text-forest-900">{activeMandate.ifsc}</p>
-                    <p className="text-[10px] text-emerald-700 font-bold">RTGS/NEFT/NACH</p>
+                    <p className="text-[11px] text-emerald-700 font-bold">RTGS/NEFT/NACH</p>
                   </div>
                   <div>
-                    <p className="text-[10px] text-forest-800/60 uppercase font-bold">Mandate UMRN</p>
+                    <p className="text-[11px] text-forest-900/80 uppercase font-bold">Mandate UMRN</p>
                     <p className="font-mono font-bold text-forest-900">{activeMandate.umrn}</p>
-                    <p className="text-[10px] text-forest-800/60">Max Ceiling: ₹{activeMandate.maxCeiling.toLocaleString('en-IN')}</p>
+                    <p className="text-[11px] text-forest-900/80">Max Ceiling: ₹{activeMandate.maxCeiling.toLocaleString('en-IN')}</p>
                   </div>
                   <div className="flex flex-col justify-between items-start sm:items-end">
-                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
+                    <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
                       activeMandate.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                     }`}>
                       {activeMandate.status === 'ACTIVE' ? '● Auto-Debit Active' : '⏸ Auto-Debit Paused'}
@@ -766,13 +766,13 @@ export default function BorrowerPortalPage() {
 
             {/* Live Passbook & Transaction Ledger */}
             <div className="space-y-4 pt-2">
-              <h3 className="font-black text-base text-forest-900 flex items-center gap-2">
+              <h3 className="font-bold text-base text-forest-900 flex items-center gap-2">
                 <FileCheck2 className="w-5 h-5 text-emerald-700" />
                 <span>Repayment Passbook &amp; Transaction Statements</span>
               </h3>
 
               {currentBorrower.transactions.length === 0 ? (
-                <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay text-center text-xs text-forest-800/60">
+                <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay text-center text-xs text-forest-900/80">
                   <p className="font-bold text-forest-900">No Transactions Yet</p>
                   <p className="mt-0.5">Repayments made via UPI QR or branch collections will reflect immediately in this live ledger.</p>
                 </div>
@@ -780,7 +780,7 @@ export default function BorrowerPortalPage() {
                 <div className="bg-sandstone-50 rounded-3xl border border-clay overflow-hidden shadow-xs">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-sandstone-100 border-b border-clay text-forest-800/70 uppercase text-[10px] font-black tracking-wider">
+                      <thead className="bg-sandstone-100 border-b border-clay text-forest-900/85 uppercase text-[11px] font-bold tracking-wider">
                         <tr>
                           <th className="py-3 px-4">Date &amp; Time</th>
                           <th className="py-3 px-4">Type</th>
@@ -797,7 +797,7 @@ export default function BorrowerPortalPage() {
                               {tx.date ? new Date(tx.date).toISOString().replace('T', ' ').slice(0, 16) : 'Recent'}
                             </td>
                             <td className="py-3 px-4">
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                                 tx.type === 'REPAYMENT' ? 'bg-emerald-100 text-emerald-800' : 'bg-sandstone-200 text-forest-800'
                               }`}>
                                 {tx.type}
@@ -824,18 +824,18 @@ export default function BorrowerPortalPage() {
             {isAnyCommunicationConfigured(gatewayConfig) && (
               <div className="space-y-4 pt-2">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-                  <h3 className="font-black text-base text-forest-900 flex items-center gap-2">
+                  <h3 className="font-bold text-base text-forest-900 flex items-center gap-2">
                     <Bell className="w-5 h-5 text-terracotta-600" />
                     <span>Official Statutory Notices &amp; TRAI DLT Alerts</span>
                   </h3>
-                  <span className="text-[10px] font-bold text-forest-800 bg-sandstone-200 px-2.5 py-1 rounded-full border border-clay flex items-center gap-1.5 font-mono">
+                  <span className="text-[11px] font-bold text-forest-800 bg-sandstone-200 px-2.5 py-1 rounded-full border border-clay flex items-center gap-1.5 font-mono">
                     <Radio className="w-3 h-3 text-emerald-600 animate-pulse" />
                     <span>DLT Registered: {gatewayConfig.sms.senderHeader || 'GGYFIN'}</span>
                   </span>
                 </div>
 
                 {!currentBorrower.notifications || currentBorrower.notifications.length === 0 ? (
-                  <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay text-center text-xs text-forest-800/60 space-y-1">
+                  <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay text-center text-xs text-forest-900/80 space-y-1">
                     <MessageSquare className="w-7 h-7 text-forest-800/30 mx-auto mb-1" />
                     <p className="font-bold text-forest-900">No Notifications on Record</p>
                     <p className="text-[11px]">Statutory sanction, repayment, and closure SMS alerts sent to +91-{currentBorrower.phone || 'registered mobile'} will reflect here in real time.</p>
@@ -849,17 +849,17 @@ export default function BorrowerPortalPage() {
                       >
                         <div className="flex flex-wrap justify-between items-center gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="bg-forest-900 text-amber-400 font-mono text-[10px] font-black px-2 py-0.5 rounded-md tracking-wider">
+                            <span className="bg-forest-900 text-amber-400 font-mono text-[11px] font-bold px-2 py-0.5 rounded-md tracking-wider">
                               {notif.dltHeader || gatewayConfig.sms.senderHeader || 'GGYFIN'}
                             </span>
                             <span className="text-xs font-bold text-forest-900">
                               {notif.eventType.replace(/_/g, ' ')}
                             </span>
-                            <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                            <span className="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
                               {notif.status}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2 text-[10px] text-forest-800/60 font-mono">
+                          <div className="flex items-center gap-2 text-[11px] text-forest-900/80 font-mono">
                             <Clock className="w-3 h-3" />
                             <span>{notif.dispatchedAt ? new Date(notif.dispatchedAt).toISOString().replace('T', ' ').slice(0, 16) : 'Just now'}</span>
                           </div>
@@ -869,7 +869,7 @@ export default function BorrowerPortalPage() {
                           {notif.messageText}
                         </div>
 
-                        <div className="flex justify-between items-center text-[10px] text-forest-800/60 pt-1">
+                        <div className="flex justify-between items-center text-[11px] text-forest-900/80 pt-1">
                           <span className="flex items-center gap-1.5 font-sans">
                             Delivered to: <strong>+91-{currentBorrower.phone}</strong> via {Array.isArray(notif.channels) ? notif.channels.join(' & ') : 'SMS & WhatsApp'}
                           </span>
@@ -889,8 +889,8 @@ export default function BorrowerPortalPage() {
       {showQrModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
           <div className="bg-sandstone-50 max-w-sm w-full rounded-3xl p-6 border border-clay shadow-2xl space-y-4 text-center max-h-[90vh] overflow-y-auto">
-            <h4 className="font-extrabold text-base text-forest-900">Instant UPI Repayment</h4>
-            <p className="text-xs text-forest-800/70">
+            <h4 className="font-bold text-base text-forest-900">Instant UPI Repayment</h4>
+            <p className="text-xs text-forest-900/85">
               Scan with PhonePe, Google Pay, Paytm, or BHIM, then enter your UTR to credit your loan account.
             </p>
 
@@ -903,7 +903,7 @@ export default function BorrowerPortalPage() {
                 )}
               </div>
               <div className="text-center space-y-1">
-                <p className="text-xs font-black text-forest-900">
+                <p className="text-xs font-bold text-forest-900">
                   {instConfig.upiPayeeName || instConfig.organizationName || 'GGY Finance Ltd'}
                 </p>
                 <div className="flex items-center justify-center gap-1.5">
@@ -980,7 +980,7 @@ export default function BorrowerPortalPage() {
                     onChange={(e) => setRepayUtr(e.target.value)}
                     className="w-full px-3 py-2 bg-white border border-clay rounded-xl font-mono text-forest-900 text-xs outline-hidden focus:ring-2 focus:ring-terracotta-500"
                   />
-                  <p className="text-[10px] text-forest-800/60 mt-0.5">Found on your PhonePe/GPay payment success receipt</p>
+                  <p className="text-[11px] text-forest-900/80 mt-0.5">Found on your PhonePe/GPay payment success receipt</p>
                 </div>
 
                 <div className="flex gap-2 pt-1">
@@ -1011,41 +1011,41 @@ export default function BorrowerPortalPage() {
         <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
           <div className="bg-sandstone-50 max-w-lg w-full rounded-3xl p-6 sm:p-8 border-2 border-forest-900 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="text-center border-b-2 border-forest-900 pb-3">
-              <span className="text-[10px] uppercase font-mono tracking-widest text-terracotta-600 block">
+              <span className="text-[11px] uppercase font-mono tracking-widest text-terracotta-600 block">
                 GGY FINANCE LIMITED • RURAL CORE BANKING
               </span>
-              <h3 className="font-black text-lg text-forest-900 tracking-tight">
+              <h3 className="font-bold text-lg text-forest-900 tracking-tight">
                 No Objection Certificate (NOC) &amp; Loan Clearance
               </h3>
-              <p className="text-[10px] text-forest-800/60 font-mono mt-0.5">
+              <p className="text-[11px] text-forest-900/80 font-mono mt-0.5">
                 Ref: NOC-{activeLoan?.accountNumber?.replace(/\D/g, '').slice(-8) || '20261128'}-NIL
               </p>
             </div>
 
             <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay space-y-2 text-xs font-mono text-forest-900">
               <div className="flex justify-between border-b border-clay/60 pb-1.5">
-                <span className="text-forest-800/70">Borrower Full Name:</span>
+                <span className="text-forest-900/85">Borrower Full Name:</span>
                 <strong>{currentBorrower.fullName}</strong>
               </div>
               <div className="flex justify-between border-b border-clay/60 pb-1.5">
-                <span className="text-forest-800/70">Customer ID (CIF):</span>
+                <span className="text-forest-900/85">Customer ID (CIF):</span>
                 <strong>{currentBorrower.customerId}</strong>
               </div>
               <div className="flex justify-between border-b border-clay/60 pb-1.5">
-                <span className="text-forest-800/70">CBS Account Number:</span>
+                <span className="text-forest-900/85">CBS Account Number:</span>
                 <strong>{activeLoan?.accountNumber || 'N/A'}</strong>
               </div>
               <div className="flex justify-between border-b border-clay/60 pb-1.5">
-                <span className="text-forest-800/70">Credit Facility Purpose:</span>
+                <span className="text-forest-900/85">Credit Facility Purpose:</span>
                 <strong>{activeLoan?.product || 'Micro-Enterprise Facility'}</strong>
               </div>
               <div className="flex justify-between border-b border-clay/60 pb-1.5">
-                <span className="text-forest-800/70">Original Sanction:</span>
+                <span className="text-forest-900/85">Original Sanction:</span>
                 <strong>₹{activeLoan?.sanctionAmount?.toLocaleString('en-IN') || '0'}</strong>
               </div>
               <div className="flex justify-between pt-0.5">
-                <span className="text-forest-800/70">Total Outstanding Liability:</span>
-                <strong className="text-emerald-700 font-black">₹0.00 (NIL / ZERO LIABILITY)</strong>
+                <span className="text-forest-900/85">Total Outstanding Liability:</span>
+                <strong className="text-emerald-700 font-bold">₹0.00 (NIL / ZERO LIABILITY)</strong>
               </div>
             </div>
 
@@ -1053,7 +1053,7 @@ export default function BorrowerPortalPage() {
               This document certifies that the loan facility referenced above has been fully repaid and liquidated with zero residual balance. The institution holds no further lien, charge, or encumbrance on the borrower in respect of this account.
             </p>
 
-            <div className="flex justify-between items-center text-[10px] text-forest-800/60 pt-2 border-t border-clay">
+            <div className="flex justify-between items-center text-[11px] text-forest-900/80 pt-2 border-t border-clay">
               <span>SOL: Karnataka Rural Operational Center (2020)</span>
               <span>Issued Under RBI Digital NBFC Guidelines</span>
             </div>
@@ -1085,11 +1085,11 @@ export default function BorrowerPortalPage() {
           <div className="bg-sandstone-50 max-w-md w-full rounded-3xl p-6 sm:p-8 border-2 border-forest-900 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center border-b border-clay pb-3">
               <div>
-                <h4 className="font-black text-base text-forest-900 flex items-center gap-2">
+                <h4 className="font-bold text-base text-forest-900 flex items-center gap-2">
                   <Building2 className="w-5 h-5 text-terracotta-600" />
                   <span>Setup e-NACH Auto-Debit Mandate</span>
                 </h4>
-                <p className="text-[11px] text-forest-800/70 mt-0.5">
+                <p className="text-[11px] text-forest-900/85 mt-0.5">
                   Link your savings bank account for automated monthly recurring clearing.
                 </p>
               </div>

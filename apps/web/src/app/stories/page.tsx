@@ -158,7 +158,7 @@ export default function StoriesPage() {
             <HeartHandshake className="w-4 h-4 text-terracotta-500" />
             <span>{t.badge}</span>
           </div>
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-forest-900 tracking-tight">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-forest-900 tracking-tight">
             {t.heroTitle}
           </h1>
           <p className="text-terracotta-600 font-bold text-base sm:text-lg mt-3">
@@ -174,19 +174,19 @@ export default function StoriesPage() {
       <section className="py-12 px-4 max-w-6xl mx-auto -mt-10 w-full z-10">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-forest-800 text-sandstone-100 p-6 rounded-2xl border border-forest-600 shadow-md">
-            <p className="text-2xl sm:text-3xl font-black text-white">{t.statsAum}</p>
+            <p className="text-2xl sm:text-3xl font-bold text-white">{t.statsAum}</p>
             <p className="text-xs text-sandstone-300 mt-1 font-medium">{t.statsAumLabel}</p>
           </div>
           <div className="bg-forest-800 text-sandstone-100 p-6 rounded-2xl border border-forest-600 shadow-md">
-            <p className="text-2xl sm:text-3xl font-black text-terracotta-400">{t.statsBorrowers}</p>
+            <p className="text-2xl sm:text-3xl font-bold text-terracotta-400">{t.statsBorrowers}</p>
             <p className="text-xs text-sandstone-300 mt-1 font-medium">{t.statsBorrowersLabel}</p>
           </div>
           <div className="bg-forest-800 text-sandstone-100 p-6 rounded-2xl border border-forest-600 shadow-md">
-            <p className="text-2xl sm:text-3xl font-black text-emerald-400">{t.statsWomen}</p>
+            <p className="text-2xl sm:text-3xl font-bold text-emerald-400">{t.statsWomen}</p>
             <p className="text-xs text-sandstone-300 mt-1 font-medium">{t.statsWomenLabel}</p>
           </div>
           <div className="bg-forest-800 text-sandstone-100 p-6 rounded-2xl border border-forest-600 shadow-md">
-            <p className="text-2xl sm:text-3xl font-black text-white">{t.statsCer}</p>
+            <p className="text-2xl sm:text-3xl font-bold text-white">{t.statsCer}</p>
             <p className="text-xs text-sandstone-300 mt-1 font-medium">{t.statsCerLabel}</p>
           </div>
         </div>
@@ -254,7 +254,7 @@ export default function StoriesPage() {
                     </div>
                     <div>
                       <h4 className="font-bold text-lg text-forest-900 leading-tight">{story.name}</h4>
-                      <p className="text-xs text-forest-800/70 flex items-center gap-1 mt-0.5">
+                      <p className="text-xs text-forest-900/85 flex items-center gap-1 mt-0.5">
                         <MapPin className="w-3.5 h-3.5 text-terracotta-500" />
                         <span>{story.location}</span>
                       </p>
@@ -275,7 +275,7 @@ export default function StoriesPage() {
 
                 <div className="grid grid-cols-2 gap-3 text-xs mb-5">
                   <div className="bg-sandstone-200/60 p-2.5 rounded-lg border border-clay/40">
-                    <span className="text-[11px] text-forest-800/70 block">Purpose</span>
+                    <span className="text-[11px] text-forest-900/85 block">Purpose</span>
                     <span className="font-bold text-forest-900">{story.loanType}</span>
                   </div>
                   <div className="bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
@@ -290,7 +290,7 @@ export default function StoriesPage() {
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   <span>{story.repaymentStatus}</span>
                 </div>
-                <div className="flex items-center gap-1 text-[11px] text-forest-800/60">
+                <div className="flex items-center gap-1 text-[11px] text-forest-900/80">
                   <QrCode className="w-3.5 h-3.5 text-terracotta-600" />
                   <span>Universal UPI</span>
                 </div>

@@ -229,10 +229,10 @@ export default function LoginPage() {
               <div className="flex items-center gap-3">
                 <GGYBrandMark size="lg" />
                 <div>
-                  <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                  <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
                     GGY Finance
                   </h1>
-                  <span className="text-[10px] text-amber-300 font-bold uppercase tracking-wider block">
+                  <span className="text-[11px] text-amber-300 font-bold uppercase tracking-wider block">
                     Institutional Core Banking Portal
                   </span>
                 </div>
@@ -277,7 +277,7 @@ export default function LoginPage() {
               <PhoneCall className="w-3.5 h-3.5 text-amber-300" />
               <span>IT Support: 1800-889-2020</span>
             </span>
-            <span className="font-mono text-[10px] text-emerald-400 font-bold bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-700/60">
+            <span className="font-mono text-[11px] text-emerald-400 font-bold bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-700/60">
               Branch 2020 Active
             </span>
           </div>
@@ -288,11 +288,11 @@ export default function LoginPage() {
         {/* ======================================================== */}
         <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-center space-y-6 bg-white">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-black uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-bold uppercase tracking-wider mb-2">
               <Lock className="w-3 h-3 text-orange-600" />
               <span>Staff Authentication</span>
             </div>
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
               Sign In to Your Workspace
             </h2>
             <p className="text-xs text-slate-500 font-medium">
@@ -315,7 +315,7 @@ export default function LoginPage() {
                 </label>
               </div>
               <div className="relative rounded-xl">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-600">
                   <User className="h-4 w-4" />
                 </div>
                 <input
@@ -349,7 +349,7 @@ export default function LoginPage() {
                 </button>
               </div>
               <div className="relative rounded-xl">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-600">
                   <KeyRound className="h-4 w-4" />
                 </div>
                 <input
@@ -364,7 +364,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-600 hover:text-slate-600 cursor-pointer"
                   tabIndex={-1}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
@@ -378,7 +378,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isLoading || !username.trim() || !password}
-              className="w-full flex justify-center items-center gap-2 py-3.5 px-4 rounded-xl shadow-md text-xs font-black text-white bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer min-h-[46px]"
+              className="w-full flex justify-center items-center gap-2 py-3.5 px-4 rounded-xl shadow-md text-xs font-bold text-white bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer min-h-[46px]"
             >
               <Lock className="w-4 h-4" />
               <span>{isLoading ? 'Verifying Credentials...' : 'Sign In to Staff Portal'}</span>
@@ -397,8 +397,8 @@ export default function LoginPage() {
               <div className="w-12 h-12 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-2 font-bold shadow-xs">
                 <KeyRound className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-black text-slate-950">Set Your Private Password</h3>
-              <p className="text-xs text-slate-500 leading-relaxed">
+              <h3 className="text-lg font-bold text-slate-950">Set Your Private Password</h3>
+              <p className="text-[13px] sm:text-sm text-slate-700 leading-relaxed">
                 Welcome, <strong>{pendingUser.fullName}</strong>. As an institutional banking security requirement, please create your own confidential password before continuing.
               </p>
             </div>
@@ -413,7 +413,7 @@ export default function LoginPage() {
               <div>
                 <div className="flex justify-between items-center mb-1">
                   <label className="block text-slate-800">New Password</label>
-                  <span className="text-[10px] text-slate-400 font-normal">8-128 chars (A-Z, a-z, 0-9, symbol)</span>
+                  <span className="text-[11px] text-slate-600 font-normal">8-128 chars (A-Z, a-z, 0-9, symbol)</span>
                 </div>
                 <input
                   type="password"
@@ -463,7 +463,7 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={isResetting}
-                  className="w-full sm:w-2/3 py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-md transition-all text-center cursor-pointer min-h-[44px] disabled:opacity-50"
+                  className="w-full sm:w-2/3 py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl shadow-md transition-all text-center cursor-pointer min-h-[44px] disabled:opacity-50"
                 >
                   {isResetting ? 'Saving Password...' : <>Save Password &amp; Open Workspace &rarr;</>}
                 </button>
@@ -483,8 +483,8 @@ export default function LoginPage() {
               <div className="w-12 h-12 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-2 font-bold shadow-xs">
                 <Shield className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-black text-slate-950">Request Password Reset</h3>
-              <p className="text-xs text-slate-500 leading-relaxed">
+              <h3 className="text-lg font-bold text-slate-950">Request Password Reset</h3>
+              <p className="text-[13px] sm:text-sm text-slate-700 leading-relaxed">
                 For banking security, staff passwords are reset by the IT Super Admin with a one-time temporary password. Submit your identifier below to log a reset request.
               </p>
             </div>
@@ -538,7 +538,7 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   disabled={isForgotSubmitting || !forgotIdentifier.trim()}
-                  className="w-full sm:w-2/3 py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-md transition-all text-center cursor-pointer min-h-[44px] disabled:opacity-50"
+                  className="w-full sm:w-2/3 py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl shadow-md transition-all text-center cursor-pointer min-h-[44px] disabled:opacity-50"
                 >
                   {isForgotSubmitting ? 'Submitting...' : 'Submit Reset Request'}
                 </button>

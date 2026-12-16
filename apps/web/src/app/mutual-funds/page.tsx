@@ -114,10 +114,10 @@ function NavSplineChart({
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
-          <span className="font-extrabold text-white tracking-tight">
+          <span className="font-bold text-white tracking-tight">
             High-Resolution NAV Trajectory
           </span>
-          <span className="text-[10px] font-mono text-slate-400 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
+          <span className="text-[11px] font-mono text-slate-600 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
             {points.length} Official Checkpoints
           </span>
         </div>
@@ -231,7 +231,7 @@ function NavSplineChart({
         </svg>
       </div>
 
-      <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 border-t border-slate-800 pt-2">
+      <div className="flex items-center justify-between text-[11px] font-mono text-slate-600 border-t border-slate-800 pt-2">
         <span>Inception / Base: ₹{points[0]?.nav.toFixed(2)} ({points[0]?.date})</span>
         <span className="text-amber-400/90 font-bold">Daily NAV History Source: AMFI India Official</span>
       </div>
@@ -471,13 +471,13 @@ export default function MutualFundsPage() {
         {/* 1. TOP HEADER & NOTICE BANNER */}
         {/* ======================================================== */}
         <section className="space-y-4">
-          <div className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wider text-orange-800 bg-orange-100/90 px-3.5 py-1.5 rounded-full border border-orange-200/90 ring-1 ring-inset ring-orange-500/10 shadow-2xs">
+          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-orange-800 bg-orange-100/90 px-3.5 py-1.5 rounded-full border border-orange-200/90 ring-1 ring-inset ring-orange-500/10 shadow-2xs">
             <TrendingUp className="w-3.5 h-3.5 text-orange-600" />
             <span>{t.badge}</span>
           </div>
 
           <div className="space-y-2">
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-slate-950 tracking-tight leading-[1.15]">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-slate-950 tracking-tight leading-[1.15]">
               {t.title}
             </h1>
             <p className="text-sm sm:text-base text-slate-600 max-w-3xl leading-relaxed font-normal">
@@ -489,7 +489,7 @@ export default function MutualFundsPage() {
           <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/90 border border-emerald-200/90 flex items-start gap-3.5 shadow-[0_1px_3px_0_rgba(6,78,59,0.05)] ring-1 ring-emerald-900/[0.03]">
             <Info className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
             <div className="text-xs space-y-1 text-emerald-950">
-              <p className="font-extrabold text-emerald-900 text-sm tracking-tight">{t.quickRefNoticeTitle}</p>
+              <p className="font-bold text-emerald-900 text-sm tracking-tight">{t.quickRefNoticeTitle}</p>
               <p className="text-emerald-800 leading-relaxed font-normal">
                 {t.quickRefNoticeDesc}
               </p>
@@ -503,19 +503,19 @@ export default function MutualFundsPage() {
         <section className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200/90 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.06),0_1px_3px_-1px_rgba(15,23,42,0.04)] ring-1 ring-slate-900/[0.03] space-y-4">
           {/* Search Bar */}
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-4" />
+            <Search className="w-4 h-4 text-slate-600 absolute left-3.5 top-4" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t.searchPlaceholder}
-              className="w-full pl-11 pr-16 py-3.5 bg-slate-50/80 border border-slate-200/90 rounded-2xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 focus:bg-white transition-all font-medium shadow-2xs"
+              className="w-full pl-11 pr-16 py-3.5 bg-slate-50/80 border border-slate-200/90 rounded-2xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-600 focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 focus:bg-white transition-all font-medium shadow-2xs"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-4 top-3.5 text-slate-400 hover:text-slate-700 text-xs font-bold bg-slate-200/70 hover:bg-slate-200 px-2 py-1 rounded-md transition-colors"
+                className="absolute right-4 top-3.5 text-slate-600 hover:text-slate-700 text-xs font-bold bg-slate-200/70 hover:bg-slate-200 px-2 py-1 rounded-md transition-colors"
               >
                 Clear
               </button>
@@ -533,7 +533,7 @@ export default function MutualFundsPage() {
                   onClick={() => setSelectedCategory(cat)}
                   className={`px-3.5 py-1.5 rounded-xl text-xs transition-all cursor-pointer shrink-0 ${
                     selectedCategory === cat
-                      ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-sm ring-1 ring-orange-600/30 font-extrabold'
+                      ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-sm ring-1 ring-orange-600/30 font-bold'
                       : 'bg-slate-100/90 text-slate-700 hover:bg-slate-200/90 border border-slate-200/70 font-bold'
                   }`}
                 >
@@ -547,7 +547,7 @@ export default function MutualFundsPage() {
               <select
                 value={selectedAmc}
                 onChange={(e) => setSelectedAmc(e.target.value)}
-                className="bg-slate-50/90 border border-slate-200/90 py-1.5 px-3 rounded-xl text-xs font-extrabold text-slate-800 cursor-pointer focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
+                className="bg-slate-50/90 border border-slate-200/90 py-1.5 px-3 rounded-xl text-xs font-bold text-slate-800 cursor-pointer focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
               >
                 <option value="All">All Fund Houses</option>
                 {(dataset.amcs || []).map((amc) => (
@@ -558,13 +558,13 @@ export default function MutualFundsPage() {
               </select>
 
               <span className="text-slate-500 flex items-center gap-1 pl-1">
-                <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                <ArrowUpDown className="w-3.5 h-3.5 text-slate-600" />
                 <span>{t.sortLabel}</span>
               </span>
               <select
                 value={sortKey}
                 onChange={(e) => setSortKey(e.target.value as any)}
-                className="bg-slate-50/90 border border-slate-200/90 py-1.5 px-3 rounded-xl text-xs font-extrabold text-slate-800 cursor-pointer focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
+                className="bg-slate-50/90 border border-slate-200/90 py-1.5 px-3 rounded-xl text-xs font-bold text-slate-800 cursor-pointer focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
               >
                 <option value="1Y">{t.sort1Y}</option>
                 <option value="3Y">{t.sort3Y}</option>
@@ -579,12 +579,12 @@ export default function MutualFundsPage() {
         {/* 3. SCHEMES DISCOVERY GRID */}
         {/* ======================================================== */}
         <section className="space-y-4">
-          <div className="flex justify-between items-center text-xs font-extrabold text-slate-500 px-1">
+          <div className="flex justify-between items-center text-xs font-bold text-slate-500 px-1">
             <span>
               Showing {filteredSchemes.length} verified schemes (AMFI Daily Catalog)
             </span>
             {dataset.syncMetadata?.lastSyncTimestamp && (
-              <span className="font-mono text-[11px] text-slate-400">
+              <span className="font-mono text-[11px] text-slate-600">
                 Data Freshness: {dataset.syncMetadata.lastSyncTimestamp.slice(0, 10)}
               </span>
             )}
@@ -593,7 +593,7 @@ export default function MutualFundsPage() {
           {filteredSchemes.length === 0 ? (
             <div className="bg-white rounded-3xl p-10 text-center border border-slate-200 space-y-3">
               <HelpCircle className="w-10 h-10 text-slate-300 mx-auto" />
-              <p className="text-sm font-black text-slate-700">{t.noResults}</p>
+              <p className="text-sm font-bold text-slate-700">{t.noResults}</p>
               <button
                 type="button"
                 onClick={() => {
@@ -621,16 +621,16 @@ export default function MutualFundsPage() {
                     {/* Top Row: Category + Riskometer + AMFI Code */}
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[10px] font-black uppercase tracking-wider text-orange-900 bg-orange-50/90 px-2.5 py-1 rounded-lg border border-orange-200/90 ring-1 ring-inset ring-orange-500/15">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-orange-900 bg-orange-50/90 px-2.5 py-1 rounded-lg border border-orange-200/90 ring-1 ring-inset ring-orange-500/15">
                           {scheme.category} • {scheme.subCategory}
                         </span>
                         <div className="flex items-center gap-1.5">
                           <span
-                            className={`text-[10px] font-extrabold px-2.5 py-1 rounded-lg border ring-1 ring-inset ring-black/5 ${riskColor.badgeBg} ${riskColor.badgeText} ${riskColor.badgeBorder}`}
+                            className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border ring-1 ring-inset ring-black/5 ${riskColor.badgeBg} ${riskColor.badgeText} ${riskColor.badgeBorder}`}
                           >
                             {scheme.riskometer} Risk
                           </span>
-                          <span className="text-[10px] font-mono font-bold text-slate-500 bg-slate-100/90 px-2 py-0.5 rounded-md border border-slate-200/90">
+                          <span className="text-[11px] font-mono font-bold text-slate-500 bg-slate-100/90 px-2 py-0.5 rounded-md border border-slate-200/90">
                             #{scheme.amfiCode}
                           </span>
                         </div>
@@ -638,7 +638,7 @@ export default function MutualFundsPage() {
 
                       {/* Scheme Name & Fund House */}
                       <div>
-                        <h2 className="text-base sm:text-lg font-black text-slate-900 leading-tight tracking-tight line-clamp-2">
+                        <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-tight tracking-tight line-clamp-2">
                           {scheme.schemeName}
                         </h2>
                         <p className="text-xs text-slate-500 font-medium mt-1">
@@ -650,49 +650,49 @@ export default function MutualFundsPage() {
                     {/* Performance & NAV Metrics Strip */}
                     <div className="bg-slate-50/90 p-3.5 sm:p-4 rounded-2xl border border-slate-200/80 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-2 text-center sm:divide-x divide-slate-200/60">
                       <div>
-                        <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">{t.latestNavLabel}</p>
-                        <p className="text-sm sm:text-base font-black text-slate-950 font-mono tabular-nums mt-0.5">
+                        <p className="text-[11px] text-slate-500 font-bold uppercase tracking-wider">{t.latestNavLabel}</p>
+                        <p className="text-sm sm:text-base font-bold text-slate-950 font-mono tabular-nums mt-0.5">
                           ₹{scheme.latestNav.toFixed(2)}
                         </p>
-                        <p className="text-[9px] text-slate-400 font-mono">
+                        <p className="text-[11px] text-slate-600 font-mono">
                           {scheme.latestNavDate ? scheme.latestNavDate.slice(5) : ''}
                         </p>
                       </div>
 
                       <div className="pl-1">
-                        <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">{t.returns1YLabel}</p>
+                        <p className="text-[11px] text-slate-500 font-bold uppercase tracking-wider">{t.returns1YLabel}</p>
                         <p
-                          className={`text-sm sm:text-base font-black font-mono tabular-nums mt-0.5 ${
+                          className={`text-sm sm:text-base font-bold font-mono tabular-nums mt-0.5 ${
                             (scheme.returns1Y ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'
                           }`}
                         >
                           {scheme.returns1Y !== null ? `+${scheme.returns1Y}%` : 'N/A'}
                         </p>
-                        <p className="text-[9px] text-slate-400 font-medium">Absolute</p>
+                        <p className="text-[11px] text-slate-600 font-medium">Absolute</p>
                       </div>
 
                       <div className="pl-1">
-                        <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">{t.cagr3YLabel}</p>
+                        <p className="text-[11px] text-slate-500 font-bold uppercase tracking-wider">{t.cagr3YLabel}</p>
                         <p
-                          className={`text-sm sm:text-base font-black font-mono tabular-nums mt-0.5 ${
+                          className={`text-sm sm:text-base font-bold font-mono tabular-nums mt-0.5 ${
                             (scheme.cagr3Y ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'
                           }`}
                         >
                           {scheme.cagr3Y !== null ? `+${scheme.cagr3Y}%` : 'N/A'}
                         </p>
-                        <p className="text-[9px] text-slate-400 font-medium">p.a.</p>
+                        <p className="text-[11px] text-slate-600 font-medium">p.a.</p>
                       </div>
 
                       <div className="pl-1">
-                        <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">{t.cagr5YLabel}</p>
+                        <p className="text-[11px] text-slate-500 font-bold uppercase tracking-wider">{t.cagr5YLabel}</p>
                         <p
-                          className={`text-sm sm:text-base font-black font-mono tabular-nums mt-0.5 ${
+                          className={`text-sm sm:text-base font-bold font-mono tabular-nums mt-0.5 ${
                             (scheme.cagr5Y ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'
                           }`}
                         >
                           {scheme.cagr5Y !== null ? `+${scheme.cagr5Y}%` : 'N/A'}
                         </p>
-                        <p className="text-[9px] text-slate-400 font-medium">p.a.</p>
+                        <p className="text-[11px] text-slate-600 font-medium">p.a.</p>
                       </div>
                     </div>
 
@@ -704,7 +704,7 @@ export default function MutualFundsPage() {
                             <BarChart3 className="w-3.5 h-3.5 text-orange-600" />
                             <span>Historical NAV Track (Milestone Trajectory)</span>
                           </span>
-                          <span className="text-[10px] text-slate-500 font-medium">
+                          <span className="text-[11px] text-slate-500 font-medium">
                             Benchmark: {scheme.benchmarkName || 'Category Index'}
                           </span>
                         </div>
@@ -715,15 +715,15 @@ export default function MutualFundsPage() {
                         {/* Statutory Disclosure Links & Details */}
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-bold text-slate-600 pt-1">
                           <div className="p-2 bg-slate-50 rounded-xl border border-slate-200/70">
-                            <span className="text-[9px] text-slate-400 block uppercase">Expense Ratio (TER)</span>
+                            <span className="text-[11px] text-slate-600 block uppercase">Expense Ratio (TER)</span>
                             <span className="font-mono text-slate-900">{scheme.expenseRatio ? `${scheme.expenseRatio}%` : 'N/A'}</span>
                           </div>
                           <div className="p-2 bg-slate-50 rounded-xl border border-slate-200/70">
-                            <span className="text-[9px] text-slate-400 block uppercase">Inception Date</span>
+                            <span className="text-[11px] text-slate-600 block uppercase">Inception Date</span>
                             <span className="font-mono text-slate-900">{scheme.inceptionDate || 'N/A'}</span>
                           </div>
                           <div className="p-2 bg-slate-50 rounded-xl border border-slate-200/70">
-                            <span className="text-[9px] text-slate-400 block uppercase">Official SID</span>
+                            <span className="text-[11px] text-slate-600 block uppercase">Official SID</span>
                             <a
                               href={scheme.sidUrl || scheme.amcOfficialUrl}
                               target="_blank"
@@ -735,7 +735,7 @@ export default function MutualFundsPage() {
                             </a>
                           </div>
                           <div className="p-2 bg-slate-50 rounded-xl border border-slate-200/70">
-                            <span className="text-[9px] text-slate-400 block uppercase">Official Factsheet</span>
+                            <span className="text-[11px] text-slate-600 block uppercase">Official Factsheet</span>
                             <a
                               href={scheme.factsheetUrl || scheme.amcOfficialUrl}
                               target="_blank"
@@ -783,7 +783,7 @@ export default function MutualFundsPage() {
                           href={scheme.amcOfficialUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-700 hover:text-orange-600 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-xl border border-slate-200 transition-colors"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-orange-600 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-xl border border-slate-200 transition-colors"
                           title="Visit official fund house portal for real-time intraday NAV and direct folio actions"
                         >
                           <span>{t.officialAmcBtn}</span>
@@ -793,7 +793,7 @@ export default function MutualFundsPage() {
                         <button
                           type="button"
                           onClick={() => openInquiryForScheme(scheme.schemeName)}
-                          className="bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-[11px] px-3 py-1.5 rounded-xl shadow-xs transition-all cursor-pointer"
+                          className="bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px] px-3 py-1.5 rounded-xl shadow-xs transition-all cursor-pointer"
                         >
                           Enquire
                         </button>
@@ -817,7 +817,7 @@ export default function MutualFundsPage() {
                 {selectedForCompare.map((s) => (
                   <span
                     key={s.id}
-                    className="text-[10px] font-extrabold bg-slate-800 text-orange-400 px-2 py-0.5 rounded-md border border-slate-700 truncate max-w-[120px]"
+                    className="text-[11px] font-bold bg-slate-800 text-orange-400 px-2 py-0.5 rounded-md border border-slate-700 truncate max-w-[120px]"
                   >
                     {s.schemeName.split(' ')[0]} {s.schemeName.split(' ')[1]}
                   </span>
@@ -829,14 +829,14 @@ export default function MutualFundsPage() {
               <button
                 type="button"
                 onClick={() => setIsCompareModalOpen(true)}
-                className="bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white text-xs font-black px-4 py-2 rounded-xl shadow-md transition-all cursor-pointer whitespace-nowrap"
+                className="bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-md transition-all cursor-pointer whitespace-nowrap"
               >
                 {t.viewCompareBtn} ({selectedForCompare.length}/3)
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedForCompare([])}
-                className="p-1 text-slate-400 hover:text-white cursor-pointer"
+                className="p-1 text-slate-600 hover:text-white cursor-pointer"
                 title="Clear Compare"
               >
                 <X className="w-4 h-4" />
@@ -853,7 +853,7 @@ export default function MutualFundsPage() {
             <div className="bg-white rounded-3xl max-w-3xl w-full p-6 sm:p-8 border border-slate-200 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
               <div className="flex justify-between items-start border-b border-slate-100 pb-3">
                 <div>
-                  <h3 className="text-lg font-black text-slate-900">Side-by-Side Scheme Comparison</h3>
+                  <h3 className="text-lg font-bold text-slate-900">Side-by-Side Scheme Comparison</h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Benchmark performance, riskometer, and official expense ratios across chosen schemes.
                   </p>
@@ -861,7 +861,7 @@ export default function MutualFundsPage() {
                 <button
                   type="button"
                   onClick={() => setIsCompareModalOpen(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                  className="p-1 rounded-lg text-slate-600 hover:text-slate-600 hover:bg-slate-100"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -871,10 +871,10 @@ export default function MutualFundsPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead>
-                    <tr className="border-b border-slate-200 text-slate-400 font-extrabold uppercase text-[10px]">
+                    <tr className="border-b border-slate-200 text-slate-600 font-bold uppercase text-[11px]">
                       <th className="py-2.5 px-3">Metric / Feature</th>
                       {selectedForCompare.map((s) => (
-                        <th key={s.id} className="py-2.5 px-3 text-slate-900 font-black">
+                        <th key={s.id} className="py-2.5 px-3 text-slate-900 font-bold">
                           {s.schemeName}
                         </th>
                       ))}
@@ -893,7 +893,7 @@ export default function MutualFundsPage() {
                       <td className="py-2.5 px-3 text-slate-500 font-bold">Category</td>
                       {selectedForCompare.map((s) => (
                         <td key={s.id} className="py-2.5 px-3">
-                          <span className="bg-orange-50 text-orange-800 font-bold px-2 py-0.5 rounded text-[10px]">
+                          <span className="bg-orange-50 text-orange-800 font-bold px-2 py-0.5 rounded text-[11px]">
                             {s.category} ({s.subCategory})
                           </span>
                         </td>
@@ -902,7 +902,7 @@ export default function MutualFundsPage() {
                     <tr>
                       <td className="py-2.5 px-3 text-slate-500 font-bold">Latest NAV</td>
                       {selectedForCompare.map((s) => (
-                        <td key={s.id} className="py-2.5 px-3 font-mono font-black text-slate-900">
+                        <td key={s.id} className="py-2.5 px-3 font-mono font-bold text-slate-900">
                           ₹{s.latestNav.toFixed(2)}
                         </td>
                       ))}
@@ -992,7 +992,7 @@ export default function MutualFundsPage() {
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>{t.distributorName}</span>
             </div>
-            <h3 className="text-xl sm:text-3xl font-black text-white tracking-tight">
+            <h3 className="text-xl sm:text-3xl font-bold text-white tracking-tight">
               {t.inquireCtaTitle}
             </h3>
             <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
@@ -1015,14 +1015,14 @@ export default function MutualFundsPage() {
           {leadSuccessMsg ? (
             <div className="p-6 bg-emerald-900/80 rounded-2xl border border-emerald-600 text-center space-y-3">
               <CheckCircle2 className="w-10 h-10 text-emerald-300 mx-auto" />
-              <h4 className="text-base font-black text-white">Inquiry Registered</h4>
+              <h4 className="text-base font-bold text-white">Inquiry Registered</h4>
               <p className="text-xs text-emerald-100 max-w-lg mx-auto leading-relaxed">
                 {leadSuccessMsg}
               </p>
               <button
                 type="button"
                 onClick={() => setLeadSuccessMsg('')}
-                className="mt-2 px-5 py-2 bg-white text-emerald-950 text-xs font-black rounded-xl hover:bg-emerald-50 cursor-pointer"
+                className="mt-2 px-5 py-2 bg-white text-emerald-950 text-xs font-bold rounded-xl hover:bg-emerald-50 cursor-pointer"
               >
                 Submit Another Inquiry
               </button>
@@ -1110,7 +1110,7 @@ export default function MutualFundsPage() {
               <button
                 type="submit"
                 disabled={isSubmittingLead}
-                className="w-full sm:w-auto px-8 py-3.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto px-8 py-3.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold text-xs rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
                 <span>{isSubmittingLead ? 'Submitting...' : t.formSubmitBtn}</span>

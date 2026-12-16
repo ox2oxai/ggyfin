@@ -39,16 +39,16 @@ export default function GlobalError({
           <div className="w-12 h-12 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-2">
             <RefreshCw className="w-6 h-6 animate-spin text-orange-600" />
           </div>
-          <h2 className="text-xl font-black text-slate-900 tracking-tight">
+          <h2 className="text-xl font-bold text-slate-900 tracking-tight">
             Connection Re-synchronization
           </h2>
-          <p className="text-xs text-slate-500 leading-relaxed">
+          <p className="text-[13px] sm:text-sm text-slate-700 leading-relaxed">
             The banking platform detected an updated application version or temporary network timeout. Click below to reconnect to the live Core Banking service.
           </p>
         </div>
 
         <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-left space-y-1">
-          <span className="text-[10px] font-mono text-slate-400 uppercase font-bold block">Status Code:</span>
+          <span className="text-[11px] font-mono text-slate-600 uppercase font-bold block">Status Code:</span>
           <p className="text-xs font-mono text-slate-700 truncate">
             {error?.message || 'Client Chunk Timeout Recovery Active'}
           </p>
@@ -58,7 +58,7 @@ export default function GlobalError({
           <button
             type="button"
             onClick={handleManualReload}
-            className="w-full py-3.5 px-4 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[46px]"
+            className="w-full py-3.5 px-4 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer min-h-[46px]"
           >
             <RefreshCw className="w-4 h-4" />
             <span>Reload &amp; Reconnect to Core Banking</span>

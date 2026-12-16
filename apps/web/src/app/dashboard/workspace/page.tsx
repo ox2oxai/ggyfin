@@ -157,27 +157,27 @@ export default function StaffWorkspacePage() {
           {/* Daily KPI Counters */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Today's Collections Recorded</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Today's Collections Recorded</p>
               <p className="text-2xl font-bold text-forest-900 mt-1">
                 {totalCollectedToday > 0 ? `₹${totalCollectedToday.toLocaleString('en-IN')}` : '₹0'}
               </p>
-              <div className="mt-2 flex items-center justify-between text-[11px] text-forest-800/70">
+              <div className="mt-2 flex items-center justify-between text-[11px] text-forest-900/85">
                 <span>Total Settled Credits</span>
                 <strong className="text-emerald-700 font-mono">Live General Ledger</strong>
               </div>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Doorstep Accounts in Branch</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Doorstep Accounts in Branch</p>
               <p className="text-2xl font-bold text-forest-900 mt-1">{activeLoans.length} Active</p>
-              <div className="mt-2 flex items-center justify-between text-[11px] text-forest-800/70">
+              <div className="mt-2 flex items-center justify-between text-[11px] text-forest-900/85">
                 <span>Active borrower portfolio</span>
                 <strong className="text-forest-900">{liveAccounts.length} Total</strong>
               </div>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Maker Applications in Queue</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Maker Applications in Queue</p>
               <p className="text-2xl font-bold text-amber-700 mt-1">{pendingApps.length} Pending</p>
               <div className="mt-2 flex items-center justify-between text-[11px] text-amber-800">
                 <span>{pendingApps.length > 0 ? pendingApps[0].customerName : 'All Reviewed'}</span>
@@ -199,10 +199,10 @@ export default function StaffWorkspacePage() {
             </div>
 
             {activeLoans.length === 0 ? (
-              <div className="p-10 text-center text-xs text-forest-800/60 space-y-2">
+              <div className="p-10 text-center text-xs text-forest-900/80 space-y-2">
                 <MapPin className="w-8 h-8 text-forest-800/30 mx-auto" />
                 <p className="font-bold text-forest-900 text-sm">No Scheduled Doorstep Visits</p>
-                <p className="max-w-md mx-auto text-forest-800/70">
+                <p className="max-w-md mx-auto text-forest-900/85">
                   Approved loan accounts will appear here automatically for doorstep installment collection and UPI QR payments.
                 </p>
                 <div className="pt-2">
@@ -225,7 +225,7 @@ export default function StaffWorkspacePage() {
                         <span className="font-mono text-[11px] bg-sandstone-200 px-1.5 py-0.5 rounded text-forest-800">{loan.accountNumber}</span>
                         <span className="text-emerald-700 text-[11px] font-bold bg-emerald-50 px-2 py-0.5 rounded-full">Active Loan</span>
                       </div>
-                      <p className="text-[11px] text-forest-800/70 mt-1">{loan.taluk} • Outstanding Balance: ₹{loan.balance?.toLocaleString('en-IN')}</p>
+                      <p className="text-[11px] text-forest-900/85 mt-1">{loan.taluk} • Outstanding Balance: ₹{loan.balance?.toLocaleString('en-IN')}</p>
                     </div>
                     <Link
                       href="/dashboard/field"
@@ -246,19 +246,19 @@ export default function StaffWorkspacePage() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Pending 4-Eyes Queue</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Pending 4-Eyes Queue</p>
               <p className="text-2xl font-bold text-amber-700 mt-1">
                 {pendingApps.length} {pendingApps.length === 1 ? 'Application' : 'Applications'}
               </p>
-              <p className="text-[11px] text-forest-800/70 mt-1">SLA Target: Within 4 hours</p>
+              <p className="text-[11px] text-forest-900/85 mt-1">SLA Target: Within 4 hours</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Active Sanctioned Accounts</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Active Sanctioned Accounts</p>
               <p className="text-2xl font-bold text-emerald-700 mt-1">{activeLoans.length} Accounts</p>
-              <p className="text-[11px] text-forest-800/70 mt-1">Approved under Dual-Control</p>
+              <p className="text-[11px] text-forest-900/85 mt-1">Approved under Dual-Control</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Maker Compliance Rate</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Maker Compliance Rate</p>
               <p className="text-2xl font-bold text-forest-900 mt-1">100%</p>
               <p className="text-[11px] text-emerald-700 mt-1">Zero Maker=Checker violations</p>
             </div>
@@ -269,7 +269,7 @@ export default function StaffWorkspacePage() {
               <h3 className="font-bold text-sm text-forest-900">
                 {pendingApps.length > 0 ? 'Immediate Action Required' : 'Approvals Queue Clear'}
               </h3>
-              <p className="text-xs text-forest-800/70 mt-0.5">
+              <p className="text-xs text-forest-900/85 mt-0.5">
                 {pendingApps.length > 0
                   ? `${pendingApps[0].customerName} (${pendingApps[0].loanPurpose} • ₹${pendingApps[0].principalAmount?.toLocaleString('en-IN')}) awaits your audit.`
                   : 'All loan applications reviewed. No pending files in branch queue.'}
@@ -290,30 +290,30 @@ export default function StaffWorkspacePage() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Cash Awaiting Verification</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Cash Awaiting Verification</p>
               <p className="text-2xl font-bold text-amber-700 mt-1">
                 ₹{unverifiedCashTotal.toLocaleString('en-IN')}
               </p>
-              <p className="text-[11px] text-forest-800/70 mt-1">{unverifiedCashTxns.length} Field Deposits Pending</p>
+              <p className="text-[11px] text-forest-900/85 mt-1">{unverifiedCashTxns.length} Field Deposits Pending</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Branch Vault Cash Balance</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Branch Vault Cash Balance</p>
               <p className="text-2xl font-bold text-forest-900 mt-1">
                 ₹{Math.max(50000, unverifiedCashTotal * 2).toLocaleString('en-IN')}
               </p>
               <p className="text-[11px] text-emerald-700 mt-1">Within Insured Vault Limit</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Active Branch Loans</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Active Branch Loans</p>
               <p className="text-2xl font-bold text-forest-900 mt-1">{activeLoans.length} Loans</p>
-              <p className="text-[11px] text-forest-800/70 mt-1">Under Active Servicing</p>
+              <p className="text-[11px] text-forest-900/85 mt-1">Under Active Servicing</p>
             </div>
           </div>
 
           <div className="bg-white rounded-3xl border border-clay p-6 shadow-xs flex justify-between items-center">
             <div>
               <h3 className="font-bold text-sm text-forest-900">Dual-Control Cash Sign-off</h3>
-              <p className="text-xs text-forest-800/70 mt-0.5">
+              <p className="text-xs text-forest-900/85 mt-0.5">
                 {unverifiedCashTxns.length > 0
                   ? `Field Officer ${unverifiedCashTxns[0].makerId} has submitted physical receipt ${unverifiedCashTxns[0].referenceId} (₹${unverifiedCashTxns[0].credit?.toLocaleString('en-IN')}) for counter verification.`
                   : 'All field cash collections are reconciled and verified. Zero unverified cash deposits in branch vault.'}
@@ -334,19 +334,19 @@ export default function StaffWorkspacePage() {
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Total Portfolio AUM</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Total Portfolio AUM</p>
               <p className="text-2xl font-bold text-forest-900 mt-1">₹48.5 Cr</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Gross NPA (90+ DPD)</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Gross NPA (90+ DPD)</p>
               <p className="text-2xl font-bold text-emerald-700 mt-1">0.42%</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Active Borrowers</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Active Borrowers</p>
               <p className="text-2xl font-bold text-forest-900 mt-1">42,108</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
-              <p className="text-[11px] font-bold uppercase text-forest-800/60">Core Banking Readiness</p>
+              <p className="text-[11px] font-bold uppercase text-forest-900/80">Core Banking Readiness</p>
               <p className="text-2xl font-bold text-saffron-600 mt-1">100%</p>
             </div>
           </div>
@@ -354,7 +354,7 @@ export default function StaffWorkspacePage() {
           <div className="bg-white rounded-3xl border border-clay p-6 shadow-xs flex justify-between items-center">
             <div>
               <h3 className="font-bold text-sm text-forest-900">Executive Portfolio Analytics & Core Banking Setup</h3>
-              <p className="text-xs text-forest-800/70 mt-0.5">Inspect taluk concentration risk, female borrower ratio, or configure the 16-digit CBS account scheme.</p>
+              <p className="text-xs text-forest-900/85 mt-0.5">Inspect taluk concentration risk, female borrower ratio, or configure the 16-digit CBS account scheme.</p>
             </div>
             <div className="flex gap-2">
               <Link
@@ -384,7 +384,7 @@ export default function StaffWorkspacePage() {
                 <span>Technical & IT Administration</span>
               </div>
               <h3 className="text-lg font-bold text-forest-900">Staff Provisioning & IT Operations Center</h3>
-              <p className="text-xs text-forest-800/70 mt-1 max-w-xl">
+              <p className="text-xs text-forest-900/85 mt-1 max-w-xl">
                 Provision new bank staff accounts, configure operational roles, reset credentials, and manage technical communication channels.
               </p>
             </div>

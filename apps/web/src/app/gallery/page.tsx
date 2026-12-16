@@ -320,12 +320,12 @@ export default function GalleryPage() {
             <span className="text-amber-300 font-bold">Media &amp; Field Stories</span>
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-900/80 border border-emerald-700/60 text-emerald-200 text-xs font-extrabold uppercase tracking-wider mb-4 shadow-xs">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-900/80 border border-emerald-700/60 text-emerald-200 text-xs font-bold uppercase tracking-wider mb-4 shadow-xs">
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             <span>{t.badge}</span>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-tight max-w-3xl">
+          <h1 className="text-3xl sm:text-5xl font-bold text-white tracking-tight leading-tight max-w-3xl">
             {t.title}
           </h1>
 
@@ -410,7 +410,7 @@ export default function GalleryPage() {
 
                   {/* Corner Badge */}
                   <div className="absolute top-3 left-3 z-10">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-black/60 text-white backdrop-blur-md border border-white/20">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-black/60 text-white backdrop-blur-md border border-white/20">
                       <Icon className="w-3 h-3 text-orange-400" />
                       <span>{lang === 'kn' ? story.tagKn : story.tagEn}</span>
                     </span>
@@ -418,7 +418,7 @@ export default function GalleryPage() {
 
                   {/* Duration or Format Badge */}
                   <div className="absolute top-3 right-3 z-10">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-black/70 text-emerald-300 font-mono backdrop-blur-md border border-white/10">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-black/70 text-emerald-300 font-mono backdrop-blur-md border border-white/10">
                       {isVideo ? (
                         <>
                           <Clock className="w-3 h-3" />
@@ -454,7 +454,7 @@ export default function GalleryPage() {
                       <span>{lang === 'kn' ? story.schemeKn : story.schemeEn}</span>
                     </div>
 
-                    <h3 className="text-base sm:text-lg font-black text-slate-900 group-hover:text-orange-600 transition-colors">
+                    <h3 className="text-base sm:text-lg font-bold text-slate-900 group-hover:text-orange-600 transition-colors">
                       {lang === 'kn' ? story.nameKn : story.nameEn}
                     </h3>
                     <p className="text-xs text-slate-500 font-medium">
@@ -492,29 +492,29 @@ export default function GalleryPage() {
         {/* Impact Metric Strip */}
         <section className="mt-16 bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/80 shadow-md">
           <div className="text-center max-w-xl mx-auto mb-8">
-            <span className="text-[11px] font-black uppercase tracking-wider text-orange-600 bg-orange-50 px-3 py-1 rounded-full border border-orange-200">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600 bg-orange-50 px-3 py-1 rounded-full border border-orange-200">
               Grassroots Impact
             </span>
-            <h2 className="mt-2 text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+            <h2 className="mt-2 text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
               {t.impactStatsTitle}
             </h2>
           </div>
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 text-center">
             <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-slate-200/70">
-              <p className="text-2xl sm:text-3xl font-black text-slate-900 font-mono">{t.stat1Val}</p>
+              <p className="text-2xl sm:text-3xl font-bold text-slate-900 font-mono">{t.stat1Val}</p>
               <p className="text-xs text-slate-500 font-medium mt-1">{t.stat1Lbl}</p>
             </div>
             <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-slate-200/70">
-              <p className="text-2xl sm:text-3xl font-black text-slate-900 font-mono">{t.stat2Val}</p>
+              <p className="text-2xl sm:text-3xl font-bold text-slate-900 font-mono">{t.stat2Val}</p>
               <p className="text-xs text-slate-500 font-medium mt-1">{t.stat2Lbl}</p>
             </div>
             <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-slate-200/70">
-              <p className="text-2xl sm:text-3xl font-black text-slate-900 font-mono">{t.stat3Val}</p>
+              <p className="text-2xl sm:text-3xl font-bold text-slate-900 font-mono">{t.stat3Val}</p>
               <p className="text-xs text-slate-500 font-medium mt-1">{t.stat3Lbl}</p>
             </div>
             <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-slate-200/70">
-              <p className="text-2xl sm:text-3xl font-black text-slate-900 font-mono">{t.stat4Val}</p>
+              <p className="text-2xl sm:text-3xl font-bold text-slate-900 font-mono">{t.stat4Val}</p>
               <p className="text-xs text-slate-500 font-medium mt-1">{t.stat4Lbl}</p>
             </div>
           </div>
@@ -523,7 +523,7 @@ export default function GalleryPage() {
         {/* WhatsApp Advisory Call to Action */}
         <section className="mt-12 bg-gradient-to-r from-[#064e3b] via-[#062e1c] to-[#022c22] rounded-3xl p-6 sm:p-10 text-white flex flex-col sm:flex-row items-center justify-between gap-6 shadow-xl border border-emerald-800">
           <div className="space-y-2 text-center sm:text-left">
-            <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+            <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
               {t.ctaTitle}
             </h3>
             <p className="text-xs sm:text-sm text-emerald-200 max-w-xl leading-relaxed">
@@ -534,7 +534,7 @@ export default function GalleryPage() {
             href={`https://wa.me/919845123450?text=${encodeURIComponent('Namaskara GGY Finance, I watched your field story gallery and want details on Dairy and Micro-Lending loans.')}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-xs font-black px-6 py-3.5 rounded-xl shadow-lg transition-all shrink-0 min-h-[46px]"
+            className="inline-flex items-center gap-2 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-xs font-bold px-6 py-3.5 rounded-xl shadow-lg transition-all shrink-0 min-h-[46px]"
           >
             <MessageCircle className="w-4 h-4" />
             <span>{t.ctaButton}</span>
@@ -623,9 +623,9 @@ export default function GalleryPage() {
                     >
                       {isVideoPlaying ? 'Pause' : 'Play'}
                     </button>
-                    <span className="text-[11px] text-slate-400">01:18 / {selectedStory.duration || '02:30'}</span>
+                    <span className="text-[11px] text-slate-600">01:18 / {selectedStory.duration || '02:30'}</span>
                   </div>
-                  <span className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
+                  <span className="text-[11px] text-emerald-400 font-bold uppercase tracking-wider">
                     {t.audioSimNotice}
                   </span>
                 </div>
@@ -637,7 +637,7 @@ export default function GalleryPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-base font-black text-slate-900">
+                    <span className="text-base font-bold text-slate-900">
                       {lang === 'kn' ? selectedStory.nameKn : selectedStory.nameEn}
                     </span>
                     <BadgeCheck className="w-4 h-4 text-emerald-600" />
@@ -650,8 +650,8 @@ export default function GalleryPage() {
                   </p>
                 </div>
                 <div className="text-left sm:text-right">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block">{t.sanctionedAmount}</span>
-                  <span className="text-base font-black text-orange-600 font-mono">{selectedStory.amount}</span>
+                  <span className="text-[11px] uppercase font-bold text-slate-600 block">{t.sanctionedAmount}</span>
+                  <span className="text-base font-bold text-orange-600 font-mono">{selectedStory.amount}</span>
                 </div>
               </div>
 
@@ -662,7 +662,7 @@ export default function GalleryPage() {
 
               {/* Story Transcript */}
               <div className="space-y-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
                   {t.storySummary}
                 </span>
                 <p className="text-slate-600 leading-relaxed text-xs">
@@ -683,7 +683,7 @@ export default function GalleryPage() {
                   href={`https://wa.me/919845123450?text=${encodeURIComponent(`Namaskara, I watched the case study of ${selectedStory.nameEn} and want loan details.`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex-1 px-5 py-3 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-black transition-all text-center shadow-md flex items-center justify-center gap-2 cursor-pointer min-h-[44px]"
+                  className="flex-1 px-5 py-3 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold transition-all text-center shadow-md flex items-center justify-center gap-2 cursor-pointer min-h-[44px]"
                 >
                   <MessageCircle className="w-4 h-4" />
                   <span>{t.connectAdvisor}</span>

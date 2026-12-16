@@ -368,7 +368,7 @@ export default function StaffMailboxPage() {
           {/* Message List */}
           <div className="bg-white rounded-3xl border border-clay divide-y divide-clay/40 overflow-hidden shadow-xs max-h-[600px] overflow-y-auto">
             {filteredMessages.length === 0 ? (
-              <div className="p-8 text-center text-xs text-forest-800/60">
+              <div className="p-8 text-center text-xs text-forest-900/80">
                 <Inbox className="w-8 h-8 text-forest-800/30 mx-auto mb-2" />
                 No messages found matching your criteria.
               </div>
@@ -399,14 +399,14 @@ export default function StaffMailboxPage() {
                           {msg.senderName.split('(')[0]}
                         </span>
                       </div>
-                      <span className="text-[11px] text-forest-800/60 shrink-0">{msg.timestamp}</span>
+                      <span className="text-[11px] text-forest-900/80 shrink-0">{msg.timestamp}</span>
                     </div>
 
                     <p className={`text-xs text-forest-900 truncate ${!msg.isRead ? 'font-bold' : 'font-semibold'}`}>
                       {msg.subject}
                     </p>
 
-                    <p className="text-[11px] text-forest-800/70 line-clamp-2 mt-1">
+                    <p className="text-[11px] text-forest-900/85 line-clamp-2 mt-1">
                       {msg.body}
                     </p>
 
@@ -448,7 +448,7 @@ export default function StaffMailboxPage() {
                       </span>
                     )}
                   </div>
-                  <span className="text-xs text-forest-800/70 font-semibold">{selectedMessage.timestamp}</span>
+                  <span className="text-xs text-forest-900/85 font-semibold">{selectedMessage.timestamp}</span>
                 </div>
 
                 <h3 className="text-lg font-bold text-forest-900 tracking-tight">
@@ -457,11 +457,11 @@ export default function StaffMailboxPage() {
 
                 <div className="mt-4 pt-3 border-t border-clay/60 flex flex-col sm:flex-row justify-between text-xs gap-2">
                   <div>
-                    <span className="text-forest-800/60">From: </span>
+                    <span className="text-forest-900/80">From: </span>
                     <strong className="text-forest-900">{selectedMessage.senderName}</strong>
                   </div>
                   <div>
-                    <span className="text-forest-800/60">To: </span>
+                    <span className="text-forest-900/80">To: </span>
                     <strong className="text-forest-900">{selectedMessage.recipientName}</strong>
                   </div>
                 </div>
@@ -506,7 +506,7 @@ export default function StaffMailboxPage() {
               </div>
             </div>
           ) : (
-            <div className="bg-white rounded-3xl border border-clay p-12 text-center text-forest-800/60">
+            <div className="bg-white rounded-3xl border border-clay p-12 text-center text-forest-900/80">
               <Mail className="w-12 h-12 text-forest-800/30 mx-auto mb-3" />
               <p className="text-sm font-bold">Select a message from the left to read details</p>
             </div>

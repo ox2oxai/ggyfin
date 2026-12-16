@@ -657,7 +657,7 @@ export default function FieldOfficerPage() {
             <span>Field Officer Mode • Maker Persona</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold text-forest-900">Doorstep Customer Onboarding</h2>
-          <p className="text-xs text-forest-800/70 mt-0.5">Captures customer KYC with UIDAI Aadhaar masking & DPDP consent.</p>
+          <p className="text-xs text-forest-900/85 mt-0.5">Captures customer KYC with UIDAI Aadhaar masking & DPDP consent.</p>
         </div>
 
         {/* Quick Collection UPI Button */}
@@ -770,7 +770,7 @@ export default function FieldOfficerPage() {
             <div className="p-4 border-b border-clay bg-sandstone-200/60 font-bold text-xs text-forest-900 flex justify-between items-center">
               <span>My Field Applications (Logged by {officerSession.username || 'Field Officer'})</span>
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-mono text-forest-800/70">{liveApplications.length} Applications</span>
+                <span className="text-[11px] font-mono text-forest-900/85">{liveApplications.length} Applications</span>
                 <button
                   type="button"
                   onClick={fetchOfficerApplications}
@@ -785,7 +785,7 @@ export default function FieldOfficerPage() {
 
             <div className="divide-y divide-clay/40 text-xs">
               {liveApplications.length === 0 ? (
-                <div className="p-8 text-center text-forest-800/60">
+                <div className="p-8 text-center text-forest-900/80">
                   <p className="font-bold text-forest-900 text-sm">No Applications Submitted Yet</p>
                   <p className="mt-1">Applications you submit via the Onboarding form will immediately reflect here with live 4-Eyes sanction tracking.</p>
                 </div>
@@ -806,7 +806,7 @@ export default function FieldOfficerPage() {
                         </span>
                       </div>
                       <p className="font-bold text-forest-900 mt-1">{app.borrowerName} • {app.product}</p>
-                      <p className="text-[11px] text-forest-800/70">
+                      <p className="text-[11px] text-forest-900/85">
                         Sanction: ₹{app.principal.toLocaleString('en-IN')} • Submitted: {app.createdAt ? new Date(app.createdAt).toISOString().slice(0, 16).replace('T', ' ') : 'Today'}
                       </p>
                       <p className={`text-[11px] mt-0.5 ${app.status === 'ACTIVE' ? 'text-emerald-800' : 'text-amber-800'}`}>
@@ -815,7 +815,7 @@ export default function FieldOfficerPage() {
                           : `Authorizer Queue: ${app.checkerName || 'Branch Authorizer'} (Awaiting 4-Eyes KYC & Aadhaar audit)`}
                       </p>
                     </div>
-                    <div className="text-right text-[11px] text-forest-800/60 font-medium">
+                    <div className="text-right text-[11px] text-forest-900/80 font-medium">
                       KYC: <strong>{app.maskedAadhaar || 'Verified'}</strong>
                     </div>
                   </div>
@@ -835,7 +835,7 @@ export default function FieldOfficerPage() {
                   <Receipt className="w-4 h-4 text-terracotta-500" />
                   <span>Doorstep Loan Repayment Collection (Offline Ledger)</span>
                 </h3>
-                <p className="text-xs text-forest-800/70">
+                <p className="text-xs text-forest-900/85">
                   Record field cash or UPI collections in rural clusters with zero cellular connectivity. Issues immediate statutory digital receipts.
                 </p>
               </div>
@@ -870,7 +870,7 @@ export default function FieldOfficerPage() {
                   />
                   {liveApplications.length > 0 && (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] text-forest-800/60 font-semibold">Active Loans:</span>
+                      <span className="text-[11px] text-forest-900/80 font-semibold">Active Loans:</span>
                       {liveApplications.slice(0, 3).map((acc) => (
                         <button
                           key={acc.id}
@@ -908,7 +908,7 @@ export default function FieldOfficerPage() {
                     Collection Amount (INR) *
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-forest-800/60 font-bold">₹</span>
+                    <span className="absolute left-3 top-2.5 text-forest-900/80 font-bold">₹</span>
                     <input
                       type="number"
                       required
@@ -1016,14 +1016,14 @@ export default function FieldOfficerPage() {
                 <Database className="w-3.5 h-3.5 text-terracotta-600" />
                 <span>Recent Field Collections on this Device</span>
               </span>
-              <span className="text-[11px] font-mono text-forest-800/70">
+              <span className="text-[11px] font-mono text-forest-900/85">
                 {offlineQueue.filter((q) => q.type === 'COLLECTION_RECEIPT').length} Collections Logged
               </span>
             </div>
 
             <div className="divide-y divide-clay/40 text-xs">
               {offlineQueue.filter((q) => q.type === 'COLLECTION_RECEIPT').length === 0 ? (
-                <div className="p-6 text-center text-forest-800/60">
+                <div className="p-6 text-center text-forest-900/80">
                   <p className="font-bold text-forest-900">No Offline Collections Stored</p>
                   <p className="mt-1">Doorstep repayments logged while offline will appear here and sync to CBS automatically.</p>
                 </div>
@@ -1048,7 +1048,7 @@ export default function FieldOfficerPage() {
                             {item.payload.mode}
                           </span>
                         </div>
-                        <p className="text-[11px] text-forest-800/70 mt-1">
+                        <p className="text-[11px] text-forest-900/85 mt-1">
                           Account: <span className="font-mono font-bold">{item.payload.accountNumber}</span> • Borrower: <strong>{item.payload.borrowerName}</strong>
                         </p>
                       </div>
@@ -1100,7 +1100,7 @@ export default function FieldOfficerPage() {
             <UserPlus className="w-4 h-4 text-terracotta-500" />
             <span>1. Customer Personal Profile</span>
           </h3>
-          <p className="text-xs text-forest-800/70">Legal identification as per Indian KYC Master Directions.</p>
+          <p className="text-xs text-forest-900/85">Legal identification as per Indian KYC Master Directions.</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -1201,7 +1201,7 @@ export default function FieldOfficerPage() {
               <Shield className="w-4 h-4 text-emerald-600" />
               <span>2. UIDAI-Compliant Masked Aadhaar Entry</span>
             </h3>
-            <p className="text-xs text-forest-800/70">
+            <p className="text-xs text-forest-900/85">
               UIDAI Aadhaar Act strict rule: The system automatically masks the first 8 digits. Enter only the last 4 digits.
             </p>
           </div>
@@ -1286,7 +1286,7 @@ export default function FieldOfficerPage() {
                     <p className="text-xs font-bold text-forest-900">
                       {isProcessingSelfie ? 'Processing Selfie...' : 'Capture Live Customer Selfie'}
                     </p>
-                    <p className="text-[11px] text-forest-800/60 mt-0.5">Will be AES-256-GCM encrypted in vault</p>
+                    <p className="text-[11px] text-forest-900/80 mt-0.5">Will be AES-256-GCM encrypted in vault</p>
                     <span className="inline-block mt-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                       ✓ Open Field Camera
                     </span>
@@ -1370,7 +1370,7 @@ export default function FieldOfficerPage() {
                   <p className="text-xs font-bold text-forest-900">
                     {isProcessingIdProof ? 'Processing ID Proof...' : 'Scan Masked ID Proof'}
                   </p>
-                  <p className="text-[11px] text-forest-800/60 mt-0.5">Aadhaar card / Voter ID / Ration card (JPG, PNG, PDF)</p>
+                  <p className="text-[11px] text-forest-900/80 mt-0.5">Aadhaar card / Voter ID / Ration card (JPG, PNG, PDF)</p>
                   <span className="inline-block mt-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
                     ✓ Scan / Upload Document
                   </span>
@@ -1392,7 +1392,7 @@ export default function FieldOfficerPage() {
               <IndianRupee className="w-4 h-4 text-terracotta-500" />
               <span>3. Loan Terms & Reducing Balance EMI</span>
             </h3>
-            <p className="text-xs text-forest-800/70">Select the intended rural livelihood purpose and amount.</p>
+            <p className="text-xs text-forest-900/85">Select the intended rural livelihood purpose and amount.</p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
@@ -1506,14 +1506,14 @@ export default function FieldOfficerPage() {
             </div>
 
             <h4 className="font-bold text-lg text-forest-900">Scan to Repay via UPI</h4>
-            <p className="text-xs text-forest-800/70">
+            <p className="text-xs text-forest-900/85">
               Dynamic NPCI Universal QR for PhonePe, GPay, Paytm, or BHIM.
             </p>
 
             <div className="p-3 bg-sandstone-100 rounded-xl border border-clay">
-              <div className="text-xs text-forest-800/70">Repayment Amount:</div>
+              <div className="text-xs text-forest-900/85">Repayment Amount:</div>
               <div className="text-2xl font-bold text-terracotta-600">₹{qrAmount.toLocaleString('en-IN')}</div>
-              <div className="text-[11px] text-forest-800/60 mt-1">
+              <div className="text-[11px] text-forest-900/80 mt-1">
                 Beneficiary: {instConfig.upiPayeeName || instConfig.organizationName || 'GGY Finance Ltd'}
               </div>
             </div>
@@ -1585,7 +1585,7 @@ export default function FieldOfficerPage() {
             </div>
 
             <div>
-              <span className="text-xs text-forest-800/70 block">Amount Collected</span>
+              <span className="text-xs text-forest-900/85 block">Amount Collected</span>
               <div className="text-3xl font-bold text-forest-900 mt-0.5">
                 ₹{activeReceipt.payload.amount.toLocaleString('en-IN')}
               </div>
@@ -1597,25 +1597,25 @@ export default function FieldOfficerPage() {
 
             <div className="bg-sandstone-100 p-4 rounded-2xl border border-clay text-left space-y-2 text-xs">
               <div className="flex justify-between">
-                <span className="text-forest-800/60 font-semibold">Receipt Number:</span>
+                <span className="text-forest-900/80 font-semibold">Receipt Number:</span>
                 <span className="font-mono font-bold text-forest-900">{activeReceipt.receiptNumber}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-forest-800/60 font-semibold">Account Number:</span>
+                <span className="text-forest-900/80 font-semibold">Account Number:</span>
                 <span className="font-mono font-bold text-forest-900">{activeReceipt.payload.accountNumber}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-forest-800/60 font-semibold">Borrower Name:</span>
+                <span className="text-forest-900/80 font-semibold">Borrower Name:</span>
                 <span className="font-bold text-forest-900">{activeReceipt.payload.borrowerName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-forest-800/60 font-semibold">Payment Mode:</span>
+                <span className="text-forest-900/80 font-semibold">Payment Mode:</span>
                 <span className="font-bold uppercase text-forest-900">
                   {activeReceipt.payload.mode} {activeReceipt.payload.utr ? `(UTR: ${activeReceipt.payload.utr})` : ''}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-forest-800/60 font-semibold">Field Officer:</span>
+                <span className="text-forest-900/80 font-semibold">Field Officer:</span>
                 <span className="font-bold text-forest-900">Staff #{activeReceipt.payload.officerStaffNumber}</span>
               </div>
             </div>
@@ -1623,7 +1623,7 @@ export default function FieldOfficerPage() {
             {/* DLT SMS Copy Box (Conditionally Visible if SMS / WhatsApp Configured) */}
             {isAnyCommunicationConfigured(gatewayConfig) && (
               <div className="p-3 bg-white rounded-xl border border-clay text-left">
-                <span className="text-[11px] font-bold uppercase text-forest-800/60 block mb-1">
+                <span className="text-[11px] font-bold uppercase text-forest-900/80 block mb-1">
                   TRAI DLT Notice Transcript ({gatewayConfig.sms.senderHeader || 'GGYFIN'})
                 </span>
                 <p className="text-[11px] font-mono text-forest-900 bg-sandstone-50 p-2 rounded-lg select-all border border-clay/60">
@@ -1667,7 +1667,7 @@ export default function FieldOfficerPage() {
                   <Database className="w-4 h-4 text-terracotta-600" />
                   <span>Rural Field Offline Sync Queue</span>
                 </h3>
-                <p className="text-xs text-forest-800/70 mt-0.5">
+                <p className="text-xs text-forest-900/85 mt-0.5">
                   Items stored in device storage while offline. Auto-synchronizes with CBS cloud upon reconnection.
                 </p>
               </div>
@@ -1682,7 +1682,7 @@ export default function FieldOfficerPage() {
             {/* Queue Counter Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center text-xs">
               <div className="p-2.5 bg-sandstone-100 rounded-xl border border-clay">
-                <span className="text-[11px] text-forest-800/60 font-semibold uppercase block">Total Items</span>
+                <span className="text-[11px] text-forest-900/80 font-semibold uppercase block">Total Items</span>
                 <span className="text-base font-bold text-forest-900">{offlineQueue.length}</span>
               </div>
               <div className="p-2.5 bg-amber-50 rounded-xl border border-amber-200">
@@ -1702,7 +1702,7 @@ export default function FieldOfficerPage() {
             {/* Queue Items List */}
             <div className="max-h-60 overflow-y-auto divide-y divide-clay/40 bg-sandstone-100/50 rounded-2xl border border-clay">
               {offlineQueue.length === 0 ? (
-                <div className="p-8 text-center text-forest-800/60 text-xs">
+                <div className="p-8 text-center text-forest-900/80 text-xs">
                   <p className="font-bold text-forest-900">Offline Queue is Clean</p>
                   <p className="mt-1">Zero pending items. All field applications and collections are synchronized with the cloud CBS.</p>
                 </div>
@@ -1722,7 +1722,7 @@ export default function FieldOfficerPage() {
                           {item.status}
                         </span>
                       </div>
-                      <p className="text-[11px] text-forest-800/70 mt-0.5">
+                      <p className="text-[11px] text-forest-900/85 mt-0.5">
                         {item.type === 'LOAN_APPLICATION'
                           ? `Loan: ${item.payload.borrowerName} • ₹${item.payload.principal.toLocaleString('en-IN')}`
                           : `Collection: ${item.payload.accountNumber} • ₹${item.payload.amount.toLocaleString('en-IN')} (${item.payload.mode})`}
@@ -1753,7 +1753,7 @@ export default function FieldOfficerPage() {
                   clearSyncedItems();
                   setOfflineQueue(getOfflineQueue());
                 }}
-                className="text-xs text-forest-800/70 hover:text-forest-900 underline font-semibold cursor-pointer"
+                className="text-xs text-forest-900/85 hover:text-forest-900 underline font-semibold cursor-pointer"
               >
                 Clear Synced Records
               </button>

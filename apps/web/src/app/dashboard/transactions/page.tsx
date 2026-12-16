@@ -475,7 +475,7 @@ export default function TransactionsPage() {
       {/* Financial KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay">
-          <p className="text-[11px] font-bold text-forest-800/70 uppercase">{t.totalDisbursed} (Debits)</p>
+          <p className="text-[11px] font-bold text-forest-900/85 uppercase">{t.totalDisbursed} (Debits)</p>
           <p className="text-2xl font-bold text-forest-900 mt-1">
             ₹{totalDebit.toLocaleString('en-IN')}
           </p>
@@ -489,7 +489,7 @@ export default function TransactionsPage() {
         </div>
 
         <div className="bg-sandstone-200/50 p-4 rounded-2xl border border-clay">
-          <p className="text-[11px] font-bold text-forest-800/70 uppercase">{t.activeLedgerCount}</p>
+          <p className="text-[11px] font-bold text-forest-900/85 uppercase">{t.activeLedgerCount}</p>
           <p className="text-2xl font-bold text-forest-900 mt-1">{ledger.length}</p>
         </div>
       </div>
@@ -546,7 +546,7 @@ export default function TransactionsPage() {
         <div className="space-y-4">
           <div className="flex justify-between items-center">
             <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 absolute left-3 top-2.5 text-forest-800/50" />
+              <Search className="w-4 h-4 absolute left-3 top-2.5 text-forest-900/75" />
               <input
                 type="text"
                 placeholder="Search transaction, account or UTR..."
@@ -579,11 +579,11 @@ export default function TransactionsPage() {
                 <tbody className="divide-y divide-clay/40 font-medium">
                   {filteredLedger.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-16 text-center text-forest-800/60">
+                      <td colSpan={9} className="py-16 text-center text-forest-900/80">
                         <div className="flex flex-col items-center justify-center gap-2">
                           <ArrowLeftRight className="w-8 h-8 text-forest-800/30" />
                           <p className="font-bold text-forest-900 text-sm">No Transactions Recorded</p>
-                          <p className="text-xs text-forest-800/60 max-w-sm">
+                          <p className="text-xs text-forest-900/80 max-w-sm">
                             Cash collections, UPI settlements, and loan disbursements will appear here in real-time as operations occur.
                           </p>
                         </div>
@@ -594,7 +594,7 @@ export default function TransactionsPage() {
                       <tr key={item.id} className="hover:bg-sandstone-100/60 transition-colors">
                         <td className="py-3 px-4 font-mono font-bold text-forest-900">
                           <div>{item.id}</div>
-                          <div className="text-[11px] text-forest-800/60 font-sans">{item.referenceId}</div>
+                          <div className="text-[11px] text-forest-900/80 font-sans">{item.referenceId}</div>
                         </td>
 
                         <td className="py-3 px-4 text-forest-800/80 whitespace-nowrap">
@@ -688,7 +688,7 @@ export default function TransactionsPage() {
             <QrCode className="w-5 h-5 text-terracotta-600" />
             <div>
               <h3 className="font-bold text-sm text-forest-900">{t.upiSimulatorTitle}</h3>
-              <p className="text-[11px] text-forest-800/70">{t.upiSimulatorDesc}</p>
+              <p className="text-[11px] text-forest-900/85">{t.upiSimulatorDesc}</p>
             </div>
           </div>
 
@@ -795,7 +795,7 @@ export default function TransactionsPage() {
             <Banknote className="w-5 h-5 text-emerald-600" />
             <div>
               <h3 className="font-bold text-sm text-forest-900">{t.cashEntryTitle}</h3>
-              <p className="text-[11px] text-forest-800/70">{t.cashEntryDesc}</p>
+              <p className="text-[11px] text-forest-900/85">{t.cashEntryDesc}</p>
             </div>
           </div>
 
@@ -915,11 +915,11 @@ export default function TransactionsPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-sandstone-50 p-5 rounded-2xl border border-clay">
-              <span className="text-[11px] font-bold text-forest-800/60 uppercase">Active Accounts with Balance</span>
+              <span className="text-[11px] font-bold text-forest-900/80 uppercase">Active Accounts with Balance</span>
               <p className="text-2xl font-bold text-forest-900 mt-1">
                 {liveAccounts.filter((a) => a.balance > 0).length} Loans
               </p>
-              <p className="text-[11px] text-forest-800/60 mt-1">Eligible for monthly recurring clearing.</p>
+              <p className="text-[11px] text-forest-900/80 mt-1">Eligible for monthly recurring clearing.</p>
             </div>
 
             <div className="bg-emerald-50/70 p-5 rounded-2xl border border-emerald-200">
@@ -931,9 +931,9 @@ export default function TransactionsPage() {
             </div>
 
             <div className="bg-sandstone-200/50 p-5 rounded-2xl border border-clay">
-              <span className="text-[11px] font-bold text-forest-800/60 uppercase">Clearing Frequency &amp; Protocol</span>
+              <span className="text-[11px] font-bold text-forest-900/80 uppercase">Clearing Frequency &amp; Protocol</span>
               <p className="text-sm font-bold text-forest-900 mt-1">NPCI ACH-DR / ISO 20022</p>
-              <p className="text-[11px] text-forest-800/60 mt-1">
+              <p className="text-[11px] text-forest-900/80 mt-1">
                 {isAnyCommunicationConfigured(gatewayConfig)
                   ? 'Automated retry logic & TRAI DLT confirmation.'
                   : 'Automated retry logic & core ledger posting.'}
@@ -945,7 +945,7 @@ export default function TransactionsPage() {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <div>
                 <h4 className="font-bold text-sm text-forest-900">Trigger Scheduled Clearing Cycle</h4>
-                <p className="text-xs text-forest-800/70 mt-0.5">
+                <p className="text-xs text-forest-900/85 mt-0.5">
                   Click below to execute the live clearing run across all eligible accounts.
                 </p>
               </div>

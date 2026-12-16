@@ -243,7 +243,7 @@ export default function ContactPage() {
                 <Building2 className="w-3.5 h-3.5" />
                 <span>{lang === 'kn' ? 'ಪ್ರಧಾನ ನೋಂದಾಯಿತ ಕಚೇರಿ' : 'Registered Head Office'}</span>
               </div>
-              <h3 className="text-lg sm:text-xl font-black text-white">
+              <h3 className="text-lg sm:text-xl font-bold text-white">
                 {config.organizationName || 'GGY Finance Limited'}
               </h3>
               <p className="text-xs text-emerald-100 flex items-start gap-1.5 max-w-xl">
@@ -266,7 +266,7 @@ export default function ContactPage() {
                 className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between space-y-4 text-xs"
               >
                 <div>
-                  <div className="flex justify-between items-center text-[10px] font-mono font-bold text-slate-500 mb-1">
+                  <div className="flex justify-between items-center text-[11px] font-mono font-bold text-slate-500 mb-1">
                     <span className="bg-slate-100 px-2 py-0.5 rounded border border-slate-200">SOL: {branch.solId}</span>
                     <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-bold">{branch.type}</span>
                   </div>
@@ -285,7 +285,7 @@ export default function ContactPage() {
                     <p className="font-mono text-slate-600">Tel: {branch.phone}</p>
                     {branch.operatingHours && (
                       <p className="text-[11px] text-slate-500 flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-slate-400" />
+                        <Clock className="w-3 h-3 text-slate-600" />
                         <span>{branch.operatingHours}</span>
                       </p>
                     )}

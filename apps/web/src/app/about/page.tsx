@@ -211,7 +211,7 @@ export default function AboutPage() {
           {/* Registered Head Office Banner */}
           <div className="bg-slate-900 text-white p-6 sm:p-7 rounded-3xl border border-slate-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div className="space-y-1">
-              <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block">
+              <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wider block">
                 {lang === 'kn' ? 'ಪ್ರಧಾನ ನೋಂದಾಯಿತ ಕಚೇರಿ' : 'Registered Institutional Headquarters'}
               </span>
               <h3 className="text-base sm:text-lg font-bold text-white">
@@ -238,7 +238,7 @@ export default function AboutPage() {
                     <span>{b.type}</span>
                   </div>
                   <h3 className="font-bold text-base text-slate-950">{b.name}</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed font-normal">{b.address}</p>
+                  <p className="text-[13px] sm:text-sm text-slate-700 leading-relaxed font-normal">{b.address}</p>
                 </div>
                 <div className="pt-2 text-[11px] font-mono text-emerald-700 font-bold border-t border-slate-200 flex justify-between items-center">
                   <span>SOL ID: {b.solId}</span>
