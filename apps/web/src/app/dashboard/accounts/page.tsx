@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import type { PaginationMeta } from '@nbfc/shared';
 import { PaginationControls } from '../../../components/PaginationControls';
 import { useLanguage } from '../../../components/language-context';
@@ -27,7 +28,11 @@ import {
   Shield,
   X,
   FileSpreadsheet,
-  UserPlus
+  UserPlus,
+  ExternalLink,
+  IndianRupee,
+  Landmark,
+  BookOpen
 } from 'lucide-react';
 import AccountOpeningWizardModal from '../../../components/accounts/AccountOpeningWizardModal';
 import LegacyImportModal from '../../../components/accounts/LegacyImportModal';
@@ -110,6 +115,8 @@ export default function AccountsPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showNocModal, setShowNocModal] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<AccountRecord | null>(null);
+  const [account360, setAccount360] = useState<AccountRecord | null>(null);
+  const [copied360Acc, setCopied360Acc] = useState(false);
   const [suspensionReason, setSuspensionReason] = useState('');
   const [closeError, setCloseError] = useState('');
   const [successToast, setSuccessToast] = useState('');
@@ -651,7 +658,17 @@ export default function AccountsPage() {
                   </td>
 
                   <td className="py-3.5 px-4 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
+                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccount360(acc);
+                          setCopied360Acc(false);
+                        }}
+                        className="px-2.5 py-1 bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-300 rounded-lg text-[11px] font-bold transition-all cursor-pointer"
+                      >
+                        360° Manage
+                      </button>
                       <button
                         onClick={() => {
                           setSelectedAccount(acc);
@@ -1089,6 +1106,157 @@ export default function AccountsPage() {
         borrowerName={selectedAccount?.borrowerName || ''}
         onClose={() => setShowGuarantorModal(false)}
       />
+
+      {/* Account 360° Unified Maintenance Drawer */}
+      {account360 && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-xs">
+          <div className="h-full w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col overflow-y-auto">
+            <div className="bg-forest-900 text-white px-6 py-4 flex items-center justify-between border-b border-forest-800">
+              <div>
+                <p className="text-[11px] uppercase tracking-wider text-orange-300 font-bold">Account 360° Maintenance</p>
+                <h3 className="text-base font-bold">{account360.borrowerName}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAccount360(null)}
+                className="p-1.5 rounded-lg bg-forest-800 hover:bg-forest-700 text-white cursor-pointer"
+                aria-label="Close Account 360 Drawer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 flex-1 text-xs">
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-600 font-semibold">CBS Account No</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(account360.accountNumber).catch(() => {});
+                      setCopied360Acc(true);
+                    }}
+                    className="text-[11px] font-bold text-orange-700 hover:underline cursor-pointer"
+                  >
+                    {copied360Acc ? 'Copied ✓' : 'Copy Number'}
+                  </button>
+                </div>
+                <p className="text-base font-bold font-mono text-slate-900">{account360.accountNumber}</p>
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200">
+                  <div>
+                    <span className="text-slate-600 block">Customer CIF</span>
+                    <strong className="text-slate-900">{account360.customerId}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-600 block">Mobile</span>
+                    <strong className="text-slate-900">{account360.phone || '—'}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-600 block">Outstanding / Balance</span>
+                    <strong className="text-emerald-800 text-sm">₹{account360.balance.toLocaleString('en-IN')}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-600 block">Status</span>
+                    <strong className="text-slate-900">{account360.status}</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-[11px] uppercase tracking-wider font-bold text-slate-600">Quick Servicing Actions</p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Link
+                    href={`/dashboard/transactions?account=${encodeURIComponent(account360.accountNumber)}`}
+                    className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:border-orange-400 hover:bg-orange-50/40 font-bold text-slate-800 transition-colors"
+                  >
+                    <IndianRupee className="w-4 h-4 text-orange-600 shrink-0" />
+                    <span>Collect / Ledger</span>
+                  </Link>
+                  <Link
+                    href={`/dashboard/deposits?account=${encodeURIComponent(account360.accountNumber)}`}
+                    className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 font-bold text-slate-800 transition-colors"
+                  >
+                    <Landmark className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span>Open FD / RD</span>
+                  </Link>
+                  <Link
+                    href={`/dashboard/cheques?account=${encodeURIComponent(account360.accountNumber)}`}
+                    className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 font-bold text-slate-800 transition-colors"
+                  >
+                    <BookOpen className="w-4 h-4 text-blue-700 shrink-0" />
+                    <span>Cheque Book</span>
+                  </Link>
+                  <Link
+                    href={`/dashboard/pigmy?account=${encodeURIComponent(account360.accountNumber)}`}
+                    className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:border-purple-400 hover:bg-purple-50/40 font-bold text-slate-800 transition-colors"
+                  >
+                    <ExternalLink className="w-4 h-4 text-purple-700 shrink-0" />
+                    <span>Pigmy Matrix</span>
+                  </Link>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-slate-200">
+                <p className="text-[11px] uppercase tracking-wider font-bold text-slate-600">Governance &amp; Controls</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = account360;
+                      setAccount360(null);
+                      setSelectedAccount(target);
+                      setShowGuarantorModal(true);
+                    }}
+                    className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer"
+                  >
+                    Manage Guarantors
+                  </button>
+                  {account360.status === 'ACTIVE' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = account360;
+                        setAccount360(null);
+                        setSelectedAccount(target);
+                        setShowSuspendModal(true);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold cursor-pointer"
+                    >
+                      {t.suspendAction}
+                    </button>
+                  )}
+                  {account360.status === 'SUSPENDED' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = account360;
+                        setAccount360(null);
+                        handleReactivate(target);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold cursor-pointer"
+                    >
+                      {t.reactivateAction}
+                    </button>
+                  )}
+                  {account360.status !== 'CLOSED' && account360.status !== 'PENDING_APPROVAL' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = account360;
+                        setAccount360(null);
+                        handleCloseAttempt(target);
+                      }}
+                      className="px-3 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-white font-bold cursor-pointer"
+                    >
+                      {t.closeAction}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

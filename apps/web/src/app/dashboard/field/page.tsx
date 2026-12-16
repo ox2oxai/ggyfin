@@ -33,8 +33,10 @@ import {
   ArrowRight,
   X,
   ExternalLink,
-  Webhook
+  Webhook,
+  Search
 } from 'lucide-react';
+import { useLanguage } from '../../../components/language-context';
 import {
   InstitutionConfig,
   getInstitutionConfigSync,
@@ -127,6 +129,11 @@ export default function FieldOfficerPage() {
   const [liveApplications, setLiveApplications] = useState<any[]>([]);
   const [isLoadingApps, setIsLoadingApps] = useState(false);
   const [officerSession, setOfficerSession] = useState<{ staffNumber?: string; username?: string }>({});
+  const [fieldNotice, setFieldNotice] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const [cifChecking, setCifChecking] = useState(false);
+  const [matchedCif, setMatchedCif] = useState<string | null>(null);
+  const [ageQuick, setAgeQuick] = useState('');
+  const { lang } = useLanguage();
 
   const fetchOfficerApplications = async () => {
     try {
@@ -362,36 +369,84 @@ export default function FieldOfficerPage() {
     setIdProofDataUrl('');
     setIdProofMeta(null);
     setIdProofError(null);
+    setMatchedCif(null);
+    setAgeQuick('');
+  };
+
+  const handleCheckFieldCif = async () => {
+    const clean = phone.replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(clean)) {
+      setFieldNotice({ type: 'error', message: 'Enter a valid 10-digit Indian mobile number (6-9) to check existing CIF.' });
+      return;
+    }
+    setCifChecking(true);
+    setFieldNotice(null);
+    try {
+      const res = await fetch(`/api/accounts/lookup?phone=${clean}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success && data.found && data.customer) {
+        const c = data.customer;
+        setMatchedCif(c.cif_number || 'EXISTING');
+        if (c.full_name) setFullName(c.full_name);
+        if (c.dob) setDob(c.dob);
+        if (c.gender && ['MALE', 'FEMALE', 'OTHER'].includes(c.gender)) setGender(c.gender as Gender);
+        if (c.address_line) setAddressLine(c.address_line);
+        if (c.pincode) setPincode(String(c.pincode).replace(/\D/g, '').slice(0, 6));
+        if (c.state) setState(c.state);
+        setFieldNotice({
+          type: 'success',
+          message: `Existing Customer CIF ${c.cif_number} loaded (${c.full_name}). Enter last 4 Aadhaar digits & loan terms to continue.`
+        });
+      } else {
+        setMatchedCif(null);
+        setFieldNotice({ type: 'info', message: 'No existing CIF found for this mobile number. Proceed with new onboarding.' });
+      }
+    } catch {
+      setFieldNotice({ type: 'error', message: 'Unable to reach CIF lookup service right now. Continue offline or retry.' });
+    } finally {
+      setCifChecking(false);
+    }
+  };
+
+  const handleQuickAgeChange = (rawAge: string) => {
+    const digits = rawAge.replace(/\D/g, '').slice(0, 2);
+    setAgeQuick(digits);
+    const ageNum = parseInt(digits, 10);
+    if (!Number.isNaN(ageNum) && ageNum >= 18 && ageNum <= 95) {
+      const yr = new Date().getFullYear() - ageNum;
+      setDob(`${yr}-01-01`);
+    }
   };
 
   const handleSubmitApplication = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFieldNotice(null);
     const trimmedName = fullName.trim();
     if (!/^[a-zA-Z\s.'-]{2,70}$/.test(trimmedName)) {
-      alert('Customer Full Name must be 2 to 70 characters (letters, spaces, dots, apostrophes, hyphens only).');
+      setFieldNotice({ type: 'error', message: 'Customer Full Name must be 2 to 70 characters (letters, spaces, dots, apostrophes, hyphens only).' });
       return;
     }
     const cleanPhone = phone.replace(/\D/g, '');
     if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
-      alert('Mobile number must be a valid 10-digit Indian mobile number starting with 6-9.');
+      setFieldNotice({ type: 'error', message: 'Mobile number must be a valid 10-digit Indian mobile number starting with 6-9.' });
       return;
     }
     const cleanPincode = pincode.replace(/\D/g, '');
     if (!/^\d{6}$/.test(cleanPincode)) {
-      alert('PIN Code must be exactly 6 digits.');
+      setFieldNotice({ type: 'error', message: 'PIN Code must be exactly 6 digits.' });
       return;
     }
     const cleanAadhaarLast4 = aadhaarLast4.replace(/\D/g, '');
     if (!/^\d{4}$/.test(cleanAadhaarLast4)) {
-      alert('UIDAI Compliance: Enter the exact last 4 digits of the Masked Aadhaar.');
+      setFieldNotice({ type: 'error', message: 'UIDAI Compliance: Enter the exact last 4 digits of the Masked Aadhaar.' });
       return;
     }
     if (selfieError || idProofError) {
-      alert('Please resolve the KYC selfie or masked ID proof upload error before submitting.');
+      setFieldNotice({ type: 'error', message: 'Please resolve the KYC selfie or masked ID proof upload error before submitting.' });
       return;
     }
     if (!consentGranted) {
-      alert('DPDP Act statutory consent is required before submitting the application.');
+      setFieldNotice({ type: 'error', message: 'DPDP Act statutory consent is required before submitting the application.' });
       return;
     }
     setIsSubmitting(true);
@@ -431,14 +486,17 @@ export default function FieldOfficerPage() {
       const queued = enqueueLoanApplication(payload);
       if (queued.lastError) {
         setIsSubmitting(false);
-        alert(`Offline Storage Error: ${queued.lastError}`);
+        setFieldNotice({ type: 'error', message: `Offline Storage Error: ${queued.lastError}` });
         return;
       }
       resetOnboardingForm();
       setSubmitSuccess(true);
       setIsSubmitting(false);
       setOfflineQueue(getOfflineQueue());
-      alert(`Offline Mode: Application saved to rural offline queue (${queued.id}). It will auto-sync to CBS when network returns.`);
+      setFieldNotice({
+        type: 'info',
+        message: `Offline Mode: Application saved to rural offline queue (${queued.id}). It will auto-sync to CBS when network returns.`
+      });
       return;
     }
 
@@ -463,7 +521,7 @@ export default function FieldOfficerPage() {
         const errorMsg = data.message || `Server rejected application (HTTP ${res.status})`;
         // If explicit HTTP 4xx validation error, surface message to officer immediately so they can fix input
         if (res.status >= 400 && res.status < 500) {
-          alert(`Application Validation Notice: ${errorMsg}\nPlease review input fields.`);
+          setFieldNotice({ type: 'error', message: `Application Validation Notice: ${errorMsg}. Please review input fields.` });
           setIsSubmitting(false);
           return;
         }
@@ -474,7 +532,10 @@ export default function FieldOfficerPage() {
         setSubmitSuccess(true);
         setIsSubmitting(false);
         setOfflineQueue(getOfflineQueue());
-        alert(`Server Error (${res.status}): ${errorMsg}.\nApplication saved to offline queue (${queued.id}) for automatic retry.`);
+        setFieldNotice({
+          type: 'info',
+          message: `Server Error (${res.status}): ${errorMsg}. Application saved to offline queue (${queued.id}) for automatic retry.`
+        });
         return;
       }
 
@@ -490,7 +551,10 @@ export default function FieldOfficerPage() {
       setIsSubmitting(false);
       setSubmitSuccess(true);
       setOfflineQueue(getOfflineQueue());
-      alert(`Network disconnected: ${networkErrMsg}.\nApplication safely stored in offline queue (${queued.id}) and will auto-sync upon reconnection.`);
+      setFieldNotice({
+        type: 'info',
+        message: `Network disconnected: ${networkErrMsg}. Application safely stored in offline queue (${queued.id}) and will auto-sync upon reconnection.`
+      });
     }
   };
 
@@ -1095,10 +1159,31 @@ export default function FieldOfficerPage() {
 
       {/* Main Onboarding Form */}
       <form onSubmit={handleSubmitApplication} className="bg-sandstone-50 rounded-3xl p-6 sm:p-8 border border-clay shadow-xs space-y-6">
+        {fieldNotice && (
+          <div
+            className={`p-3.5 rounded-2xl border text-xs flex items-start justify-between gap-3 ${
+              fieldNotice.type === 'error'
+                ? 'bg-red-50 border-red-200 text-red-800'
+                : fieldNotice.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+          >
+            <span className="font-semibold">{fieldNotice.message}</span>
+            <button
+              type="button"
+              onClick={() => setFieldNotice(null)}
+              className="p-0.5 rounded hover:bg-black/5 shrink-0 cursor-pointer"
+              aria-label="Dismiss notice"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
         <div className="border-b border-clay/60 pb-4">
           <h3 className="font-bold text-base text-forest-900 flex items-center gap-2">
             <UserPlus className="w-4 h-4 text-terracotta-500" />
-            <span>1. Customer Personal Profile</span>
+            <span>{lang === 'kn' ? '1. ಗ್ರಾಹಕರ ವೈಯಕ್ತಿಕ ವಿವರ (Customer Profile)' : '1. Customer Personal Profile'}</span>
           </h3>
           <p className="text-xs text-forest-900/85">Legal identification as per Indian KYC Master Directions.</p>
         </div>
@@ -1118,28 +1203,64 @@ export default function FieldOfficerPage() {
           </div>
 
           <div>
-            <label className="block font-bold text-forest-900 mb-1">Mobile Number (Indian 10-Digit)</label>
-            <input
-              type="tel"
-              required
-              maxLength={10}
-              pattern="[6-9][0-9]{9}"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-              placeholder="9845012345"
-              className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 font-mono focus:ring-2 focus:ring-terracotta-500 outline-hidden"
-            />
+            <label className="block font-bold text-forest-900 mb-1">
+              {lang === 'kn' ? 'ಮೊಬೈಲ್ ಸಂಖ್ಯೆ (Mobile 10-Digit)' : 'Mobile Number (Indian 10-Digit)'}
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="tel"
+                required
+                maxLength={10}
+                pattern="[6-9][0-9]{9}"
+                value={phone}
+                onChange={(e) => {
+                  setPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
+                  setMatchedCif(null);
+                }}
+                placeholder="9845012345"
+                className="flex-1 p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 font-mono focus:ring-2 focus:ring-terracotta-500 outline-hidden"
+              />
+              <button
+                type="button"
+                onClick={handleCheckFieldCif}
+                disabled={cifChecking || !isOnline}
+                title="Auto-fill returning customer by mobile number"
+                className="px-3 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-white font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>{cifChecking ? 'Checking...' : 'Check CIF'}</span>
+              </button>
+            </div>
+            {matchedCif && (
+              <p className="text-[11px] font-semibold text-emerald-700 mt-1">
+                ✓ Linked to existing CIF: {matchedCif}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="block font-bold text-forest-900 mb-1">Date of Birth</label>
-            <input
-              type="date"
-              required
-              value={dob}
-              onChange={(e) => setDob(e.target.value)}
-              className="w-full p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 focus:ring-2 focus:ring-terracotta-500 outline-hidden"
-            />
+            <label className="block font-bold text-forest-900 mb-1">
+              {lang === 'kn' ? 'ಜನ್ಮ ದಿನಾಂಕ / ವಯಸ್ಸು (Date of Birth)' : 'Date of Birth (or Quick Age)'}
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="date"
+                required
+                value={dob}
+                onChange={(e) => setDob(e.target.value)}
+                className="flex-1 p-2.5 bg-sandstone-100 border border-clay rounded-xl text-forest-900 focus:ring-2 focus:ring-terracotta-500 outline-hidden"
+              />
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={2}
+                value={ageQuick}
+                onChange={(e) => handleQuickAgeChange(e.target.value)}
+                placeholder="Age"
+                title="Type age (18-95) to auto-fill birth year"
+                className="w-16 p-2.5 bg-sandstone-100 border border-clay rounded-xl text-center font-mono text-forest-900 focus:ring-2 focus:ring-terracotta-500 outline-hidden"
+              />
+            </div>
           </div>
 
           <div>

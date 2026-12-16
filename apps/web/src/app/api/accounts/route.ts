@@ -197,7 +197,7 @@ export async function POST(request: Request) {
       const data = parsed.data;
       const firstName = normalizeTitleCase(data.firstName);
       const middleName = data.middleName ? normalizeTitleCase(data.middleName) : null;
-      const lastName = normalizeTitleCase(data.lastName);
+      const lastName = data.lastName ? normalizeTitleCase(data.lastName) : null;
       const fullName = [firstName, middleName, lastName].filter(Boolean).join(' ');
 
       const maskedAadhaarClean = body.maskedAadhaar ? String(body.maskedAadhaar).trim() : '';

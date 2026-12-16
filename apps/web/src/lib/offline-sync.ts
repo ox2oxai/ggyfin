@@ -67,7 +67,84 @@ export interface QueuedCollectionReceipt {
 export type OfflineQueueItem = QueuedLoanApplication | QueuedCollectionReceipt;
 
 const QUEUE_STORAGE_KEY = 'nbfc_offline_sync_queue';
+const IDB_DB_NAME = 'ggy_offline_kyc_store';
+const IDB_STORE_NAME = 'kyc_media';
 let isSyncInProgress = false;
+
+interface OfflineKycMedia {
+  id: string;
+  selfieDataUrl?: string;
+  idProofDataUrl?: string;
+}
+
+function openKycMediaDb(): Promise<IDBDatabase | null> {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    try {
+      const req = window.indexedDB.open(IDB_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE_NAME)) {
+          db.createObjectStore(IDB_STORE_NAME, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function saveOfflineKycMedia(media: OfflineKycMedia): Promise<boolean> {
+  const db = await openKycMediaDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+      tx.objectStore(IDB_STORE_NAME).put(media);
+      tx.oncomplete = () => { db.close(); resolve(true); };
+      tx.onerror = () => { db.close(); resolve(false); };
+    } catch {
+      db.close();
+      resolve(false);
+    }
+  });
+}
+
+async function loadOfflineKycMedia(id: string): Promise<OfflineKycMedia | null> {
+  const db = await openKycMediaDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE_NAME, 'readonly');
+      const req = tx.objectStore(IDB_STORE_NAME).get(id);
+      req.onsuccess = () => { db.close(); resolve((req.result as OfflineKycMedia) || null); };
+      req.onerror = () => { db.close(); resolve(null); };
+    } catch {
+      db.close();
+      resolve(null);
+    }
+  });
+}
+
+async function deleteOfflineKycMedia(id: string): Promise<void> {
+  const db = await openKycMediaDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+      tx.objectStore(IDB_STORE_NAME).delete(id);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); resolve(); };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}
 
 export function getOfflineQueue(): OfflineQueueItem[] {
   if (typeof window === 'undefined') return [];
@@ -138,6 +215,18 @@ export function enqueueLoanApplication(
   const timestamp = new Date().toISOString();
   const id = `APP-OFFLINE-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
 
+  const hasMedia = Boolean(payload.selfieDataUrl || payload.idProofDataUrl);
+  const lightweightPayload: QueuedLoanApplication['payload'] = { ...payload };
+  if (hasMedia && typeof window !== 'undefined' && 'indexedDB' in window) {
+    void saveOfflineKycMedia({
+      id,
+      selfieDataUrl: payload.selfieDataUrl,
+      idProofDataUrl: payload.idProofDataUrl
+    });
+    delete lightweightPayload.selfieDataUrl;
+    delete lightweightPayload.idProofDataUrl;
+  }
+
   const item: QueuedLoanApplication = {
     id,
     type: 'LOAN_APPLICATION',
@@ -145,7 +234,7 @@ export function enqueueLoanApplication(
     status: initialError ? 'FAILED' : 'PENDING',
     retryCount: 0,
     lastError: initialError,
-    payload
+    payload: lightweightPayload
   };
 
   const queue = getOfflineQueue();
@@ -190,6 +279,7 @@ export function enqueueCollectionReceipt(
 export function removeOfflineItem(id: string): void {
   const queue = getOfflineQueue().filter((item) => item.id !== id);
   saveOfflineQueue(queue);
+  void deleteOfflineKycMedia(id);
 }
 
 export function clearSyncedItems(): void {
@@ -253,12 +343,18 @@ export async function syncPendingQueue(
 
       try {
         if (item.type === 'LOAN_APPLICATION') {
+          const media = await loadOfflineKycMedia(item.id);
+          const mergedPayload = {
+            ...item.payload,
+            selfieDataUrl: item.payload.selfieDataUrl || media?.selfieDataUrl,
+            idProofDataUrl: item.payload.idProofDataUrl || media?.idProofDataUrl
+          };
           const res = await fetch('/api/accounts', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               action: 'CREATE_APPLICATION',
-              ...item.payload
+              ...mergedPayload
             })
           });
 
@@ -270,6 +366,7 @@ export async function syncPendingQueue(
           }
 
           if (res.ok && data.success) {
+            void deleteOfflineKycMedia(item.id);
             const syncedResult = {
               accountNumber: data.account?.accountNumber || '',
               customerId: data.account?.customerId || ''

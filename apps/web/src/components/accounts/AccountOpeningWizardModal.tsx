@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   AccountOpeningSchema,
   AccountTypeValues,
@@ -38,48 +38,87 @@ const STEPS = [
   '5. Review & Submit'
 ];
 
+const WIZARD_DRAFT_KEY = 'ggy_account_wizard_draft_v1';
+
+const getInitialWizardForm = () => ({
+  firstName: '',
+  middleName: '',
+  lastName: '',
+  fatherOrSpouseName: '',
+  dob: '1990-01-01',
+  gender: Gender.FEMALE,
+  mobileNumber: '',
+  alternatePhone: '',
+  email: '',
+  occupation: 'Dairy Farming',
+  annualHouseholdIncome: 180000,
+  addressLine: '',
+  villageTaluk: '',
+  district: '',
+  state: '',
+  pincode: '',
+  maskedAadhaar: '',
+  panOrForm60: 'FORM_60',
+  ckycNumber: '',
+  pepDeclared: false,
+  dpdpConsent: true,
+  branchCode: '2020',
+  accountType: 'SAVINGS' as (typeof AccountTypeValues)[number],
+  schemeCode: 'SAVINGS_STD',
+  modeOfOperation: 'SELF' as (typeof ModeOfOperationValues)[number],
+  openingDate: new Date().toISOString().slice(0, 10),
+  legacyAccountNumber: '',
+  nomineeOptOut: false,
+  nomineeName: '',
+  relationship: 'Spouse',
+  nomineeDob: '1988-01-01',
+  guardianName: '',
+  guardianRelationship: 'Parent'
+});
+
 export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }: Props) {
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [existingCif, setExistingCif] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [draftRestored, setDraftRestored] = useState(false);
 
-  const [form, setForm] = useState({
-    firstName: '',
-    middleName: '',
-    lastName: '',
-    fatherOrSpouseName: '',
-    dob: '1990-01-01',
-    gender: Gender.FEMALE,
-    mobileNumber: '',
-    alternatePhone: '',
-    email: '',
-    occupation: 'Dairy Farming',
-    annualHouseholdIncome: 180000,
-    addressLine: '',
-    villageTaluk: 'Maddur',
-    district: 'Mandya',
-    state: 'Karnataka',
-    pincode: '571428',
-    maskedAadhaar: '',
-    panOrForm60: 'FORM_60',
-    ckycNumber: '',
-    pepDeclared: false,
-    dpdpConsent: true,
-    branchCode: '2020',
-    accountType: 'SAVINGS' as (typeof AccountTypeValues)[number],
-    schemeCode: 'SAVINGS_STD',
-    modeOfOperation: 'SELF' as (typeof ModeOfOperationValues)[number],
-    openingDate: new Date().toISOString().slice(0, 10),
-    legacyAccountNumber: '',
-    nomineeOptOut: false,
-    nomineeName: '',
-    relationship: 'Spouse',
-    nomineeDob: '1988-01-01',
-    guardianName: '',
-    guardianRelationship: 'Parent'
-  });
+  const [form, setForm] = useState(getInitialWizardForm);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    try {
+      const saved = localStorage.getItem(WIZARD_DRAFT_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          setForm((prev) => ({ ...prev, ...parsed }));
+          setDraftRestored(true);
+        }
+      }
+    } catch {}
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(WIZARD_DRAFT_KEY, JSON.stringify(form));
+    } catch {}
+  }, [form, isOpen]);
+
+  const handleClearDraft = () => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(WIZARD_DRAFT_KEY);
+      } catch {}
+    }
+    setForm(getInitialWizardForm());
+    setStep(0);
+    setExistingCif(null);
+    setErrorMsg('');
+    setDraftRestored(false);
+  };
 
   if (!isOpen) return null;
 
@@ -172,6 +211,54 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
     }
   });
 
+  const validateStep = (targetStep: number): string | null => {
+    if (targetStep === 0) {
+      if (!isValidMobile(form.mobileNumber)) return 'Enter a valid 10-digit Indian mobile number starting with 6-9.';
+      if (!form.firstName.trim()) return 'First Name is required.';
+      if (form.fatherOrSpouseName.trim().length < 2) return 'Father / Spouse Name must be at least 2 characters.';
+      if (!form.dob) return 'Date of Birth is required.';
+      if (form.addressLine.trim().length < 5) return 'Residential / Village Address must be at least 5 characters.';
+      if (form.villageTaluk.trim().length < 2) return 'Village / Taluk is required.';
+      if (form.district.trim().length < 2) return 'District is required.';
+      if (form.state.trim().length < 2) return 'State is required.';
+      if (!/^\d{6}$/.test(form.pincode.trim())) return 'Enter a valid 6-digit Indian PIN code.';
+    }
+    if (targetStep === 1) {
+      let masked = form.maskedAadhaar.trim();
+      if (/^\d{12}$/.test(masked)) masked = `XXXX-XXXX-${masked.slice(-4)}`;
+      if (masked && !AadhaarMaskRegex.test(masked)) {
+        return 'Aadhaar must be formatted as XXXX-XXXX-1234 (or 12 digits which will be auto-masked).';
+      }
+      if (!form.panOrForm60.trim()) return 'PAN or FORM_60 is required.';
+    }
+    if (targetStep === 2) {
+      if (!form.schemeCode.trim()) return 'Scheme code is required.';
+      if (!form.openingDate) return 'Account opening date is required.';
+    }
+    if (targetStep === 3) {
+      if (!form.nomineeOptOut) {
+        if (form.nomineeName.trim().length < 2) return 'Nominee Name is required (or check Opt Out).';
+        if (!form.relationship.trim()) return 'Nominee Relationship is required.';
+        if (!form.nomineeDob) return 'Nominee Date of Birth is required.';
+        if (isNomineeMinor && form.guardianName.trim().length < 2) {
+          return 'Guardian Name is mandatory for minor nominees.';
+        }
+      }
+      if (!form.dpdpConsent) return 'DPDP Act 2023 explicit customer consent is mandatory.';
+    }
+    return null;
+  };
+
+  const handleNextStep = () => {
+    const err = validateStep(step);
+    if (err) {
+      setErrorMsg(err);
+      return;
+    }
+    setErrorMsg('');
+    setStep((s) => Math.min(STEPS.length - 1, s + 1));
+  };
+
   const handleSubmit = async () => {
     setErrorMsg('');
 
@@ -221,23 +308,15 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
         setErrorMsg(data.message || 'Account opening submission failed.');
         return;
       }
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.removeItem(WIZARD_DRAFT_KEY);
+        } catch {}
+      }
+      setDraftRestored(false);
       setStep(0);
       setExistingCif(null);
-      setForm((prev) => ({
-        ...prev,
-        firstName: '',
-        middleName: '',
-        lastName: '',
-        fatherOrSpouseName: '',
-        mobileNumber: '',
-        alternatePhone: '',
-        email: '',
-        addressLine: '',
-        maskedAadhaar: '',
-        ckycNumber: '',
-        legacyAccountNumber: '',
-        nomineeName: ''
-      }));
+      setForm(getInitialWizardForm());
       onSuccess(data.message || 'Account submitted for Checker approval.');
       onClose();
     } catch (err: any) {
@@ -258,12 +337,28 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-6 py-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Standard Account Opening Wizard (Maker)</h2>
-            <p className="text-xs text-slate-500">RBI KYC, CIF Deduplication, Mandatory Nominee & Four-Eyes Submission</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-slate-900">Standard Account Opening Wizard (Maker)</h2>
+              {draftRestored && (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                  Draft Auto-Saved
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-600">RBI KYC, CIF Deduplication, Mandatory Nominee &amp; Four-Eyes Submission</p>
           </div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200">
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleClearDraft}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              Clear Draft
+            </button>
+            <button onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* Stepper */}
@@ -346,11 +441,12 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">Last Name*</label>
+                  <label className="block text-xs font-semibold text-slate-700">Last Name (Optional)</label>
                   <input
                     type="text"
                     value={form.lastName}
                     onChange={(e) => setForm({ ...form, lastName: sanitizeLegalName(e.target.value) })}
+                    placeholder="Leave blank if single name"
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
@@ -694,7 +790,7 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
           {step < STEPS.length - 1 ? (
             <button
               type="button"
-              onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
+              onClick={handleNextStep}
               className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-5 py-2 text-sm font-semibold text-white hover:bg-amber-700"
             >
               Next <ChevronRight className="h-4 w-4" />

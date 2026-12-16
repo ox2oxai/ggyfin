@@ -85,7 +85,7 @@ export const AccountNomineeSchema = z
 export const AccountOpeningSchema = z.object({
   firstName: z.string().trim().min(1, 'First name is required').max(50).regex(LegalNameRegex, 'Invalid characters in first name'),
   middleName: z.string().trim().max(50).regex(LegalNameRegex, 'Invalid characters in middle name').optional().or(z.literal('')),
-  lastName: z.string().trim().min(1, 'Last name is required').max(50).regex(LegalNameRegex, 'Invalid characters in last name'),
+  lastName: z.string().trim().max(50).regex(LegalNameRegex, 'Invalid characters in last name').optional().or(z.literal('')),
   fatherOrSpouseName: z.string().trim().min(2, 'Father/Spouse name is required').max(120).regex(LegalNameRegex),
   dob: PastOrTodayDateSchema,
   gender: z.nativeEnum(Gender),
