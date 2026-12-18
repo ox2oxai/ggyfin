@@ -1,13 +1,13 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildServer } from './server.js';
-import { FastifyInstance } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 
 describe('Fastify REST API Server & Security Integration', () => {
   let server: FastifyInstance;
 
   before(async () => {
     process.env.NODE_ENV = 'test';
+    const { buildServer } = await import('./server.js');
     server = await buildServer();
     await server.ready();
   });

@@ -7,17 +7,22 @@ dotenv.config();
 
 const { Pool } = pg;
 
-const databaseUrl =
+const isTestEnv = process.env.NODE_ENV === 'test';
+
+const configuredDatabaseUrl =
   process.env.GGYF_POSTGRES_URL_NON_POOLING ||
   process.env.GGYF_POSTGRES_URL ||
   process.env.GGYF_POSTGRES_PRISMA_URL ||
   process.env.DATABASE_URL;
 
-if (!databaseUrl) {
+if (!configuredDatabaseUrl && !isTestEnv) {
   throw new Error(
     '[CRITICAL_DATABASE_CONFIG_ERROR] Database connection string is missing! Local database fallback is permanently disabled. Please configure GGYF_POSTGRES_URL or DATABASE_URL pointing to Supabase.'
   );
 }
+
+const databaseUrl =
+  configuredDatabaseUrl || 'postgresql://test:test@127.0.0.1:5432/nbfc_test';
 
 const isCloudOrSsl =
   databaseUrl.includes('supabase.co') ||
@@ -35,7 +40,7 @@ export const pool = new Pool({
   ssl: isCloudOrSsl ? { rejectUnauthorized: false } : undefined,
   max: 20,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000
+  connectionTimeoutMillis: isTestEnv && !configuredDatabaseUrl ? 200 : 5000
 });
 
 export const db = drizzle(pool, { schema });
