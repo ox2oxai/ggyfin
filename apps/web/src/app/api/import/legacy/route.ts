@@ -124,17 +124,19 @@ export async function POST(request: Request) {
     }
 
     // Commit valid rows with collision-resistant CIF & 16-digit CBS Account Number generation
-    const imported: Array<{ legacyAccountNumber: string; cbsAccountNumber: string; cifNumber: string; fullName: string }> = [];
-
-    for (let i = 0; i < validRows.length; i++) {
-      const r = validRows[i];
+    const prepared = validRows.map((r) => {
       const seq = Math.floor(100000 + Math.random() * 899999);
-      const cifNumber = generateCustomerId('1084', seq);
-      const cbsAccountNumber = generateCBSAccountNumber('1084', branchCode, '501', seq, false);
+      return {
+        row: r,
+        cifNumber: generateCustomerId('1084', seq),
+        cbsAccountNumber: generateCBSAccountNumber('1084', branchCode, '501', seq, false)
+      };
+    });
 
-      const { data: cust, error: custErr } = await supabase
-        .from('customers')
-        .insert({
+    const { data: insertedCusts, error: custBatchErr } = await supabase
+      .from('customers')
+      .insert(
+        prepared.map(({ row: r, cifNumber }) => ({
           cif_number: cifNumber,
           first_name: r.firstName,
           middle_name: r.middleName || null,
@@ -148,21 +150,22 @@ export async function POST(request: Request) {
           state: 'Karnataka',
           kyc_completion_status: 'KYC_PENDING_MIGRATION',
           consent_granted: true
-        })
-        .select('id')
-        .single();
+        }))
+      )
+      .select('id');
 
-      if (custErr || !cust) {
-        return NextResponse.json(
-          { success: false, message: `Import stopped at row ${r.rowIndex} (${r.legacyAccountNumber}): ${custErr?.message}` },
-          { status: 500 }
-        );
-      }
+    if (custBatchErr || !insertedCusts || insertedCusts.length !== prepared.length) {
+      return NextResponse.json(
+        { success: false, message: 'Batch customer import failed: ' + (custBatchErr?.message || 'Row count mismatch') },
+        { status: 500 }
+      );
+    }
 
-      const { error: accErr } = await supabase.from('accounts').insert({
+    const { error: accBatchErr } = await supabase.from('accounts').insert(
+      prepared.map(({ row: r, cbsAccountNumber }, idx) => ({
         account_number: cbsAccountNumber,
         legacy_account_number: r.legacyAccountNumber,
-        customer_id: cust.id,
+        customer_id: insertedCusts[idx].id,
         branch_code: branchCode,
         scheme_code: r.accountType === 'PIGMY' ? 'PIGMY_LEGACY' : 'SAVINGS_LEGACY',
         account_type: r.accountType,
@@ -170,23 +173,23 @@ export async function POST(request: Request) {
         opening_date: r.openingDate,
         status: 'ACTIVE',
         current_balance: 0.0
-      });
+      }))
+    );
 
-      if (accErr) {
-        await supabase.from('customers').delete().eq('id', cust.id);
-        return NextResponse.json(
-          { success: false, message: `Account insert failed at row ${r.rowIndex} (${r.legacyAccountNumber}): ${accErr.message}` },
-          { status: 500 }
-        );
-      }
-
-      imported.push({
-        legacyAccountNumber: r.legacyAccountNumber,
-        cbsAccountNumber,
-        cifNumber,
-        fullName: r.fullName
-      });
+    if (accBatchErr) {
+      await supabase.from('customers').delete().in('id', insertedCusts.map((c) => c.id));
+      return NextResponse.json(
+        { success: false, message: 'Batch account insert failed: ' + accBatchErr.message },
+        { status: 500 }
+      );
     }
+
+    const imported = prepared.map(({ row: r, cbsAccountNumber, cifNumber }) => ({
+      legacyAccountNumber: r.legacyAccountNumber,
+      cbsAccountNumber,
+      cifNumber,
+      fullName: r.fullName
+    }));
 
     await supabase.from('audit_logs').insert({
       category: 'LEGACY_DATA_MIGRATION',

@@ -142,10 +142,17 @@ export default function TransactionsPage() {
     }
   };
 
+  const initialTxnLoadRef = React.useRef(true);
   React.useEffect(() => {
+    if (initialTxnLoadRef.current) {
+      initialTxnLoadRef.current = false;
+      fetchData(txnPage);
+      return;
+    }
+    const delay = searchTerm ? 250 : 0;
     const timer = setTimeout(() => {
       fetchData(txnPage);
-    }, 250);
+    }, delay);
     return () => clearTimeout(timer);
   }, [txnPage, searchTerm]);
 

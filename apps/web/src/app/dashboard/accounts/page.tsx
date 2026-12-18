@@ -98,10 +98,17 @@ export default function AccountsPage() {
     }
   };
 
+  const initialLoadRef = React.useRef(true);
   React.useEffect(() => {
+    if (initialLoadRef.current) {
+      initialLoadRef.current = false;
+      fetchAccounts(page);
+      return;
+    }
+    const delay = searchTerm ? 250 : 0;
     const timer = setTimeout(() => {
       fetchAccounts(page);
-    }, 250);
+    }, delay);
     return () => clearTimeout(timer);
   }, [page, statusFilter, searchTerm]);
 

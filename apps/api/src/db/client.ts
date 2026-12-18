@@ -10,10 +10,10 @@ const { Pool } = pg;
 const isTestEnv = process.env.NODE_ENV === 'test';
 
 const configuredDatabaseUrl =
-  process.env.GGYF_POSTGRES_URL_NON_POOLING ||
   process.env.GGYF_POSTGRES_URL ||
   process.env.GGYF_POSTGRES_PRISMA_URL ||
-  process.env.DATABASE_URL;
+  process.env.DATABASE_URL ||
+  process.env.GGYF_POSTGRES_URL_NON_POOLING;
 
 if (!configuredDatabaseUrl && !isTestEnv) {
   throw new Error(
@@ -40,7 +40,9 @@ export const pool = new Pool({
   ssl: isCloudOrSsl ? { rejectUnauthorized: false } : undefined,
   max: 20,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: isTestEnv && !configuredDatabaseUrl ? 200 : 5000
+  connectionTimeoutMillis: isTestEnv && !configuredDatabaseUrl ? 200 : 5000,
+  statement_timeout: 15000,
+  query_timeout: 15000
 });
 
 export const db = drizzle(pool, { schema });

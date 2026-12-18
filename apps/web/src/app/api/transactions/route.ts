@@ -183,7 +183,7 @@ export async function POST(request: Request) {
     // 2. Fetch target account
     const { data: acc, error: accErr } = await supabase
       .from('accounts')
-      .select('id, account_number, current_balance, status')
+      .select('id, account_number, current_balance, status, customers(id, cif_number, phone, full_name)')
       .eq('account_number', accountNumber.trim())
       .single();
 
@@ -196,11 +196,9 @@ export async function POST(request: Request) {
     let computedBal = 0;
 
     for (let attempt = 0; attempt < 3; attempt++) {
-      const { data: freshAcc } = await supabase
-        .from('accounts')
-        .select('id, current_balance, status')
-        .eq('id', acc.id)
-        .single();
+      const freshAcc = attempt === 0
+        ? acc
+        : (await supabase.from('accounts').select('id, current_balance, status').eq('id', acc.id).single()).data;
 
       if (!freshAcc) break;
 
@@ -254,8 +252,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: txnErr.message }, { status: 500 });
     }
 
-    // 6. Record in immutable audit log
-    await supabase.from('audit_logs').insert({
+    // 6. Record in immutable audit log (non-blocking)
+    void supabase.from('audit_logs').insert({
       action: isCashPending ? 'CASH_RECEIPT_STAGED' : 'REPAYMENT_COLLECTED',
       entity_type: 'TRANSACTION',
       entity_id: txnRef,
@@ -269,25 +267,13 @@ export async function POST(request: Request) {
         status: isCashPending ? 'PENDING_VERIFICATION' : 'SETTLED'
       },
       ip_address: '127.0.0.1'
+    }).then(({ error }) => {
+      if (error) console.error('[API /api/transactions] Audit log error:', error.message);
     });
 
     // 7. Dispatch Statutory Multi-Channel Repayment Notification
     try {
-      const { data: accWithCust } = await supabase
-        .from('accounts')
-        .select(`
-          account_number,
-          customers (
-            id,
-            cif_number,
-            phone,
-            full_name
-          )
-        `)
-        .eq('id', acc.id)
-        .maybeSingle();
-
-      const custData = accWithCust?.customers ? (Array.isArray(accWithCust.customers) ? accWithCust.customers[0] : accWithCust.customers) : null;
+      const custData = acc.customers ? (Array.isArray(acc.customers) ? acc.customers[0] : acc.customers) : null;
       const targetAccNum = acc.account_number || accountNumber;
       if (custData?.phone) {
         if (isCashPending) {

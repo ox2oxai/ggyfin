@@ -47,7 +47,12 @@ export function getGatewayConfigSync(): GatewayConfig {
   }
 }
 
+const GATEWAY_CACHE_TTL_MS = 60_000;
+let gatewayCache: { value: GatewayConfig; expiresAt: number } | null = null;
+let gatewayInFlight: Promise<GatewayConfig> | null = null;
+
 export function saveGatewayConfigSync(config: GatewayConfig): void {
+  gatewayCache = { value: config, expiresAt: Date.now() + GATEWAY_CACHE_TTL_MS };
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(GATEWAY_STORAGE_KEY, JSON.stringify(config));
@@ -58,17 +63,22 @@ export function saveGatewayConfigSync(config: GatewayConfig): void {
 }
 
 export async function getGatewayConfigAsync(): Promise<GatewayConfig> {
-  try {
-    const res = await fetch('/api/config/gateways', { cache: 'no-store' });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.success && data.config) {
-        saveGatewayConfigSync(data.config);
-        return data.config;
+  if (gatewayCache && Date.now() < gatewayCache.expiresAt) return gatewayCache.value;
+  if (gatewayInFlight) return gatewayInFlight;
+  gatewayInFlight = (async () => {
+    try {
+      const res = await fetch('/api/config/gateways');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.config) {
+          saveGatewayConfigSync(data.config);
+          return data.config;
+        }
       }
+    } catch (err) {
+      console.warn('[GatewayConfig] Failed to fetch remote config, using local cache:', err);
     }
-  } catch (err) {
-    console.warn('[GatewayConfig] Failed to fetch remote config, using local cache:', err);
-  }
-  return getGatewayConfigSync();
+    return getGatewayConfigSync();
+  })().finally(() => { gatewayInFlight = null; });
+  return gatewayInFlight;
 }

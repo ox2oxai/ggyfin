@@ -131,13 +131,16 @@ export async function buildServer(): Promise<FastifyInstance> {
     return reply.send(metrics.join('\n') + '\n');
   });
 
-  // 4. OpenAPI / Swagger 3.0 Contract Endpoint
+  // 4. OpenAPI / Swagger 3.0 Contract Endpoint (cached in memory)
+  let cachedOpenApiJson: string | null = null;
   fastify.get('/openapi.json', async (_request, reply) => {
     try {
-      const currentDir = path.dirname(fileURLToPath(import.meta.url));
-      const openApiPath = path.resolve(currentDir, '../openapi.json');
-      const content = fs.readFileSync(openApiPath, 'utf-8');
-      return reply.header('Content-Type', 'application/json').send(content);
+      if (!cachedOpenApiJson) {
+        const currentDir = path.dirname(fileURLToPath(import.meta.url));
+        const openApiPath = path.resolve(currentDir, '../openapi.json');
+        cachedOpenApiJson = await fs.promises.readFile(openApiPath, 'utf-8');
+      }
+      return reply.header('Content-Type', 'application/json').send(cachedOpenApiJson);
     } catch {
       return reply.status(404).send({ error: 'OpenAPI specification not found' });
     }

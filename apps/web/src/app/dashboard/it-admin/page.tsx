@@ -361,10 +361,8 @@ export default function SuperAdminItDashboard() {
   };
 
   useEffect(() => {
-    syncStaffDirectory();
     syncInstitutionData();
     syncGatewaysData();
-    fetchBorrowers();
     window.addEventListener('storage', syncStaffDirectory);
     window.addEventListener('storage', syncInstitutionData);
     window.addEventListener('storage', syncGatewaysData);
@@ -610,11 +608,12 @@ export default function SuperAdminItDashboard() {
 
   useEffect(() => {
     if (activeTab !== 'borrowers') return;
+    const delay = borrowerSearch ? 250 : 0;
     const timer = setTimeout(() => {
       fetchBorrowers(borrowersPage);
-    }, 250);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [borrowersPage, borrowerSearch]);
+  }, [activeTab, borrowersPage, borrowerSearch]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -625,7 +624,6 @@ export default function SuperAdminItDashboard() {
 
   useEffect(() => {
     const onAuditSync = () => syncAudits(1);
-    onAuditSync();
     window.addEventListener('storage', onAuditSync);
     window.addEventListener('nbfc_audit_updated', onAuditSync);
     return () => {

@@ -97,7 +97,8 @@ export async function POST(request: Request) {
       });
     }
 
-    const defaultHash = await bcrypt.hash('GGYSecurePassword@2026', 10);
+    let defaultHash: string | null = null;
+    const getDefaultHash = async () => (defaultHash ??= await bcrypt.hash('GGYSecurePassword@2026', 10));
 
     // Check if payload is batch array: { directory: [...] } or [...]
     const rawList = Array.isArray(body) ? body : Array.isArray(body.directory) ? body.directory : null;
@@ -112,7 +113,7 @@ export async function POST(request: Request) {
           if (item.password) {
             pwdHash = await bcrypt.hash(item.password, 10);
           } else {
-            pwdHash = existingMap.get(uname) || defaultHash;
+            pwdHash = existingMap.get(uname) || (await getDefaultHash());
           }
         }
 

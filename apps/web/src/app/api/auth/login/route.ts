@@ -59,8 +59,8 @@ export async function POST(request: Request) {
     }
 
     if (!user.is_active) {
-      // Record security event
-      const { error: auditErr } = await supabase.from('audit_logs').insert({
+      // Record security event (non-blocking)
+      void supabase.from('audit_logs').insert({
         action: 'SUSPENDED_LOGIN_BLOCKED',
         entity_type: 'STAFF_USER',
         entity_id: user.staff_number || user.username,
@@ -73,8 +73,9 @@ export async function POST(request: Request) {
           details: `Blocked login attempt by suspended staff account @${user.username}`
         },
         ip_address: '127.0.0.1'
+      }).then(({ error: auditErr }) => {
+        if (auditErr) console.error('[API /api/auth/login] Audit insert error (SUSPENDED_LOGIN_BLOCKED):', auditErr);
       });
-      if (auditErr) console.error('[API /api/auth/login] Audit insert error (SUSPENDED_LOGIN_BLOCKED):', auditErr);
 
       return NextResponse.json(
         { success: false, message: 'Your account access has been suspended by the Super IT Admin. Please contact IT support.' },
@@ -86,8 +87,8 @@ export async function POST(request: Request) {
     const passwordMatch = await bcrypt.compare(password, user.password_hash || '');
 
     if (!passwordMatch) {
-      // Record security event
-      const { error: auditErr } = await supabase.from('audit_logs').insert({
+      // Record security event (non-blocking)
+      void supabase.from('audit_logs').insert({
         action: 'FAILED_LOGIN_ATTEMPT',
         entity_type: 'STAFF_USER',
         entity_id: user.staff_number || user.username,
@@ -100,8 +101,9 @@ export async function POST(request: Request) {
           details: `Failed authentication attempt for @${user.username}: Invalid password`
         },
         ip_address: '127.0.0.1'
+      }).then(({ error: auditErr }) => {
+        if (auditErr) console.error('[API /api/auth/login] Audit insert error (FAILED_LOGIN_ATTEMPT):', auditErr);
       });
-      if (auditErr) console.error('[API /api/auth/login] Audit insert error (FAILED_LOGIN_ATTEMPT):', auditErr);
 
       return NextResponse.json(
         { success: false, message: 'Invalid credentials. Please verify your identifier and password.' },
@@ -109,8 +111,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // Record successful login audit log
-    const { error: loginAuditErr } = await supabase.from('audit_logs').insert({
+    // Record successful login audit log (non-blocking)
+    void supabase.from('audit_logs').insert({
       action: 'USER_LOGIN',
       entity_type: 'STAFF_USER',
       entity_id: user.staff_number || user.username,
@@ -124,8 +126,9 @@ export async function POST(request: Request) {
         details: `Staff user @${user.username} (${user.full_name}) authenticated into ${user.role} workspace`
       },
       ip_address: '127.0.0.1'
+    }).then(({ error: loginAuditErr }) => {
+      if (loginAuditErr) console.error('[API /api/auth/login] Audit insert error (USER_LOGIN):', loginAuditErr);
     });
-    if (loginAuditErr) console.error('[API /api/auth/login] Audit insert error (USER_LOGIN):', loginAuditErr);
 
     const userPayload = {
       id: user.id,

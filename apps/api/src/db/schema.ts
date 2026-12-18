@@ -39,7 +39,9 @@ export const users = pgTable('users', {
   mustResetPassword: boolean('must_reset_password').default(false).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
-});
+}, (table) => ({
+  idx_users_created_at: index('idx_users_created_at').on(table.createdAt)
+}));
 
 // 2. Customers Master Profile (CIF Master — 1 Customer : Many Accounts)
 export const customers = pgTable('customers', {
@@ -75,7 +77,8 @@ export const customers = pgTable('customers', {
 }, (table) => ({
   idx_customers_phone: index('idx_customers_phone').on(table.phone),
   idx_customers_name: index('idx_customers_name').on(table.lastName, table.firstName),
-  idx_customers_geo: index('idx_customers_geo').on(table.villageTaluk, table.district)
+  idx_customers_geo: index('idx_customers_geo').on(table.villageTaluk, table.district),
+  idx_customers_created_at: index('idx_customers_created_at').on(table.createdAt)
 }));
 
 // 3. KYC Documents Vault (Encrypted & Masked)
@@ -108,7 +111,9 @@ export const kycDocuments = pgTable('kyc_documents', {
   verifiedByUserId: uuid('verified_by_user_id').references(() => users.id),
   verificationNotes: text('verification_notes'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
-});
+}, (table) => ({
+  idx_kyc_documents_customer_created: index('idx_kyc_documents_customer_created').on(table.customerId, table.createdAt)
+}));
 
 // 4. Accounts (Double-Entry Core Account Master)
 export const accountTypeEnum = pgEnum('account_type', [
@@ -166,7 +171,8 @@ export const accounts = pgTable('accounts', {
   idx_accounts_legacy_no: index('idx_accounts_legacy_no').on(table.legacyAccountNumber),
   idx_accounts_branch_status: index('idx_accounts_branch_status').on(table.branchCode, table.status),
   idx_accounts_type_status: index('idx_accounts_type_status').on(table.accountType, table.status),
-  idx_accounts_opening_date: index('idx_accounts_opening_date').on(table.openingDate)
+  idx_accounts_opening_date: index('idx_accounts_opening_date').on(table.openingDate),
+  idx_accounts_status_created: index('idx_accounts_status_created').on(table.status, table.createdAt)
 }));
 
 // 5. Loan Specific Details

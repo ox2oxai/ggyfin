@@ -163,10 +163,21 @@ export function getInstitutionConfigSync(): InstitutionConfig {
   return DEFAULT_INSTITUTION_CONFIG;
 }
 
+const INST_CACHE_TTL_MS = 60_000;
+let configCache: { value: InstitutionConfig; expiresAt: number } | null = null;
+let configInFlight: Promise<InstitutionConfig> | null = null;
+let schemesCache: { value: CreditScheme[]; expiresAt: number } | null = null;
+let schemesInFlight: Promise<CreditScheme[]> | null = null;
+let branchesCache: { value: BranchRecord[]; expiresAt: number } | null = null;
+let branchesInFlight: Promise<BranchRecord[]> | null = null;
+
 export async function getInstitutionConfigAsync(): Promise<InstitutionConfig> {
   if (typeof window !== 'undefined') {
+    if (configCache && Date.now() < configCache.expiresAt) return configCache.value;
+    if (configInFlight) return configInFlight;
+    configInFlight = (async () => {
     try {
-      const res = await fetch('/api/config', { cache: 'no-store' });
+      const res = await fetch('/api/config');
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.config) {
@@ -178,16 +189,20 @@ export async function getInstitutionConfigAsync(): Promise<InstitutionConfig> {
             registeredOfficeAddress: addr
           };
           localStorage.setItem('nbfc_institution_config', JSON.stringify(normalized));
+          configCache = { value: normalized, expiresAt: Date.now() + INST_CACHE_TTL_MS };
           return normalized;
         }
       }
     } catch {}
     return getInstitutionConfigSync();
+    })().finally(() => { configInFlight = null; });
+    return configInFlight;
   }
   return DEFAULT_INSTITUTION_CONFIG;
 }
 
 export async function saveInstitutionConfig(config: InstitutionConfig): Promise<void> {
+  configCache = null;
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem('nbfc_institution_config', JSON.stringify(config));
@@ -229,22 +244,29 @@ export function getCreditSchemesSync(): CreditScheme[] {
 
 export async function getCreditSchemesAsync(): Promise<CreditScheme[]> {
   if (typeof window !== 'undefined') {
+    if (schemesCache && Date.now() < schemesCache.expiresAt) return schemesCache.value;
+    if (schemesInFlight) return schemesInFlight;
+    schemesInFlight = (async () => {
     try {
-      const res = await fetch('/api/schemes', { cache: 'no-store' });
+      const res = await fetch('/api/schemes');
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.schemes)) {
           localStorage.setItem('nbfc_credit_schemes', JSON.stringify(data.schemes));
+          schemesCache = { value: data.schemes, expiresAt: Date.now() + INST_CACHE_TTL_MS };
           return data.schemes;
         }
       }
     } catch {}
     return getCreditSchemesSync();
+    })().finally(() => { schemesInFlight = null; });
+    return schemesInFlight;
   }
   return DEFAULT_CREDIT_SCHEMES;
 }
 
 export async function saveCreditSchemes(schemes: CreditScheme[]): Promise<void> {
+  schemesCache = null;
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem('nbfc_credit_schemes', JSON.stringify(schemes));
@@ -286,22 +308,29 @@ export function getBranchesSync(): BranchRecord[] {
 
 export async function getBranchesAsync(): Promise<BranchRecord[]> {
   if (typeof window !== 'undefined') {
+    if (branchesCache && Date.now() < branchesCache.expiresAt) return branchesCache.value;
+    if (branchesInFlight) return branchesInFlight;
+    branchesInFlight = (async () => {
     try {
-      const res = await fetch('/api/branches', { cache: 'no-store' });
+      const res = await fetch('/api/branches');
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.branches)) {
           localStorage.setItem('nbfc_branches', JSON.stringify(data.branches));
+          branchesCache = { value: data.branches, expiresAt: Date.now() + INST_CACHE_TTL_MS };
           return data.branches;
         }
       }
     } catch {}
     return getBranchesSync();
+    })().finally(() => { branchesInFlight = null; });
+    return branchesInFlight;
   }
   return DEFAULT_BRANCHES;
 }
 
 export async function saveBranches(branches: BranchRecord[]): Promise<void> {
+  branchesCache = null;
   if (typeof window !== 'undefined') {
     try {
       localStorage.setItem('nbfc_branches', JSON.stringify(branches));

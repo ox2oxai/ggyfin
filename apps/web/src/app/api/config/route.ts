@@ -5,9 +5,7 @@ import { requireStaffSession } from '../../../lib/server-auth';
 export const dynamic = 'force-dynamic';
 
 const NO_CACHE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0'
+  'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300'
 };
 
 const DEFAULT_CONFIG = {

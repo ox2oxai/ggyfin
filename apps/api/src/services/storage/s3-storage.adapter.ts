@@ -107,7 +107,8 @@ export class S3StorageAdapter implements IStorageAdapter {
     const response = await fetch(targetUrl, {
       method: 'PUT',
       headers,
-      body: new Uint8Array(data)
+      body: new Uint8Array(data),
+      signal: AbortSignal.timeout(15000)
     });
 
     if (!response.ok) {
@@ -129,7 +130,7 @@ export class S3StorageAdapter implements IStorageAdapter {
       return Buffer.from('MOCK_S3_PAYLOAD');
     }
 
-    const response = await fetch(targetUrl, { method: 'GET', headers });
+    const response = await fetch(targetUrl, { method: 'GET', headers, signal: AbortSignal.timeout(15000) });
     if (!response.ok) {
       throw new Error(`S3 GetObject failed [${response.status}]: ${await response.text()}`);
     }
@@ -148,7 +149,7 @@ export class S3StorageAdapter implements IStorageAdapter {
     if (this.accessKeyId === 'MOCK_KEY') return true;
 
     try {
-      const response = await fetch(targetUrl, { method: 'DELETE', headers });
+      const response = await fetch(targetUrl, { method: 'DELETE', headers, signal: AbortSignal.timeout(15000) });
       return response.ok;
     } catch {
       return false;
@@ -165,7 +166,7 @@ export class S3StorageAdapter implements IStorageAdapter {
     if (this.accessKeyId === 'MOCK_KEY') return true;
 
     try {
-      const response = await fetch(targetUrl, { method: 'HEAD', headers });
+      const response = await fetch(targetUrl, { method: 'HEAD', headers, signal: AbortSignal.timeout(15000) });
       return response.ok;
     } catch {
       return false;

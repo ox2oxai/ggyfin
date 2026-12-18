@@ -1,6 +1,6 @@
 import { db } from '../db/client.js';
 import { accounts, loanDetails, customers } from '../db/schema.js';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, gte, lte, sql, SQL } from 'drizzle-orm';
 import { RawLoanRow } from '../services/analytics.service.js';
 import { TalukMetrics, DailyCollectionRecord } from '@nbfc/shared';
 
@@ -11,7 +11,16 @@ export class AnalyticsRepository {
    */
   async getRawLoanDataset(filter?: { startDate?: string; endDate?: string }): Promise<RawLoanRow[]> {
     try {
-      const records = await db
+      const conditions: SQL[] = [];
+      if (filter?.startDate) {
+        conditions.push(gte(accounts.createdAt, new Date(filter.startDate)));
+      }
+      if (filter?.endDate) {
+        const endDate = new Date(new Date(filter.endDate).getTime() + (24 * 60 * 60 * 1000 - 1));
+        conditions.push(lte(accounts.createdAt, endDate));
+      }
+
+      const baseQuery = db
         .select({
           account: accounts,
           loan: loanDetails,
@@ -21,18 +30,10 @@ export class AnalyticsRepository {
         .leftJoin(loanDetails, eq(accounts.id, loanDetails.accountId))
         .leftJoin(customers, eq(accounts.customerId, customers.id));
 
-      if (records.length > 0) {
-        let filtered = records;
-        if (filter?.startDate) {
-          const startMs = new Date(filter.startDate).getTime();
-          filtered = filtered.filter((r) => new Date(r.account.createdAt).getTime() >= startMs);
-        }
-        if (filter?.endDate) {
-          const endMs = new Date(filter.endDate).getTime() + (24 * 60 * 60 * 1000 - 1); // End of day
-          filtered = filtered.filter((r) => new Date(r.account.createdAt).getTime() <= endMs);
-        }
+      const records = conditions.length > 0 ? await baseQuery.where(and(...conditions)) : await baseQuery;
 
-        return filtered.map((r) => {
+      if (records.length > 0) {
+        return records.map((r) => {
           const acc = r.account;
           const loan = r.loan;
           const cust = r.customer;
