@@ -10,8 +10,10 @@ import {
   Lock,
   Layers,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  Code2
 } from 'lucide-react';
+import MarkdownViewer from '../../../components/MarkdownViewer';
 
 interface DocCatalogItem {
   id: string;
@@ -65,6 +67,8 @@ export default function TechnicalDocsPage() {
   const [selectedDocId, setSelectedDocId] = useState<string>('readme');
   const [docContent, setDocContent] = useState<string>('');
   const [docTitle, setDocTitle] = useState<string>('');
+  const [docFilename, setDocFilename] = useState<string>('');
+  const [viewRaw, setViewRaw] = useState<boolean>(false);
   const [loadingDoc, setLoadingDoc] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -86,6 +90,7 @@ export default function TechnicalDocsPage() {
     const item = catalog.find((c) => c.id === selectedDocId);
     if (item?.isBinary) {
       setDocTitle(item.title);
+      setDocFilename(item.filename);
       setDocContent('Binary PDF document — click "Download File" above to view or save the full Account Lifecycle DFD & Usability Plan PDF.');
       return;
     }
@@ -97,6 +102,7 @@ export default function TechnicalDocsPage() {
       .then((d) => {
         if (d.success && d.doc) {
           setDocTitle(d.doc.title);
+          setDocFilename(d.doc.filename || '');
           setDocContent(d.doc.content);
         } else {
           setErrorMsg(d.message || 'Unable to load document');
@@ -271,7 +277,18 @@ export default function TechnicalDocsPage() {
           <div className="lg:col-span-3 bg-white rounded-2xl border border-clay p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clay pb-3">
               <h3 className="font-bold text-sm text-forest-900">{docTitle || 'Select a document'}</h3>
-              {selectedDocId && (
+              <div className="flex items-center gap-2">
+                {docFilename.endsWith('.md') && (
+                  <button
+                    type="button"
+                    onClick={() => setViewRaw((v) => !v)}
+                    className="px-3 py-1.5 bg-sandstone-100 hover:bg-sandstone-200 text-forest-900 rounded-xl text-xs font-bold border border-clay flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Code2 className="w-3.5 h-3.5" />
+                    <span>{viewRaw ? 'Formatted View' : 'Raw Markdown'}</span>
+                  </button>
+                )}
+                {selectedDocId && (
                 <a
                   href={`/api/admin/docs?doc=${encodeURIComponent(selectedDocId)}&download=1`}
                   className="px-3.5 py-1.5 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
@@ -279,11 +296,16 @@ export default function TechnicalDocsPage() {
                   <Download className="w-3.5 h-3.5 text-terracotta-400" />
                   <span>Download File</span>
                 </a>
-              )}
+                )}
+              </div>
             </div>
 
             {loadingDoc ? (
               <div className="p-8 text-center text-xs text-forest-800/70">Loading document...</div>
+            ) : docFilename.endsWith('.md') && !viewRaw ? (
+              <div className="bg-sandstone-50/50 p-5 rounded-xl border border-clay/60 overflow-auto max-h-[65vh]">
+                <MarkdownViewer content={docContent} />
+              </div>
             ) : (
               <pre className="bg-stone-950 text-stone-100 p-4 rounded-xl font-mono text-[11px] leading-relaxed overflow-auto max-h-[65vh] whitespace-pre-wrap">
                 {docContent}
