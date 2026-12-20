@@ -124,8 +124,13 @@ export async function POST(request: Request) {
     }
 
     // Commit valid rows with collision-resistant CIF & 16-digit CBS Account Number generation
+    const usedSeqs = new Set<number>();
     const prepared = validRows.map((r) => {
-      const seq = Math.floor(100000 + Math.random() * 899999);
+      let seq = Math.floor(100000 + Math.random() * 899999);
+      while (usedSeqs.has(seq)) {
+        seq = Math.floor(100000 + Math.random() * 899999);
+      }
+      usedSeqs.add(seq);
       return {
         row: r,
         cifNumber: generateCustomerId('1084', seq),

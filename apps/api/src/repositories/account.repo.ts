@@ -1,6 +1,6 @@
 import { db } from '../db/client.js';
 import { accounts, loanDetails, customers } from '../db/schema.js';
-import { eq, desc, and } from 'drizzle-orm';
+import { eq, desc, and, lte } from 'drizzle-orm';
 import { AccountStatus, AccountType, LoanPurpose } from '@nbfc/shared';
 import crypto from 'node:crypto';
 
@@ -138,9 +138,10 @@ export class AccountRepository {
   }
 
   async updateStatus(id: string, status: AccountStatus, expectedStatus?: AccountStatus) {
-    const whereClause = expectedStatus
-      ? and(eq(accounts.id, id), eq(accounts.status, expectedStatus))
-      : eq(accounts.id, id);
+    const predicates = [eq(accounts.id, id)];
+    if (expectedStatus) predicates.push(eq(accounts.status, expectedStatus));
+    if (status === AccountStatus.CLOSED) predicates.push(lte(accounts.currentBalance, '0.00'));
+    const whereClause = predicates.length === 1 ? predicates[0] : and(...predicates);
     const results = await db
       .update(accounts)
       .set({

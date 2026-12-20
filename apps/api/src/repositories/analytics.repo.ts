@@ -16,8 +16,12 @@ export class AnalyticsRepository {
         conditions.push(gte(accounts.createdAt, new Date(filter.startDate)));
       }
       if (filter?.endDate) {
-        const endDate = new Date(new Date(filter.endDate).getTime() + (24 * 60 * 60 * 1000 - 1));
-        conditions.push(lte(accounts.createdAt, endDate));
+        const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(filter.endDate.trim());
+        const parsedEnd = new Date(filter.endDate);
+        if (!Number.isNaN(parsedEnd.getTime())) {
+          const endDate = isDateOnly ? new Date(parsedEnd.getTime() + (24 * 60 * 60 * 1000 - 1)) : parsedEnd;
+          conditions.push(lte(accounts.createdAt, endDate));
+        }
       }
 
       const baseQuery = db

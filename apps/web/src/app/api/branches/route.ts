@@ -5,7 +5,7 @@ import { requireStaffSession } from '../../../lib/server-auth';
 export const dynamic = 'force-dynamic';
 
 const NO_CACHE_HEADERS = {
-  'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300'
+  'Cache-Control': 'private, no-cache'
 };
 
 export async function GET() {

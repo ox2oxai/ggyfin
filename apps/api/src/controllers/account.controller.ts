@@ -25,6 +25,8 @@ const auditRepo = new AuditRepository();
 const auditService = new AuditService();
 const notificationService = new NotificationService();
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function accountRoutes(fastify: FastifyInstance) {
   /**
    * Maker: Submit Loan Application
@@ -119,6 +121,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
     '/:id',
     { preHandler: [fastify.authenticate] },
     async (request, reply) => {
+      if (!UUID_REGEX.test(request.params.id)) return reply.status(400).send({ success: false, statusCode: 400, message: 'Invalid account UUID' });
       const result = await accountRepo.findById(request.params.id);
       if (!result) {
         return reply.status(404).send({
@@ -158,6 +161,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
         });
       }
 
+      if (!UUID_REGEX.test(request.params.id)) return reply.status(400).send({ success: false, statusCode: 400, message: 'Invalid account UUID' });
       const accountRecord = await accountRepo.findById(request.params.id);
       if (!accountRecord) {
         return reply.status(404).send({ success: false, statusCode: 404, message: 'Account not found' });
@@ -256,6 +260,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
         });
       }
 
+      if (!UUID_REGEX.test(request.params.id)) return reply.status(400).send({ success: false, statusCode: 400, message: 'Invalid account UUID' });
       const accountRecord = await accountRepo.findById(request.params.id);
       if (!accountRecord) {
         return reply.status(404).send({ success: false, statusCode: 404, message: 'Account not found' });
@@ -333,6 +338,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
         });
       }
 
+      if (!UUID_REGEX.test(request.params.id)) return reply.status(400).send({ success: false, statusCode: 400, message: 'Invalid account UUID' });
       const accountRecord = await accountRepo.findById(request.params.id);
       if (!accountRecord) {
         return reply.status(404).send({ success: false, statusCode: 404, message: 'Account not found' });
@@ -405,6 +411,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
         });
       }
 
+      if (!UUID_REGEX.test(request.params.id)) return reply.status(400).send({ success: false, statusCode: 400, message: 'Invalid account UUID' });
       const accountRecord = await accountRepo.findById(request.params.id);
       if (!accountRecord) {
         return reply.status(404).send({ success: false, statusCode: 404, message: 'Account not found' });
@@ -478,6 +485,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
         });
       }
 
+      if (!UUID_REGEX.test(request.params.id)) return reply.status(400).send({ success: false, statusCode: 400, message: 'Invalid account UUID' });
       const accountRecord = await accountRepo.findById(request.params.id);
       if (!accountRecord) {
         return reply.status(404).send({ success: false, statusCode: 404, message: 'Account not found' });

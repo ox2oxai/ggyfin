@@ -13,6 +13,8 @@ const auditRepo = new AuditRepository();
 const auditService = new AuditService();
 const storageAdapter = getStorageAdapter();
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function kycRoutes(fastify: FastifyInstance) {
 
   /**
@@ -121,6 +123,7 @@ export async function kycRoutes(fastify: FastifyInstance) {
       ]
     },
     async (request, reply) => {
+      if (!UUID_REGEX.test(request.params.docId)) return reply.status(400).send({ success: false, statusCode: 400, message: 'Invalid document UUID' });
       const doc = await kycRepo.findById(request.params.docId);
       if (!doc) {
         return reply.status(404).send({

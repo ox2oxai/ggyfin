@@ -224,6 +224,7 @@ export async function saveInstitutionConfig(config: InstitutionConfig): Promise<
       console.error('[Institution] Failed to persist config:', err);
     }
 
+    configCache = null;
     // Dispatch update AFTER Supabase cloud write completes
     window.dispatchEvent(new Event('nbfc_config_updated'));
   }
@@ -288,6 +289,7 @@ export async function saveCreditSchemes(schemes: CreditScheme[]): Promise<void> 
       console.error('[Institution] Failed to persist schemes:', err);
     }
 
+    schemesCache = null;
     // Dispatch update AFTER server disk write completes
     window.dispatchEvent(new Event('nbfc_schemes_updated'));
   }
@@ -353,6 +355,7 @@ export async function saveBranches(branches: BranchRecord[]): Promise<void> {
     }
 
     // Dispatch update AFTER server disk write completes
+    branchesCache = null;
     window.dispatchEvent(new Event('nbfc_branches_updated'));
   }
 }

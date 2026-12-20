@@ -9,6 +9,8 @@ const customerRepo = new CustomerRepository();
 const auditRepo = new AuditRepository();
 const auditService = new AuditService();
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function customerRoutes(fastify: FastifyInstance) {
   // Allow Field Officers and Branch Managers to onboard customers
   fastify.post(
@@ -77,6 +79,7 @@ export async function customerRoutes(fastify: FastifyInstance) {
       ]
     },
     async (request, reply) => {
+      if (!UUID_REGEX.test(request.params.id)) return reply.status(400).send({ success: false, statusCode: 400, message: 'Invalid customer UUID' });
       const customer = await customerRepo.findById(request.params.id);
       if (!customer) {
         return reply.status(404).send({
