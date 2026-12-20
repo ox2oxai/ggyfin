@@ -43,6 +43,9 @@ export interface BranchRecord {
   phone: string;
   email: string;
   operatingHours?: string;
+  mapUrl?: string;
+  latitude?: number;
+  longitude?: number;
   isActive: boolean;
 }
 
@@ -132,6 +135,7 @@ export const DEFAULT_BRANCHES: BranchRecord[] = [
     phone: '080-28491001',
     email: 'branch2020@ggyfinance.in',
     operatingHours: 'Mon - Sat: 9:00 AM - 6:00 PM',
+    mapUrl: 'https://maps.app.goo.gl/eHLpddALVRiDmBXy5',
     isActive: true
   }
 ];

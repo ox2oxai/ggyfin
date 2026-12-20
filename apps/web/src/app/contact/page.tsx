@@ -302,7 +302,7 @@ export default function ContactPage() {
                   </a>
 
                   <a
-                    href={`https://maps.google.com/?q=${encodeURIComponent(branch.address)}`}
+                    href={branch.mapUrl || (branch.latitude && branch.longitude ? `https://maps.google.com/?q=${branch.latitude},${branch.longitude}` : `https://maps.google.com/?q=${encodeURIComponent(branch.address)}`)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-emerald-700 hover:underline flex items-center gap-1"

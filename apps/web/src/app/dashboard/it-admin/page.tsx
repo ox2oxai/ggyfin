@@ -276,6 +276,7 @@ export default function SuperAdminItDashboard() {
   // Operational Branches State
   const [branchesList, setBranchesList] = useState<BranchRecord[]>(DEFAULT_BRANCHES);
   const [editingBranch, setEditingBranch] = useState<BranchRecord | null>(null);
+  const [locatingBranch, setLocatingBranch] = useState(false);
   const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
 
   const [actionSuccessMsg, setActionSuccessMsg] = useState('');
@@ -914,6 +915,28 @@ export default function SuperAdminItDashboard() {
     } finally {
       setIsSavingInst(false);
     }
+  };
+
+  const handlePinCurrentLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      notifyError('Geolocation is not supported in this browser.');
+      return;
+    }
+    setLocatingBranch(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        setEditingBranch((prev) => prev ? { ...prev, latitude: lat, longitude: lng, mapUrl: `https://maps.google.com/?q=${lat},${lng}` } : prev);
+        notifySuccess(`Pinned exact GPS coordinates (${lat}, ${lng}). Click Save Branch Location to persist.`);
+        setLocatingBranch(false);
+      },
+      (err) => {
+        notifyError(err?.message || 'Unable to fetch GPS location. Check browser location permission.');
+        setLocatingBranch(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
   };
 
   // Operational Branch Handlers
@@ -2237,6 +2260,9 @@ export default function SuperAdminItDashboard() {
                     <p><strong>Branch Manager:</strong> {branch.manager}</p>
                     <p><strong>Contact:</strong> {branch.phone} • {branch.email}</p>
                     <p><strong>Hours:</strong> {branch.operatingHours}</p>
+                    {(branch.mapUrl || (branch.latitude && branch.longitude)) && (
+                      <p><a href={branch.mapUrl || `https://maps.google.com/?q=${branch.latitude},${branch.longitude}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-orange-600 hover:underline font-bold">View Exact Map Pin &rarr;</a></p>
+                    )}
                   </div>
                 </div>
               ))}
@@ -4283,6 +4309,15 @@ export default function SuperAdminItDashboard() {
                   onChange={(e) => setEditingBranch({ ...editingBranch, email: e.target.value.trim() })}
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
                 />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-slate-800">Google Maps URL / Exact Location Pin</label>
+                  <button type="button" disabled={locatingBranch} onClick={handlePinCurrentLocation} className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold cursor-pointer disabled:opacity-50">{locatingBranch ? 'Pinning GPS...' : 'Use Current Location (GPS)'}</button>
+                </div>
+                <input type="url" placeholder="https://maps.app.goo.gl/... or https://maps.google.com/?q=lat,lng" value={editingBranch.mapUrl || ''} onChange={(e) => setEditingBranch({ ...editingBranch, mapUrl: e.target.value })} className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px]" />
+                {editingBranch.latitude !== undefined && editingBranch.longitude !== undefined && (<p className="text-[11px] text-emerald-700 font-mono">GPS Pin: {editingBranch.latitude}, {editingBranch.longitude}</p>)}
               </div>
 
               <div className="pt-2 flex gap-3">
