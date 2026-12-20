@@ -23,8 +23,7 @@ function getIstToday(): string {
 }
 
 /**
- * GET /api/pigmy?month=YYYY-MM&place=...&search=...&collectionDate=YYYY-MM-DD&dateStatus=ALL|PENDING_ON_DATE|COLLECTED_ON_DATE
- * Returns filtered, paginated Pigmy accounts, 31-day crosstab matrix, place list, and daily totals.
+ * GET /api/pigmy?month=YYYY-MM&place=...&search=...&collectionDate=YYYY-MM-DD&dateStatus=PENDING_ON_DATE|COLLECTED_ON_DATE|ALL&includeMatrix=true|false
  */
 export async function GET(request: Request) {
   try {
@@ -50,8 +49,9 @@ export async function GET(request: Request) {
       ? rawColDate
       : getIstToday();
     const dateStatus = (searchParams.get('dateStatus') || 'ALL').trim().toUpperCase();
+    const includeMatrix = searchParams.get('includeMatrix') !== 'false';
 
-    const [{ data: mockModeLogs }, { data: pigmyAccounts, error: pErr }] = await Promise.all([
+    const [{ data: mockModeLogs }, { data: pigmyAccounts, error: pErr }, { data: dateCols }] = await Promise.all([
       supabase
         .from('audit_logs')
         .select('payload_after')
@@ -63,7 +63,11 @@ export async function GET(request: Request) {
         .select(
           '*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone, village_taluk, district, address_line ) )'
         )
-        .order('created_at', { ascending: true })
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('pigmy_collections')
+        .select('pigmy_account_id, amount')
+        .eq('collection_date', targetCollectionDate)
     ]);
 
     if (pErr) {
@@ -90,7 +94,7 @@ export async function GET(request: Request) {
     const places = Array.from(placeSet).sort((a, b) => a.localeCompare(b));
 
     // Apply Place & Search filters
-    let filteredAccounts = visiblePool.filter((pa: any) => {
+    const filteredByPlaceAndSearch = visiblePool.filter((pa: any) => {
       const cust = pa.accounts?.customers;
       if (placeFilter && placeFilter !== 'all') {
         const pFields = [cust?.village_taluk, cust?.district, cust?.address_line]
@@ -115,73 +119,76 @@ export async function GET(request: Request) {
       return true;
     });
 
-    // Optional Date Status filter (Pending vs Collected on targetCollectionDate)
-    if (dateStatus === 'PENDING_ON_DATE' || dateStatus === 'COLLECTED_ON_DATE') {
-      const collectedTodaySet = new Set<string>();
-      if (filteredAccounts.length > 0) {
-        const { data: dateCols } = await supabase
-          .from('pigmy_collections')
-          .select('pigmy_account_id')
-          .eq('collection_date', targetCollectionDate);
-        for (const dc of dateCols || []) {
-          collectedTodaySet.add(dc.pigmy_account_id);
-        }
-      }
-      filteredAccounts = filteredAccounts.filter((pa: any) =>
-        dateStatus === 'COLLECTED_ON_DATE'
-          ? collectedTodaySet.has(pa.id)
-          : !collectedTodaySet.has(pa.id)
-      );
+    // Map collections for targetCollectionDate
+    const collectedOnDateMap = new Map<string, number>();
+    for (const dc of dateCols || []) {
+      const prev = collectedOnDateMap.get(dc.pigmy_account_id) || 0;
+      collectedOnDateMap.set(dc.pigmy_account_id, roundInr(prev + Number(dc.amount || 0)));
     }
+
+    let collectedCount = 0;
+    let collectedAmountOnDate = 0;
+    for (const pa of filteredByPlaceAndSearch) {
+      const amt = collectedOnDateMap.get(pa.id);
+      if (amt && amt > 0) {
+        collectedCount++;
+        collectedAmountOnDate = roundInr(collectedAmountOnDate + amt);
+      }
+    }
+    const totalAccounts = filteredByPlaceAndSearch.length;
+    const pendingCount = totalAccounts - collectedCount;
+
+    // Apply Date Status filter
+    const filteredAccounts =
+      dateStatus === 'PENDING_ON_DATE'
+        ? filteredByPlaceAndSearch.filter((pa: any) => !collectedOnDateMap.has(pa.id))
+        : dateStatus === 'COLLECTED_ON_DATE'
+          ? filteredByPlaceAndSearch.filter((pa: any) => collectedOnDateMap.has(pa.id))
+          : filteredByPlaceAndSearch;
 
     const totalFiltered = filteredAccounts.length;
     const pagedAccounts = filteredAccounts.slice(from, to + 1);
 
-    const testPigmySet = new Set(
-      pagedAccounts
-        .filter((pa: any) => isTestRecord(pa.accounts) || isTestRecord(pa.accounts?.customers))
-        .map((pa: any) => pa.id)
-    );
-
-    const pigmyIds = pagedAccounts.map((pa: any) => pa.id).filter(Boolean);
-    const { data: collections, error: cErr } =
-      pigmyIds.length > 0
-        ? await supabase
-            .from('pigmy_collections')
-            .select('id, pigmy_account_id, collection_date, amount, payment_mode, receipt_number')
-            .in('pigmy_account_id', pigmyIds)
-            .gte('collection_date', startDate)
-            .lte('collection_date', endDate)
-        : { data: [] as any[], error: null };
-
-    if (cErr) {
-      return NextResponse.json(
-        { success: false, message: cErr.message || 'Failed to load Pigmy collections' },
-        { status: 500, headers: NO_CACHE }
-      );
-    }
-
     const dailyTotals: Record<number, number> = {};
-    for (let d = 1; d <= lastDay; d++) dailyTotals[d] = 0;
-
     const collectionsByAccount = new Map<string, Record<number, number>>();
-    for (const col of collections || []) {
-      const day = Number(String(col.collection_date).split('-')[2]);
-      const amt = Number(col.amount || 0);
-      if (!collectionsByAccount.has(col.pigmy_account_id)) {
-        collectionsByAccount.set(col.pigmy_account_id, {});
+
+    if (includeMatrix) {
+      for (let d = 1; d <= lastDay; d++) dailyTotals[d] = 0;
+      const pigmyIds = pagedAccounts.map((pa: any) => pa.id).filter(Boolean);
+      if (pigmyIds.length > 0) {
+        const { data: collections, error: cErr } = await supabase
+          .from('pigmy_collections')
+          .select('id, pigmy_account_id, collection_date, amount')
+          .in('pigmy_account_id', pigmyIds)
+          .gte('collection_date', startDate)
+          .lte('collection_date', endDate);
+
+        if (cErr) {
+          return NextResponse.json(
+            { success: false, message: cErr.message || 'Failed to load Pigmy collections' },
+            { status: 500, headers: NO_CACHE }
+          );
+        }
+
+        for (const col of collections || []) {
+          const day = Number(String(col.collection_date).split('-')[2]);
+          const amt = Number(col.amount || 0);
+          if (!collectionsByAccount.has(col.pigmy_account_id)) {
+            collectionsByAccount.set(col.pigmy_account_id, {});
+          }
+          const map = collectionsByAccount.get(col.pigmy_account_id)!;
+          map[day] = roundInr((map[day] || 0) + amt);
+          dailyTotals[day] = roundInr((dailyTotals[day] || 0) + amt);
+        }
       }
-      const map = collectionsByAccount.get(col.pigmy_account_id)!;
-      map[day] = roundInr((map[day] || 0) + amt);
-      dailyTotals[day] = roundInr((dailyTotals[day] || 0) + amt);
     }
 
     let grandMonthTotal = 0;
     const matrix = pagedAccounts.map((pa: any, idx: number) => {
       const days = collectionsByAccount.get(pa.id) || {};
       const monthTotal = roundInr(Object.values(days).reduce((acc, v) => acc + v, 0));
-      const isTest = testPigmySet.has(pa.id);
       grandMonthTotal = roundInr(grandMonthTotal + monthTotal);
+      const isTest = isTestRecord(pa.accounts) || isTestRecord(pa.accounts?.customers);
       const cust = pa.accounts?.customers;
       return {
         slNo: from + idx + 1,
@@ -194,6 +201,7 @@ export async function GET(request: Request) {
         isTest,
         expectedDailyAmount: Number(pa.expected_daily_amount || 0),
         totalDeposited: Number(pa.total_deposited || 0),
+        collectedOnDate: collectedOnDateMap.get(pa.id) || 0,
         monthTotal,
         days
       };
@@ -203,9 +211,16 @@ export async function GET(request: Request) {
       {
         success: true,
         month: monthParam,
+        collectionDate: targetCollectionDate,
         daysInMonth: lastDay,
         places,
         mockModeEnabled: includeTest,
+        summary: {
+          totalAccounts,
+          pendingCount,
+          collectedCount,
+          collectedAmountOnDate
+        },
         matrix,
         dailyTotals,
         grandMonthTotal,
@@ -322,7 +337,6 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: colErr.message }, { status: 500, headers: NO_CACHE });
       }
 
-      // Update cumulative deposited total with strict optimistic concurrency retry & rollback on failure
       let updatedTotal: number | null = null;
       for (let attempt = 0; attempt < 10; attempt++) {
         const { data: pa } = await supabase
@@ -346,7 +360,6 @@ export async function POST(request: Request) {
       }
 
       if (updatedTotal === null) {
-        // Roll back collection insert so pigmy_collections and total_deposited never drift
         await supabase.from('pigmy_collections').delete().eq('id', col.id);
         return NextResponse.json(
           { success: false, message: 'High concurrent activity on this account. Please tap Collect again.' },

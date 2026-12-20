@@ -13,7 +13,9 @@ import {
   MapPin,
   WifiOff,
   RefreshCw,
-  Clock
+  Clock,
+  ListChecks,
+  Table2
 } from 'lucide-react';
 
 interface QueuedPigmyCollection {
@@ -27,7 +29,18 @@ interface QueuedPigmyCollection {
   queuedAt: string;
 }
 
+interface PigmySummary {
+  totalAccounts: number;
+  pendingCount: number;
+  collectedCount: number;
+  collectedAmountOnDate: number;
+}
+
 const OFFLINE_QUEUE_KEY = 'nbfc_pigmy_offline_queue';
+
+function getIstToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+}
 
 function readOfflineQueue(): QueuedPigmyCollection[] {
   if (typeof window === 'undefined') return [];
@@ -47,24 +60,29 @@ function writeOfflineQueue(items: QueuedPigmyCollection[]): void {
   } catch {}
 }
 
-function getIstToday(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
-}
-
 export default function PigmyPage() {
   const todayStr = getIstToday();
+  const [activeView, setActiveView] = useState<'queue' | 'statement'>('queue');
+
   const [month, setMonth] = useState(todayStr.slice(0, 7));
   const [collectionDate, setCollectionDate] = useState(todayStr);
   const [paymentMode, setPaymentMode] = useState<'CASH' | 'UPI'>('CASH');
   const [placeFilter, setPlaceFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
-  const [dateStatus, setDateStatus] = useState<'ALL' | 'PENDING_ON_DATE' | 'COLLECTED_ON_DATE'>('ALL');
+  const [statementFilter, setStatementFilter] = useState<'ALL' | 'COLLECTED_ON_DATE' | 'PENDING_ON_DATE'>('ALL');
 
   const [daysInMonth, setDaysInMonth] = useState(31);
   const [places, setPlaces] = useState<string[]>([]);
   const [matrix, setMatrix] = useState<any[]>([]);
   const [dailyTotals, setDailyTotals] = useState<Record<number, number>>({});
   const [grandMonthTotal, setGrandMonthTotal] = useState(0);
+  const [summary, setSummary] = useState<PigmySummary>({
+    totalAccounts: 0,
+    pendingCount: 0,
+    collectedCount: 0,
+    collectedAmountOnDate: 0
+  });
+
   const [loading, setLoading] = useState(true);
   const [collectingId, setCollectingId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -98,12 +116,14 @@ export default function PigmyPage() {
     abortRef.current = ctrl;
     setLoading(true);
     try {
+      const effectiveDateStatus = activeView === 'queue' ? 'PENDING_ON_DATE' : statementFilter;
       const qs = new URLSearchParams({
         month,
         page: String(targetPage),
         pageSize: '25',
         collectionDate,
-        dateStatus
+        dateStatus: effectiveDateStatus,
+        includeMatrix: activeView === 'statement' ? 'true' : 'false'
       });
       if (placeFilter && placeFilter !== 'ALL') qs.set('place', placeFilter);
       if (searchTerm.trim()) qs.set('search', searchTerm.trim());
@@ -117,9 +137,10 @@ export default function PigmyPage() {
         setMatrix(data.matrix || []);
         setDailyTotals(data.dailyTotals || {});
         setGrandMonthTotal(data.grandMonthTotal || 0);
+        if (data.summary) setSummary(data.summary);
         setPigmyPagination(data.pagination || null);
       } else {
-        setErrorMsg(data.message || `Failed to load Pigmy statement (HTTP ${res.status}).`);
+        setErrorMsg(data.message || `Failed to load Pigmy data (HTTP ${res.status}).`);
       }
     } catch (err: any) {
       if (err?.name !== 'AbortError') setErrorMsg('Network slow or offline. Check connection and retry.');
@@ -128,28 +149,7 @@ export default function PigmyPage() {
     }
   };
 
-  useEffect(() => {
-    const pending = readOfflineQueue();
-    setOfflineQueue(pending);
-    if (pending.length > 0 && typeof navigator !== 'undefined' && navigator.onLine) {
-      syncOfflineQueue();
-    }
-  }, []);
-
   loadPigmyRef.current = () => loadPigmy(pigmyPage);
-
-  useEffect(() => {
-    if (initialMountRef.current) {
-      initialMountRef.current = false;
-      loadPigmy(pigmyPage);
-      return;
-    }
-    const delay = searchTerm ? 250 : 0;
-    const timer = setTimeout(() => {
-      loadPigmy(pigmyPage);
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [month, pigmyPage, placeFilter, searchTerm, dateStatus, collectionDate]);
 
   const syncOfflineQueue = async () => {
     const current = readOfflineQueue();
@@ -183,7 +183,6 @@ export default function PigmyPage() {
         if (res.ok && data.success) {
           syncedCount++;
         } else if (res.status >= 400 && res.status < 500 && res.status !== 409) {
-          // Permanent validation error: surface and drop from queue
           setErrorMsg(`Offline item for ${item.memberName} (${item.collectionDate}) rejected: ${data.message}`);
         } else {
           remaining.push(item);
@@ -203,12 +202,28 @@ export default function PigmyPage() {
   };
 
   useEffect(() => {
-    const onOnline = () => {
+    const pending = readOfflineQueue();
+    setOfflineQueue(pending);
+    if (pending.length > 0 && typeof navigator !== 'undefined' && navigator.onLine) {
       syncOfflineQueue();
-    };
+    }
+    const onOnline = () => syncOfflineQueue();
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
   }, []);
+
+  useEffect(() => {
+    if (initialMountRef.current) {
+      initialMountRef.current = false;
+      loadPigmy(pigmyPage);
+      return;
+    }
+    const delay = searchTerm ? 250 : 0;
+    const timer = setTimeout(() => {
+      loadPigmy(pigmyPage);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [activeView, month, pigmyPage, placeFilter, searchTerm, statementFilter, collectionDate]);
 
   const submitCollection = async (opts: {
     pigmyAccountId: string;
@@ -253,6 +268,10 @@ export default function PigmyPage() {
       const data = await res.json();
       if (res.ok && data.success) {
         setToast(data.message);
+        // Immediately remove from Collect Queue view if collecting for active date
+        if (activeView === 'queue' && opts.targetDate === collectionDate) {
+          setMatrix((prev) => prev.filter((r) => r.pigmyAccountId !== opts.pigmyAccountId));
+        }
         await loadPigmy(pigmyPage);
         return true;
       } else if (res.status >= 500) {
@@ -261,8 +280,7 @@ export default function PigmyPage() {
         setErrorMsg(data.message || 'Failed to record collection.');
         return false;
       }
-    } catch (err: any) {
-      // Network drop / timeout / 5xx -> Queue safely in localStorage so zero data is lost
+    } catch {
       const queuedItem: QueuedPigmyCollection = {
         offlineClientId,
         pigmyAccountId: opts.pigmyAccountId,
@@ -276,7 +294,12 @@ export default function PigmyPage() {
       const updatedQueue = [queuedItem, ...readOfflineQueue()];
       writeOfflineQueue(updatedQueue);
       setOfflineQueue(updatedQueue);
-      setToast(`Network unstable: ₹${opts.amount} for ${opts.memberName} (${opts.targetDate}) saved to Offline Queue and will auto-sync.`);
+      if (activeView === 'queue' && opts.targetDate === collectionDate) {
+        setMatrix((prev) => prev.filter((r) => r.pigmyAccountId !== opts.pigmyAccountId));
+      }
+      setToast(
+        `Network unstable: ₹${opts.amount} for ${opts.memberName} (${opts.targetDate}) saved to Offline Queue and will auto-sync.`
+      );
       return true;
     } finally {
       clearTimeout(timer);
@@ -295,7 +318,7 @@ export default function PigmyPage() {
       r.monthTotal,
       ...dayHeaders.map((_, idx) => r.days[idx + 1] || 0)
     ]);
-    const footer = ['', 'Total Daily', '', '', grandMonthTotal, ...dayHeaders.map((_, idx) => dailyTotals[idx + 1] || 0)];
+    const footer = ['', 'Page Daily Total', '', '', grandMonthTotal, ...dayHeaders.map((_, idx) => dailyTotals[idx + 1] || 0)];
     const csv = [headers.join(','), ...rows.map((r) => r.join(',')), footer.join(',')].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -324,7 +347,6 @@ export default function PigmyPage() {
         </div>
       )}
 
-      {/* Offline Queue Banner (Zero Data Loss on Tier-2/3 Networks) */}
       {offlineQueue.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
           <div className="flex items-center gap-2.5 font-bold">
@@ -343,40 +365,76 @@ export default function PigmyPage() {
         </div>
       )}
 
-      {/* Page Header */}
-      <div className="flex flex-col justify-between gap-4 rounded-3xl border border-clay bg-sandstone-50 p-6 sm:flex-row sm:items-center">
+      {/* Header & View Switcher */}
+      <div className="flex flex-col justify-between gap-4 rounded-3xl border border-clay bg-sandstone-50 p-5 sm:p-6 lg:flex-row lg:items-center">
         <div>
           <h2 className="flex items-center gap-2 text-xl font-bold text-forest-900 sm:text-2xl">
             <CalendarDays className="h-6 w-6 text-terracotta-600" />
-            <span>Pigmy Daily Deposit &amp; Route Matrix</span>
+            <span>Pigmy Daily Deposit Collection</span>
           </h2>
           <p className="mt-1 text-xs text-forest-800/80">
-            Filter by place, search member, collect in 1 tap, or click any past date cell to backfill missed collections.
+            Collect today&apos;s pending route members in 1 tap, or switch to Statement &amp; 31-Day Matrix for full history &amp; backfill.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => {
-              setMonth(e.target.value);
+
+        {/* Two Purpose-Built Views */}
+        <div className="flex flex-wrap items-center gap-2 bg-sandstone-200/70 p-1.5 rounded-2xl border border-clay text-xs font-bold w-fit">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('queue');
               setPigmyPage(1);
             }}
-            className="rounded-xl border border-clay bg-white px-3 py-2 text-xs font-bold"
-          />
-          <button
-            onClick={exportCsv}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-forest-800 px-4 py-2 text-xs font-bold text-white hover:bg-forest-900 cursor-pointer"
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl transition-all cursor-pointer ${
+              activeView === 'queue' ? 'bg-forest-800 text-white shadow-xs' : 'text-forest-900 hover:bg-sandstone-100'
+            }`}
           >
-            <Download className="h-4 w-4" /> Export CSV
+            <ListChecks className="h-4 w-4" />
+            <span>Collect Queue ({summary.pendingCount})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('statement');
+              setPigmyPage(1);
+            }}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl transition-all cursor-pointer ${
+              activeView === 'statement' ? 'bg-forest-800 text-white shadow-xs' : 'text-forest-900 hover:bg-sandstone-100'
+            }`}
+          >
+            <Table2 className="h-4 w-4" />
+            <span>Collected &amp; 31-Day Statement ({summary.totalAccounts})</span>
           </button>
         </div>
       </div>
 
-      {/* Route, Date & Backfill Control Bar (Scales to 1,000+ Accounts) */}
+      {/* Progress Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 block">
+            Pending for {collectionDate}
+          </span>
+          <div className="text-xl font-bold text-amber-950 mt-1">{summary.pendingCount.toLocaleString('en-IN')} Members</div>
+        </div>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">
+            Collected on {collectionDate}
+          </span>
+          <div className="text-xl font-bold text-emerald-950 mt-1">
+            {summary.collectedCount.toLocaleString('en-IN')} Members • ₹{summary.collectedAmountOnDate.toLocaleString('en-IN')}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-clay bg-white p-4">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-forest-800 block">
+            Route / Filter Total
+          </span>
+          <div className="text-xl font-bold text-forest-900 mt-1">{summary.totalAccounts.toLocaleString('en-IN')} Accounts</div>
+        </div>
+      </div>
+
+      {/* Shared Route & Date Filter Bar */}
       <div className="rounded-3xl border border-clay bg-white p-4 shadow-xs space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-          {/* Search */}
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-forest-800/50 absolute left-3 top-2.5" />
             <input
@@ -391,7 +449,6 @@ export default function PigmyPage() {
             />
           </div>
 
-          {/* Place / Village / Taluk */}
           <div className="relative">
             <MapPin className="w-3.5 h-3.5 text-forest-800/50 absolute left-3 top-2.5" />
             <select
@@ -409,21 +466,6 @@ export default function PigmyPage() {
             </select>
           </div>
 
-          {/* Status on Collection Date */}
-          <select
-            value={dateStatus}
-            onChange={(e) => {
-              setDateStatus(e.target.value as any);
-              setPigmyPage(1);
-            }}
-            className="w-full px-3 py-2 rounded-xl border border-clay bg-sandstone-50 font-bold text-forest-900"
-          >
-            <option value="ALL">All Members</option>
-            <option value="PENDING_ON_DATE">Pending on {collectionDate}</option>
-            <option value="COLLECTED_ON_DATE">Collected on {collectionDate}</option>
-          </select>
-
-          {/* Collection / Backfill Date */}
           <div className="flex items-center gap-2">
             <span className="font-bold text-forest-800 shrink-0">Date:</span>
             <input
@@ -442,7 +484,6 @@ export default function PigmyPage() {
             />
           </div>
 
-          {/* Payment Mode */}
           <div className="flex items-center gap-2">
             <span className="font-bold text-forest-800 shrink-0">Mode:</span>
             <select
@@ -454,13 +495,38 @@ export default function PigmyPage() {
               <option value="UPI">UPI</option>
             </select>
           </div>
+
+          {activeView === 'statement' ? (
+            <select
+              value={statementFilter}
+              onChange={(e) => {
+                setStatementFilter(e.target.value as any);
+                setPigmyPage(1);
+              }}
+              className="w-full px-3 py-2 rounded-xl border border-clay bg-sandstone-50 font-bold text-forest-900"
+            >
+              <option value="ALL">All Members</option>
+              <option value="COLLECTED_ON_DATE">Collected on {collectionDate}</option>
+              <option value="PENDING_ON_DATE">Pending on {collectionDate}</option>
+            </select>
+          ) : (
+            <button
+              type="button"
+              onClick={() => loadPigmy(pigmyPage)}
+              disabled={loading}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-clay bg-sandstone-50 px-3 py-2 font-bold text-forest-900 hover:bg-sandstone-100 cursor-pointer"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh Queue</span>
+            </button>
+          )}
         </div>
 
         {isBackfillDate && (
           <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-950">
             <span className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-amber-700 shrink-0" />
-              <span>BACKFILL MODE ACTIVE: Collections tapped below will be recorded for <strong>{collectionDate}</strong> (past date).</span>
+              <span>BACKFILL MODE ACTIVE: Collections will be recorded for <strong>{collectionDate}</strong> (past date).</span>
             </span>
             <button
               type="button"
@@ -477,181 +543,288 @@ export default function PigmyPage() {
         )}
       </div>
 
-      {/* Unified Route Collection & 31-Day Matrix */}
-      <div className="overflow-hidden rounded-3xl border border-clay bg-white shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clay bg-sandstone-50 px-5 py-3 text-xs">
-          <span className="font-bold text-forest-900">
-            Showing {matrix.length} account(s) {pigmyPagination ? `of ${pigmyPagination.totalCount.toLocaleString('en-IN')}` : ''} • Tip: Click any day cell to backfill that date
-          </span>
-          <span className="font-mono font-bold text-forest-900">
-            Month Total: ₹{grandMonthTotal.toLocaleString('en-IN')}
-          </span>
-        </div>
+      {/* ============================================================ */}
+      {/* VIEW 1 (DEFAULT): CLEAN DAILY COLLECT QUEUE (NO 31-DAY WALL) */}
+      {/* ============================================================ */}
+      {activeView === 'queue' && (
+        <div className="overflow-hidden rounded-3xl border border-clay bg-white shadow-xs">
+          <div className="flex items-center justify-between border-b border-clay bg-sandstone-50 px-5 py-3 text-xs font-bold text-forest-900">
+            <span>
+              Pending Collection Queue for {collectionDate} ({matrix.length} shown)
+            </span>
+            <span className="text-forest-800/70 font-medium">Collected members auto-clear from this list</span>
+          </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-clay bg-sandstone-100 text-[11px] font-bold uppercase text-forest-900/80">
-                <th className="sticky left-0 z-10 bg-sandstone-100 px-3 py-3">Sl</th>
-                <th className="sticky left-8 z-10 bg-sandstone-100 px-3 py-3 min-w-[200px]">Member &amp; Place</th>
-                <th className="px-3 py-3 min-w-[190px] bg-emerald-50/70 text-emerald-950">
-                  {isBackfillDate ? `Backfill (${collectionDate})` : `Collect Today`}
-                </th>
-                {Array.from({ length: daysInMonth }, (_, i) => {
-                  const d = i + 1;
-                  const isSelectedDay = selectedDayNum === d;
-                  return (
-                    <th
-                      key={d}
-                      className={`px-2 py-3 text-center min-w-[42px] ${isSelectedDay ? 'bg-amber-100 text-amber-950' : ''}`}
-                    >
-                      {d}
-                    </th>
-                  );
-                })}
-                <th className="px-3 py-3 text-right font-bold bg-sandstone-200/70">Month Total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-clay/40">
-              {loading ? (
-                <tr>
-                  <td colSpan={daysInMonth + 4} className="p-8 text-center text-slate-500">
-                    Loading Pigmy matrix...
-                  </td>
+          {loading ? (
+            <div className="p-8 text-center text-xs text-slate-500">Loading pending route queue...</div>
+          ) : matrix.length === 0 ? (
+            <div className="p-10 text-center space-y-2">
+              <CheckCircle2 className="h-8 w-8 text-emerald-600 mx-auto" />
+              <p className="text-sm font-bold text-forest-900">
+                All pending collections completed for {collectionDate}!
+              </p>
+              <p className="text-xs text-slate-500">
+                Switch to &ldquo;Collected &amp; 31-Day Statement&rdquo; to review collected members, add a second payment, or backfill another date.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-clay/40">
+              {matrix.map((row) => {
+                const amtValue = customAmounts[row.pigmyAccountId] ?? row.expectedDailyAmount;
+                return (
+                  <div
+                    key={row.pigmyAccountId}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 hover:bg-sandstone-50/70 transition-colors"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-slate-400">#{row.slNo}</span>
+                        <span className="text-sm font-bold text-forest-900">{row.name}</span>
+                        {row.isTest && (
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 border border-amber-300">
+                            TEST SANDBOX
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-600 font-mono flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        <span>{row.accountNo}</span>
+                        <span>• {row.place}</span>
+                        {row.phone && <span>• {row.phone}</span>}
+                        <span className="font-bold text-forest-800">• Daily ₹{row.expectedDailyAmount}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="relative">
+                        <span className="absolute left-2.5 top-2 text-xs font-bold text-slate-500">₹</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={amtValue}
+                          onChange={(e) =>
+                            setCustomAmounts({ ...customAmounts, [row.pigmyAccountId]: Number(e.target.value) })
+                          }
+                          className="w-24 rounded-xl border border-clay bg-sandstone-50 pl-6 pr-2.5 py-2 text-xs font-bold text-forest-900"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={collectingId === row.pigmyAccountId}
+                        onClick={() =>
+                          submitCollection({
+                            pigmyAccountId: row.pigmyAccountId,
+                            memberName: row.name,
+                            accountNo: row.accountNo,
+                            targetDate: collectionDate,
+                            amount: amtValue,
+                            mode: paymentMode
+                          })
+                        }
+                        className={`rounded-xl px-4 py-2 text-xs font-bold text-white cursor-pointer disabled:opacity-50 ${
+                          isBackfillDate ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                        }`}
+                      >
+                        {collectingId === row.pigmyAccountId
+                          ? 'Saving...'
+                          : isBackfillDate
+                            ? `Backfill (${paymentMode})`
+                            : `Collect (${paymentMode})`}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <PaginationControls
+            pagination={pigmyPagination}
+            onPageChange={(next) => setPigmyPage(next)}
+            isLoading={loading}
+            itemLabel="pending accounts"
+          />
+        </div>
+      )}
+
+      {/* ============================================================ */}
+      {/* VIEW 2: COLLECTED & 31-DAY STATEMENT MATRIX                  */}
+      {/* ============================================================ */}
+      {activeView === 'statement' && (
+        <div className="overflow-hidden rounded-3xl border border-clay bg-white shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clay bg-sandstone-50 px-5 py-3 text-xs">
+            <span className="font-bold text-forest-900">
+              31-Day Monthly Statement ({month}) • Click any day cell to record/backfill
+            </span>
+            <div className="flex items-center gap-3">
+              <input
+                type="month"
+                value={month}
+                onChange={(e) => {
+                  setMonth(e.target.value);
+                  setPigmyPage(1);
+                }}
+                className="rounded-lg border border-clay bg-white px-2.5 py-1 text-xs font-bold"
+              />
+              <button
+                type="button"
+                onClick={exportCsv}
+                className="inline-flex items-center gap-1 rounded-lg bg-forest-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-forest-900 cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" /> Export CSV
+              </button>
+              <span className="font-mono font-bold text-forest-900">
+                Month Total: ₹{grandMonthTotal.toLocaleString('en-IN')}
+              </span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-clay bg-sandstone-100 text-[11px] font-bold uppercase text-forest-900/80">
+                  <th className="sticky left-0 z-10 bg-sandstone-100 px-3 py-3">Sl</th>
+                  <th className="sticky left-8 z-10 bg-sandstone-100 px-3 py-3 min-w-[200px]">Member &amp; Place</th>
+                  <th className="px-3 py-3 min-w-[160px] bg-emerald-50/70 text-emerald-950">
+                    On {collectionDate}
+                  </th>
+                  {Array.from({ length: daysInMonth }, (_, i) => {
+                    const d = i + 1;
+                    const isSelectedDay = selectedDayNum === d;
+                    return (
+                      <th
+                        key={d}
+                        className={`px-2 py-3 text-center min-w-[42px] ${isSelectedDay ? 'bg-amber-100 text-amber-950' : ''}`}
+                      >
+                        {d}
+                      </th>
+                    );
+                  })}
+                  <th className="px-3 py-3 text-right font-bold bg-sandstone-200/70">Month Total</th>
                 </tr>
-              ) : matrix.length === 0 ? (
-                <tr>
-                  <td colSpan={daysInMonth + 4} className="p-8 text-center text-slate-500">
-                    No Pigmy accounts match the selected place/date/search filters.
-                  </td>
-                </tr>
-              ) : (
-                matrix.map((row) => {
-                  const amtValue = customAmounts[row.pigmyAccountId] ?? row.expectedDailyAmount;
-                  const collectedOnSelected = selectedDayNum ? (row.days[selectedDayNum] || 0) : 0;
-                  return (
-                    <tr key={row.pigmyAccountId} className="hover:bg-sandstone-50/60">
-                      <td className="sticky left-0 z-10 bg-white px-3 py-2.5 font-mono text-slate-600">{row.slNo}</td>
-                      <td className="sticky left-8 z-10 bg-white px-3 py-2.5">
-                        <div className="font-bold text-forest-900 flex items-center gap-1.5">
-                          <span>{row.name}</span>
-                          {row.isTest && (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 border border-amber-300">
-                              TEST SANDBOX
+              </thead>
+              <tbody className="divide-y divide-clay/40">
+                {loading ? (
+                  <tr>
+                    <td colSpan={daysInMonth + 4} className="p-8 text-center text-slate-500">
+                      Loading 31-day statement...
+                    </td>
+                  </tr>
+                ) : matrix.length === 0 ? (
+                  <tr>
+                    <td colSpan={daysInMonth + 4} className="p-8 text-center text-slate-500">
+                      No Pigmy accounts match the selected filters.
+                    </td>
+                  </tr>
+                ) : (
+                  matrix.map((row) => {
+                    const amtValue = customAmounts[row.pigmyAccountId] ?? row.expectedDailyAmount;
+                    return (
+                      <tr key={row.pigmyAccountId} className="hover:bg-sandstone-50/60">
+                        <td className="sticky left-0 z-10 bg-white px-3 py-2.5 font-mono text-slate-600">{row.slNo}</td>
+                        <td className="sticky left-8 z-10 bg-white px-3 py-2.5">
+                          <div className="font-bold text-forest-900 flex items-center gap-1.5">
+                            <span>{row.name}</span>
+                            {row.isTest && (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 border border-amber-300">
+                                TEST SANDBOX
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono">
+                            {row.accountNo} • {row.place} • Daily ₹{row.expectedDailyAmount}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 bg-emerald-50/30">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-emerald-800">
+                              ₹{(row.collectedOnDate || 0).toLocaleString('en-IN')}
                             </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-slate-500 font-mono">
-                          {row.accountNo} • {row.place} • Daily ₹{row.expectedDailyAmount}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 bg-emerald-50/30">
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="number"
-                            min={1}
-                            value={amtValue}
-                            onChange={(e) =>
-                              setCustomAmounts({ ...customAmounts, [row.pigmyAccountId]: Number(e.target.value) })
-                            }
-                            className="w-20 rounded-lg border border-clay bg-white px-2 py-1.5 text-xs font-bold text-forest-900"
-                          />
-                          <button
-                            type="button"
-                            disabled={collectingId === row.pigmyAccountId}
-                            onClick={() =>
-                              submitCollection({
-                                pigmyAccountId: row.pigmyAccountId,
-                                memberName: row.name,
-                                accountNo: row.accountNo,
-                                targetDate: collectionDate,
-                                amount: amtValue,
-                                mode: paymentMode
-                              })
-                            }
-                            className={`rounded-lg px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer disabled:opacity-50 ${
-                              isBackfillDate
-                                ? 'bg-amber-600 hover:bg-amber-700'
-                                : 'bg-emerald-600 hover:bg-emerald-700'
-                            }`}
-                          >
-                            {collectingId === row.pigmyAccountId
-                              ? '...'
-                              : collectedOnSelected > 0
-                                ? '+ Add'
-                                : isBackfillDate
-                                  ? 'Backfill'
-                                  : 'Collect'}
-                          </button>
-                        </div>
-                      </td>
-                      {Array.from({ length: daysInMonth }, (_, i) => {
-                        const d = i + 1;
-                        const val = row.days[d] || 0;
-                        const cellDate = `${month}-${String(d).padStart(2, '0')}`;
-                        const isFuture = cellDate > todayStr;
-                        return (
-                          <td key={d} className="px-1 py-2 text-center font-mono">
                             <button
                               type="button"
-                              disabled={isFuture}
-                              title={isFuture ? 'Future date' : `Click to record/backfill for ${cellDate}`}
                               onClick={() =>
                                 setBackfillModal({
                                   pigmyAccountId: row.pigmyAccountId,
                                   memberName: row.name,
                                   accountNo: row.accountNo,
-                                  date: cellDate,
-                                  amount: row.expectedDailyAmount,
+                                  date: collectionDate,
+                                  amount: amtValue,
                                   mode: paymentMode
                                 })
                               }
-                              className={`w-full rounded px-1 py-1 text-[11px] transition-colors ${
-                                isFuture
-                                  ? 'text-slate-300 cursor-not-allowed'
-                                  : val > 0
-                                    ? 'font-bold text-forest-900 bg-emerald-50 hover:bg-emerald-100 cursor-pointer'
-                                    : 'text-slate-400 hover:bg-amber-50 hover:text-amber-900 cursor-pointer'
-                              }`}
+                              className="rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2 py-1 text-[10px] font-bold text-white cursor-pointer"
                             >
-                              {val > 0 ? val : '0'}
+                              + Add
                             </button>
-                          </td>
-                        );
-                      })}
-                      <td className="px-3 py-2.5 text-right font-mono font-bold bg-sandstone-50">
-                        ₹{row.monthTotal.toLocaleString('en-IN')}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2 border-clay bg-amber-50/70 font-mono font-bold text-forest-950">
-                <td className="sticky left-0 z-10 bg-amber-50 px-3 py-3" colSpan={3}>
-                  Page Daily Total
-                </td>
-                {Array.from({ length: daysInMonth }, (_, i) => (
-                  <td key={i + 1} className="px-2 py-3 text-center">
-                    {dailyTotals[i + 1] || 0}
+                          </div>
+                        </td>
+                        {Array.from({ length: daysInMonth }, (_, i) => {
+                          const d = i + 1;
+                          const val = row.days[d] || 0;
+                          const cellDate = `${month}-${String(d).padStart(2, '0')}`;
+                          const isFuture = cellDate > todayStr;
+                          return (
+                            <td key={d} className="px-1 py-2 text-center font-mono">
+                              <button
+                                type="button"
+                                disabled={isFuture}
+                                title={isFuture ? 'Future date' : `Click to record/backfill for ${cellDate}`}
+                                onClick={() =>
+                                  setBackfillModal({
+                                    pigmyAccountId: row.pigmyAccountId,
+                                    memberName: row.name,
+                                    accountNo: row.accountNo,
+                                    date: cellDate,
+                                    amount: row.expectedDailyAmount,
+                                    mode: paymentMode
+                                  })
+                                }
+                                className={`w-full rounded px-1 py-1 text-[11px] transition-colors ${
+                                  isFuture
+                                    ? 'text-slate-300 cursor-not-allowed'
+                                    : val > 0
+                                      ? 'font-bold text-forest-900 bg-emerald-50 hover:bg-emerald-100 cursor-pointer'
+                                      : 'text-slate-400 hover:bg-amber-50 hover:text-amber-900 cursor-pointer'
+                                }`}
+                              >
+                                {val > 0 ? val : '0'}
+                              </button>
+                            </td>
+                          );
+                        })}
+                        <td className="px-3 py-2.5 text-right font-mono font-bold bg-sandstone-50">
+                          ₹{row.monthTotal.toLocaleString('en-IN')}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-clay bg-amber-50/70 font-mono font-bold text-forest-950">
+                  <td className="sticky left-0 z-10 bg-amber-50 px-3 py-3" colSpan={3}>
+                    Page Daily Total
                   </td>
-                ))}
-                <td className="px-3 py-3 text-right bg-amber-100">₹{grandMonthTotal.toLocaleString('en-IN')}</td>
-              </tr>
-            </tfoot>
-          </table>
+                  {Array.from({ length: daysInMonth }, (_, i) => (
+                    <td key={i + 1} className="px-2 py-3 text-center">
+                      {dailyTotals[i + 1] || 0}
+                    </td>
+                  ))}
+                  <td className="px-3 py-3 text-right bg-amber-100">₹{grandMonthTotal.toLocaleString('en-IN')}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <PaginationControls
+            pagination={pigmyPagination}
+            onPageChange={(next) => setPigmyPage(next)}
+            isLoading={loading}
+            itemLabel="pigmy accounts"
+          />
         </div>
+      )}
 
-        <PaginationControls
-          pagination={pigmyPagination}
-          onPageChange={(next) => setPigmyPage(next)}
-          isLoading={loading}
-          itemLabel="pigmy accounts"
-        />
-      </div>
-
-      {/* Click-Cell Backfill / Record Modal */}
+      {/* Click-Cell / Add-Payment Backfill Modal */}
       {backfillModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-3xl border border-clay bg-white p-6 shadow-2xl space-y-4">
