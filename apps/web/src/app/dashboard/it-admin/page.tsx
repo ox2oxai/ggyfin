@@ -207,6 +207,7 @@ export default function SuperAdminItDashboard() {
   const [isRunningRegression, setIsRunningRegression] = useState(false);
   const [isPurgingResidue, setIsPurgingResidue] = useState(false);
   const [autoPurgeResidue, setAutoPurgeResidue] = useState(true);
+  const [isSeedingPigmy, setIsSeedingPigmy] = useState(false);
   const [expandedSuites, setExpandedSuites] = useState<{ [key: string]: boolean }>({});
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('ALL');
 
@@ -740,6 +741,23 @@ export default function SuperAdminItDashboard() {
       notifyError(`Regression suite error: ${err?.message || 'Server connection issue'}`);
     } finally {
       setIsRunningRegression(false);
+    }
+  };
+
+  const handleSeedPigmyMock = async () => {
+    setIsSeedingPigmy(true);
+    try {
+      const res = await fetch('/api/test-suite/pigmy-seed', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        notifySuccess(data.message || 'Seeded 2 isolated Pigmy mock test records.');
+      } else {
+        throw new Error(data.message || 'Pigmy mock seed failed');
+      }
+    } catch (err: any) {
+      notifyError('Pigmy mock seed error: ' + (err?.message || 'Connection error'));
+    } finally {
+      setIsSeedingPigmy(false);
     }
   };
 
@@ -3286,7 +3304,16 @@ export default function SuperAdminItDashboard() {
 
                 <button
                   type="button"
-                  disabled={isRunningRegression || isPurgingResidue}
+                  disabled={isRunningRegression || isPurgingResidue || isSeedingPigmy}
+                  onClick={handleSeedPigmyMock}
+                  className="px-4 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <span>{isSeedingPigmy ? 'Seeding...' : 'Seed 2 Pigmy Mock Records'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isRunningRegression || isPurgingResidue || isSeedingPigmy}
                   onClick={handlePurgeTestResidue}
                   className="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold rounded-xl text-xs flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                 >

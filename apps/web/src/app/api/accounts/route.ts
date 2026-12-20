@@ -29,10 +29,10 @@ async function getAccountStatusCounts(supabase: ReturnType<typeof getSupabaseAdm
     return cachedStatusCounts.value;
   }
   const [{ count: all }, { count: active }, { count: pendingApproval }, { count: closed }] = await Promise.all([
-    supabase.from('accounts').select('id', { count: 'estimated', head: true }),
-    supabase.from('accounts').select('id', { count: 'estimated', head: true }).eq('status', 'ACTIVE'),
-    supabase.from('accounts').select('id', { count: 'exact', head: true }).eq('status', 'PENDING_APPROVAL'),
-    supabase.from('accounts').select('id', { count: 'estimated', head: true }).eq('status', 'CLOSED')
+    supabase.from('accounts').select('id', { count: 'estimated', head: true }).not('account_number', 'like', 'TEST_%'),
+    supabase.from('accounts').select('id', { count: 'estimated', head: true }).eq('status', 'ACTIVE').not('account_number', 'like', 'TEST_%'),
+    supabase.from('accounts').select('id', { count: 'exact', head: true }).eq('status', 'PENDING_APPROVAL').not('account_number', 'like', 'TEST_%'),
+    supabase.from('accounts').select('id', { count: 'estimated', head: true }).eq('status', 'CLOSED').not('account_number', 'like', 'TEST_%')
   ]);
   const value = {
     all: all ?? 0,
@@ -86,6 +86,7 @@ export async function GET(request: Request) {
           disbursed_at
         )
       `, useKeyset ? undefined : { count: 'estimated' })
+      .not('account_number', 'like', 'TEST_%')
       .order('created_at', { ascending: false })
       .order('id', { ascending: false });
 

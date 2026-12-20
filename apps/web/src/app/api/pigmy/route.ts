@@ -6,7 +6,9 @@ import {
   CreatePigmyAccountSchema,
   RecordPigmyCollectionSchema,
   addMonthsClamped,
-  roundInr
+  roundInr,
+  isTestRecord,
+  TEST_RCPT_PREFIX
 } from '@nbfc/shared';
 
 export const dynamic = 'force-dynamic';
@@ -42,6 +44,7 @@ export async function GET(request: Request) {
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
     const { page, pageSize, from, to } = parsePaginationParams(request);
+    const includeTest = searchParams.get('includeTest') === 'true';
     const rawMonth = (searchParams.get('month') || '').trim();
     const monthParam = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth)
       ? rawMonth
@@ -64,7 +67,16 @@ export async function GET(request: Request) {
       );
     }
 
-    const pigmyIds = (pigmyAccounts || []).map((pa: any) => pa.id).filter(Boolean);
+    const visiblePigmyAccounts = (pigmyAccounts || []).filter((pa: any) => {
+      const isTest = isTestRecord(pa.accounts) || isTestRecord(pa.accounts?.customers);
+      return includeTest || !isTest;
+    });
+    const testPigmySet = new Set(
+      visiblePigmyAccounts
+        .filter((pa: any) => isTestRecord(pa.accounts) || isTestRecord(pa.accounts?.customers))
+        .map((pa: any) => pa.id)
+    );
+    const pigmyIds = visiblePigmyAccounts.map((pa: any) => pa.id).filter(Boolean);
     const { data: collections, error: cErr } = pigmyIds.length > 0
       ? await supabase
           .from('pigmy_collections')
@@ -94,14 +106,22 @@ export async function GET(request: Request) {
       }
       const map = collectionsByAccount.get(col.pigmy_account_id)!;
       map[day] = roundInr((map[day] || 0) + amt);
-      dailyTotals[day] = roundInr((dailyTotals[day] || 0) + amt);
+      if (!testPigmySet.has(col.pigmy_account_id) && !isTestRecord(col)) {
+        dailyTotals[day] = roundInr((dailyTotals[day] || 0) + amt);
+      }
     }
 
     let grandMonthTotal = 0;
-    const matrix = (pigmyAccounts || []).map((pa: any, idx: number) => {
+    let testMonthTotal = 0;
+    const matrix = visiblePigmyAccounts.map((pa: any, idx: number) => {
       const days = collectionsByAccount.get(pa.id) || {};
       const monthTotal = roundInr(Object.values(days).reduce((acc, v) => acc + v, 0));
-      grandMonthTotal = roundInr(grandMonthTotal + monthTotal);
+      const isTest = testPigmySet.has(pa.id);
+      if (isTest) {
+        testMonthTotal = roundInr(testMonthTotal + monthTotal);
+      } else {
+        grandMonthTotal = roundInr(grandMonthTotal + monthTotal);
+      }
       const cust = pa.accounts?.customers;
       return {
         slNo: from + idx + 1,
@@ -109,6 +129,7 @@ export async function GET(request: Request) {
         accountId: pa.account_id,
         accountNo: pa.accounts?.legacy_account_number || pa.accounts?.account_number || 'N/A',
         name: cust?.full_name || 'Member',
+        isTest,
         expectedDailyAmount: Number(pa.expected_daily_amount || 0),
         totalDeposited: Number(pa.total_deposited || 0),
         monthTotal,
@@ -124,8 +145,9 @@ export async function GET(request: Request) {
         matrix,
         dailyTotals,
         grandMonthTotal,
+        testMonthTotal,
         recentCollections: (collections || []).slice(0, 15),
-        pagination: buildPaginationMeta(page, pageSize, count ?? matrix.length)
+        pagination: buildPaginationMeta(page, pageSize, includeTest ? (count ?? matrix.length) : matrix.length)
       },
       { headers: NO_CACHE }
     );
@@ -180,7 +202,14 @@ export async function POST(request: Request) {
       const agentUuid = auth.session.userId;
 
       const p = parsed.data;
-      const receiptNumber = `PGM-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`;
+      const { data: targetPa } = await supabase
+        .from('pigmy_accounts')
+        .select('accounts ( account_number, legacy_account_number )')
+        .eq('id', p.pigmyAccountId)
+        .maybeSingle();
+      const isTestTarget = isTestRecord((targetPa as any)?.accounts);
+      const receiptPrefix = isTestTarget ? TEST_RCPT_PREFIX + 'PGM' : 'PGM';
+      const receiptNumber = receiptPrefix + '-' + Date.now() + '-' + Math.floor(Math.random() * 900 + 100);
 
       const { data: col, error: colErr } = await supabase
         .from('pigmy_collections')

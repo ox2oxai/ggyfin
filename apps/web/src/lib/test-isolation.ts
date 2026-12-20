@@ -36,6 +36,8 @@ export interface PurgeSummary {
     transactions: number;
     kycDocuments: number;
     cashReceipts: number;
+    pigmyAccounts: number;
+    pigmyCollections: number;
     auditLogs: number;
     localStorageItems: number;
   };
@@ -58,6 +60,8 @@ export async function purgeTestData(testRunId?: string): Promise<PurgeSummary> {
       transactions: 0,
       kycDocuments: 0,
       cashReceipts: 0,
+      pigmyAccounts: 0,
+      pigmyCollections: 0,
       auditLogs: 0,
       localStorageItems: 0
     },
@@ -139,6 +143,38 @@ export async function purgeTestData(testRunId?: string): Promise<PurgeSummary> {
       .select('id');
     summary.purgedCounts.cashReceipts = delRcpt?.length || 0;
 
+    // 6b. Delete Test Pigmy Collections & Pigmy Accounts
+    let testPigmyIds: string[] = [];
+    if (testAccIds.length > 0) {
+      const { data: testPigmyAccs } = await supabase
+        .from('pigmy_accounts')
+        .select('id')
+        .in('account_id', testAccIds);
+      testPigmyIds = (testPigmyAccs || []).map((pa: any) => pa.id);
+    }
+    if (testPigmyIds.length > 0) {
+      const { data: delPigmyCols } = await supabase
+        .from('pigmy_collections')
+        .delete()
+        .in('pigmy_account_id', testPigmyIds)
+        .select('id');
+      summary.purgedCounts.pigmyCollections += delPigmyCols?.length || 0;
+    }
+    const { data: delOrphanPigmyCols } = await supabase
+      .from('pigmy_collections')
+      .delete()
+      .like('receipt_number', TEST_RCPT_PREFIX + '%')
+      .select('id');
+    summary.purgedCounts.pigmyCollections += delOrphanPigmyCols?.length || 0;
+    if (testPigmyIds.length > 0) {
+      const { data: delPigmyAccs } = await supabase
+        .from('pigmy_accounts')
+        .delete()
+        .in('id', testPigmyIds)
+        .select('id');
+      summary.purgedCounts.pigmyAccounts = delPigmyAccs?.length || 0;
+    }
+
     // 7. Delete Test Accounts
     if (testAccIds.length > 0) {
       const { data: delAccs } = await supabase
@@ -175,6 +211,8 @@ export async function purgeTestData(testRunId?: string): Promise<PurgeSummary> {
       summary.purgedCounts.transactions +
       summary.purgedCounts.kycDocuments +
       summary.purgedCounts.cashReceipts +
+      summary.purgedCounts.pigmyAccounts +
+      summary.purgedCounts.pigmyCollections +
       summary.purgedCounts.auditLogs;
 
     summary.message = `Successfully purged ${totalPurged} test records across Core Banking tables with zero production impact.`;
