@@ -630,7 +630,7 @@ export default function PigmyPage() {
             <tfoot>
               <tr className="border-t-2 border-clay bg-amber-50/70 font-mono font-bold text-forest-950">
                 <td className="sticky left-0 z-10 bg-amber-50 px-3 py-3" colSpan={3}>
-                  Page Daily Total (Production)
+                  Page Daily Total
                 </td>
                 {Array.from({ length: daysInMonth }, (_, i) => (
                   <td key={i + 1} className="px-2 py-3 text-center">

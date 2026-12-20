@@ -173,22 +173,15 @@ export async function GET(request: Request) {
       }
       const map = collectionsByAccount.get(col.pigmy_account_id)!;
       map[day] = roundInr((map[day] || 0) + amt);
-      if (!testPigmySet.has(col.pigmy_account_id) && !isTestRecord(col)) {
-        dailyTotals[day] = roundInr((dailyTotals[day] || 0) + amt);
-      }
+      dailyTotals[day] = roundInr((dailyTotals[day] || 0) + amt);
     }
 
     let grandMonthTotal = 0;
-    let testMonthTotal = 0;
     const matrix = pagedAccounts.map((pa: any, idx: number) => {
       const days = collectionsByAccount.get(pa.id) || {};
       const monthTotal = roundInr(Object.values(days).reduce((acc, v) => acc + v, 0));
       const isTest = testPigmySet.has(pa.id);
-      if (isTest) {
-        testMonthTotal = roundInr(testMonthTotal + monthTotal);
-      } else {
-        grandMonthTotal = roundInr(grandMonthTotal + monthTotal);
-      }
+      grandMonthTotal = roundInr(grandMonthTotal + monthTotal);
       const cust = pa.accounts?.customers;
       return {
         slNo: from + idx + 1,
@@ -216,7 +209,6 @@ export async function GET(request: Request) {
         matrix,
         dailyTotals,
         grandMonthTotal,
-        testMonthTotal,
         pagination: buildPaginationMeta(page, pageSize, totalFiltered)
       },
       { headers: NO_CACHE }
