@@ -109,6 +109,7 @@ export default function PigmyPage() {
   const abortRef = useRef<AbortController | null>(null);
   const initialMountRef = useRef(true);
   const loadPigmyRef = useRef<() => void>(() => {});
+  const syncingRef = useRef(false);
 
   const loadPigmy = async (targetPage = pigmyPage) => {
     abortRef.current?.abort();
@@ -132,6 +133,11 @@ export default function PigmyPage() {
       const data = await res.json();
       if (ctrl.signal.aborted) return;
       if (res.ok && data.success) {
+        const rows = data.matrix || [];
+        if (rows.length === 0 && targetPage > 1 && data.pagination?.totalPages > 0) {
+          setPigmyPage(Math.max(1, data.pagination.totalPages));
+          return;
+        }
         setDaysInMonth(data.daysInMonth || 31);
         setPlaces(Array.isArray(data.places) ? data.places : []);
         setMatrix(data.matrix || []);
@@ -153,7 +159,8 @@ export default function PigmyPage() {
 
   const syncOfflineQueue = async () => {
     const current = readOfflineQueue();
-    if (current.length === 0 || isSyncingQueue) return;
+    if (current.length === 0 || syncingRef.current) return;
+    syncingRef.current = true;
     setIsSyncingQueue(true);
     setErrorMsg('');
     const remaining: QueuedPigmyCollection[] = [];
@@ -194,6 +201,7 @@ export default function PigmyPage() {
 
     writeOfflineQueue(remaining);
     setOfflineQueue(remaining);
+    syncingRef.current = false;
     setIsSyncingQueue(false);
     if (syncedCount > 0) {
       setToast(`Synced ${syncedCount} offline Pigmy collection(s) cleanly.`);
@@ -330,6 +338,10 @@ export default function PigmyPage() {
   };
 
   const isBackfillDate = collectionDate < todayStr;
+  const queuedIdsForDate = new Set(
+    offlineQueue.filter((q) => q.collectionDate === collectionDate).map((q) => q.pigmyAccountId)
+  );
+  const queueVisibleRows = matrix.filter((r) => !queuedIdsForDate.has(r.pigmyAccountId));
   const selectedDayNum = collectionDate.startsWith(month) ? Number(collectionDate.split('-')[2]) : null;
 
   return (
@@ -550,14 +562,14 @@ export default function PigmyPage() {
         <div className="overflow-hidden rounded-3xl border border-clay bg-white shadow-xs">
           <div className="flex items-center justify-between border-b border-clay bg-sandstone-50 px-5 py-3 text-xs font-bold text-forest-900">
             <span>
-              Pending Collection Queue for {collectionDate} ({matrix.length} shown)
+              Pending Collection Queue for {collectionDate} ({queueVisibleRows.length} shown)
             </span>
             <span className="text-forest-800/70 font-medium">Collected members auto-clear from this list</span>
           </div>
 
           {loading ? (
             <div className="p-8 text-center text-xs text-slate-500">Loading pending route queue...</div>
-          ) : matrix.length === 0 ? (
+          ) : queueVisibleRows.length === 0 ? (
             <div className="p-10 text-center space-y-2">
               <CheckCircle2 className="h-8 w-8 text-emerald-600 mx-auto" />
               <p className="text-sm font-bold text-forest-900">
@@ -569,7 +581,7 @@ export default function PigmyPage() {
             </div>
           ) : (
             <div className="divide-y divide-clay/40">
-              {matrix.map((row) => {
+              {queueVisibleRows.map((row) => {
                 const amtValue = customAmounts[row.pigmyAccountId] ?? row.expectedDailyAmount;
                 return (
                   <div

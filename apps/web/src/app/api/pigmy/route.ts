@@ -22,6 +22,21 @@ function getIstToday(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 }
 
+async function fetchAllRows<T = any>(
+  buildPageQuery: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>
+): Promise<{ data: T[]; error: any }> {
+  const all: T[] = [];
+  const CHUNK = 1000;
+  for (let offset = 0; offset < 50000; offset += CHUNK) {
+    const { data, error } = await buildPageQuery(offset, offset + CHUNK - 1);
+    if (error) return { data: all, error };
+    if (!data || data.length === 0) break;
+    all.push(...data);
+    if (data.length < CHUNK) break;
+  }
+  return { data: all, error: null };
+}
+
 /**
  * GET /api/pigmy?month=YYYY-MM&place=...&search=...&collectionDate=YYYY-MM-DD&dateStatus=PENDING_ON_DATE|COLLECTED_ON_DATE|ALL&includeMatrix=true|false
  */
@@ -58,16 +73,22 @@ export async function GET(request: Request) {
         .eq('action', 'PIGMY_MOCK_MODE_UPDATED')
         .order('created_at', { ascending: false })
         .limit(1),
-      supabase
-        .from('pigmy_accounts')
-        .select(
-          '*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone, village_taluk, district, address_line ) )'
-        )
-        .order('created_at', { ascending: true }),
-      supabase
-        .from('pigmy_collections')
-        .select('pigmy_account_id, amount')
-        .eq('collection_date', targetCollectionDate)
+      fetchAllRows((rFrom, rTo) =>
+        supabase
+          .from('pigmy_accounts')
+          .select(
+            '*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone, village_taluk, district, address_line ) )'
+          )
+          .order('created_at', { ascending: true })
+          .range(rFrom, rTo)
+      ),
+      fetchAllRows((rFrom, rTo) =>
+        supabase
+          .from('pigmy_collections')
+          .select('pigmy_account_id, amount')
+          .eq('collection_date', targetCollectionDate)
+          .range(rFrom, rTo)
+      )
     ]);
 
     if (pErr) {
