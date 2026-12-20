@@ -106,6 +106,15 @@ export default function FieldOfficerPage() {
   // Status
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [fieldError, setFieldError] = useState('');
+
+  React.useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const tab = (sp.get('tab') || '').toUpperCase();
+    if (tab === 'COLLECTIONS' || tab === 'TRACKER' || tab === 'ONBOARDING') setActiveSubTab(tab as any);
+    const acc = sp.get('account');
+    if (acc) setCollAccountNo(acc);
+  }, []);
 
   // Connectivity & Offline Sync State
   const [isOnline, setIsOnline] = useState<boolean>(true);
@@ -563,23 +572,24 @@ export default function FieldOfficerPage() {
     e.preventDefault();
     if (collSubmitting) return;
     if (!collAccountNo.trim()) {
-      alert('Please enter or select a valid 16-digit CBS Account Number.');
+      setFieldError('Please enter or select a valid 16-digit CBS Account Number.'); window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (collAmount <= 0) {
-      alert('Please enter a positive collection amount.');
+      setFieldError('Please enter a positive collection amount.'); window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     // Statutory Section 269ST cap on cash receipts
     if (collMode === 'CASH' && collAmount > 200000) {
-      alert('Statutory Violation: Cash receipts cannot exceed ₹2,00,000 under Section 269ST of the Income Tax Act.');
+      setFieldError('Statutory Violation: Cash receipts cannot exceed ₹2,00,000 under Section 269ST of the Income Tax Act.'); window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     if (collMode === 'UPI' && (!collUtr || collUtr.trim().length < 12)) {
-      alert('Statutory UPI Verification: Please enter the 12-digit bank UTR number for UPI collection.');
+      setFieldError('Statutory UPI Verification: Please enter the 12-digit bank UTR number for UPI collection.'); window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
+    setFieldError('');
     setCollSubmitting(true);
     let activeOfficer = officerSession.staffNumber || '202015';
 
@@ -614,6 +624,9 @@ export default function FieldOfficerPage() {
           amount: payload.amount,
           txnType: 'CREDIT',
           mode: payload.mode,
+          utrNumber: payload.utr,
+          isPendingCash: payload.mode === 'CASH',
+          remarks: `Doorstep rural collection by Staff #${payload.officerStaffNumber}. ${payload.notes || ''}`.trim(),
           notes: `Doorstep rural collection by Staff #${payload.officerStaffNumber}. ${payload.notes || ''}`.trim()
         })
       });
@@ -629,7 +642,7 @@ export default function FieldOfficerPage() {
         const errorMsg = data.message || `Server rejected collection (HTTP ${res.status})`;
         // If client error (4xx: account does not exist or validation error), surface to officer immediately
         if (res.status >= 400 && res.status < 500) {
-          alert(`Collection Error: ${errorMsg}\nPlease check the account number and amount.`);
+          setFieldError(`Collection Error: ${errorMsg} — Please check the account number and amount.`); window.scrollTo({ top: 0, behavior: 'smooth' });
           setCollSubmitting(false);
           return;
         }
@@ -642,7 +655,7 @@ export default function FieldOfficerPage() {
         setCollAmount(4607);
         setCollUtr('');
         setCollNotes('');
-        alert(`Server Error (${res.status}): ${errorMsg}.\nCollection receipt ${receipt.receiptNumber} safely saved offline.`);
+        setFieldError(`Server Error (${res.status}): ${errorMsg}. Collection receipt ${receipt.receiptNumber} safely saved offline.`);
         return;
       }
 
@@ -937,7 +950,7 @@ export default function FieldOfficerPage() {
                   {liveApplications.length > 0 && (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <span className="text-[11px] text-forest-900/80 font-semibold">Active Loans:</span>
-                      {liveApplications.slice(0, 3).map((acc) => (
+                      {liveApplications.filter((a) => a.status === 'ACTIVE').slice(0, 3).map((acc) => (
                         <button
                           key={acc.id}
                           type="button"
@@ -1140,6 +1153,7 @@ export default function FieldOfficerPage() {
 
       {activeSubTab === 'ONBOARDING' && (
         <>
+      {fieldError && (<div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-center justify-between"><span>{fieldError}</span><button type="button" onClick={() => setFieldError('')} aria-label="Dismiss error"><X className="w-4 h-4" /></button></div>)}
       {submitSuccess && (
         <div className="bg-emerald-50 border border-emerald-200 p-5 rounded-2xl flex items-start gap-3 text-xs text-emerald-900">
           <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
@@ -1537,7 +1551,7 @@ export default function FieldOfficerPage() {
               <input
                 type="number"
                 step="5000"
-                min="5000"
+                min="10000"
                 max={currentLoanConfig.maxAmount}
                 value={principalAmount}
                 onChange={(e) => setPrincipalAmount(Number(e.target.value))}

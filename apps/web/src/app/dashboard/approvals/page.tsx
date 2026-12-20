@@ -36,7 +36,7 @@ interface PendingApplication {
 export default function ApprovalsPage() {
   const [applications, setApplications] = useState<PendingApplication[]>([]);
   const [selectedAppId, setSelectedAppId] = useState<string>('');
-  const [remarks, setRemarks] = useState('KYC documents audited. Livelihood verification completed. Approved under dual-control Four-Eyes governance.');
+  const [remarks, setRemarks] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [currentChecker, setCurrentChecker] = useState('202012');
@@ -87,9 +87,14 @@ export default function ApprovalsPage() {
         } else {
           setSelectedAppId('');
         }
+      } else {
+        setErrorMessage(data.message || `Failed to load approval queue (HTTP ${res.status}).`);
       }
     } catch (err: any) {
-      if (err?.name !== 'AbortError') console.error('Failed to fetch pending applications:', err);
+      if (err?.name !== 'AbortError') {
+        console.error('Failed to fetch pending applications:', err);
+        setErrorMessage('Network error loading pending approvals. Please retry.');
+      }
     } finally {
       if (!ctrl.signal.aborted) setIsLoading(false);
     }
@@ -110,6 +115,7 @@ export default function ApprovalsPage() {
 
   const handleApprove = async () => {
     if (isProcessing || !activeApp || isSelfApproval) return;
+    if (!window.confirm(`Approve & issue CBS account for ${activeApp.customerName} (₹${activeApp.principalAmount.toLocaleString('en-IN')})?`)) return;
     setIsProcessing(true);
     setErrorMessage('');
 
@@ -150,6 +156,8 @@ export default function ApprovalsPage() {
 
   const handleReject = async () => {
     if (isProcessing || !activeApp) return;
+    if (!remarks.trim() || remarks.trim().length < 5) { setErrorMessage('Please enter clear inspection/rejection remarks (min 5 characters) before returning.'); return; }
+    if (!window.confirm(`Reject application for ${activeApp.customerName}?`)) return;
     setIsProcessing(true);
     setErrorMessage('');
 
@@ -263,7 +271,8 @@ export default function ApprovalsPage() {
         <div className="p-12 text-center text-xs text-forest-900/80 bg-sandstone-50 rounded-3xl border border-clay space-y-2">
           <CheckCircle className="w-8 h-8 text-emerald-600 mx-auto" />
           <p className="font-bold text-sm text-forest-900">Checker Authorization Queue is Clear</p>
-          <p>All micro-lending applications have been adjudicated. No pending approvals found.</p>
+          <p>{errorMessage ? 'Unable to load queue — check the error banner above.' : 'All micro-lending applications have been adjudicated. No pending approvals found.'}</p>
+          <button type="button" onClick={fetchPending} className="mt-2 rounded-xl border border-clay bg-white px-4 py-1.5 text-xs font-bold text-forest-900 hover:bg-sandstone-100">Refresh Queue</button>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -281,6 +290,7 @@ export default function ApprovalsPage() {
                   key={app.id}
                   onClick={() => {
                     setSelectedAppId(app.id);
+                    setRemarks('');
                     setErrorMessage('');
                   }}
                   className={`p-4 rounded-2xl border transition-all cursor-pointer ${

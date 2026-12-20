@@ -243,7 +243,7 @@ const ALL_TABS: NavTab[] = [
     group: 'Lending & Deposits',
     keywords: 'pigmy daily deposit collection matrix',
     icon: Briefcase,
-    roles: [UserRole.FIELD_OFFICER, UserRole.BRANCH_MANAGER, UserRole.SYSTEM_ADMIN]
+    roles: [UserRole.FIELD_OFFICER, UserRole.AUTHORIZER, UserRole.BRANCH_MANAGER, UserRole.SYSTEM_ADMIN]
   },
   {
     href: '/dashboard/print',
@@ -259,7 +259,7 @@ const ALL_TABS: NavTab[] = [
     group: 'Intelligence & Admin',
     keywords: 'reports aum npa sma intelligence',
     icon: ShieldCheck,
-    roles: [UserRole.SYSTEM_ADMIN]
+    roles: [UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
   },
   {
     href: '/dashboard/audit',
@@ -1287,8 +1287,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 onChange={(e) => setQuickJumpQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && quickJumpResults.length > 0) {
+                    const target = quickJumpResults[0];
                     setIsQuickJumpOpen(false);
-                    router.push(quickJumpResults[0].href);
+                    if (target.itAdminTab) {
+                      setActiveItAdminTab(target.itAdminTab);
+                      window.dispatchEvent(new CustomEvent('ggy_it_admin_tab', { detail: target.itAdminTab }));
+                    }
+                    router.push(target.href);
                   }
                 }}
                 className="flex-1 text-xs font-medium text-slate-900 placeholder:text-slate-600 focus:outline-hidden"

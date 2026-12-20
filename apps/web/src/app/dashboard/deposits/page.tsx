@@ -20,6 +20,36 @@ export default function DepositsPage() {
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [accountsList, setAccountsList] = useState<any[]>([]);
+  const [newDeposit, setNewDeposit] = useState({
+    kind: 'FD' as 'FD' | 'RD',
+    accountId: '',
+    amount: 50000,
+    roiPercent: 8.5,
+    tenureMonths: 12,
+    depositDate: new Date().toISOString().slice(0, 10),
+    isSeniorCitizen: false
+  });
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const acc = sp.get('account');
+    fetch('/api/accounts?page=1&pageSize=50').then((r) => r.json()).then((d) => {
+      if (d.success && Array.isArray(d.accounts)) {
+        setAccountsList(d.accounts);
+        if (acc) {
+          const match = d.accounts.find((a: any) => a.accountNumber === acc || a.id === acc);
+          if (match) {
+            setNewDeposit((prev) => ({ ...prev, accountId: match.id }));
+            setShowCreateModal(true);
+          }
+        }
+      }
+    }).catch(() => {});
+  }, []);
 
   // Live Calculator State
   const [calcPrincipal, setCalcPrincipal] = useState(50000);
@@ -46,11 +76,13 @@ export default function DepositsPage() {
       const res = await fetch(`/api/deposits?page=${targetPage}&pageSize=15`, { signal: ctrl.signal });
       const data = await res.json();
       if (ctrl.signal.aborted) return;
-      if (data.success) {
+      if (res.ok && data.success) {
         setFds(data.fixedDeposits || []);
         setRds(data.recurringDeposits || []);
         setFdPagination(data.fdPagination || null);
         setRdPagination(data.rdPagination || null);
+      } else {
+        setErrorMsg(data.message || 'Failed to load deposits.');
       }
     } catch (err: any) {
       if (err?.name !== 'AbortError') setErrorMsg('Failed to load Fixed & Recurring Deposits.');
@@ -63,8 +95,52 @@ export default function DepositsPage() {
     loadDeposits(fdPage, rdPage);
   }, [tab, fdPage, rdPage]);
 
+  const handleCreateDeposit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (creating) return;
+    setCreateError('');
+    if (!newDeposit.accountId) { setCreateError('Please select a member account.'); return; }
+    setCreating(true);
+    try {
+      const isFd = newDeposit.kind === 'FD';
+      const res = await fetch('/api/deposits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: isFd ? 'CREATE_FD' : 'CREATE_RD',
+          payload: isFd ? {
+            accountId: newDeposit.accountId,
+            principalAmount: Number(newDeposit.amount),
+            depositDate: newDeposit.depositDate,
+            tenureMonths: Number(newDeposit.tenureMonths),
+            roiPercent: Number(newDeposit.roiPercent),
+            isSeniorCitizen: newDeposit.isSeniorCitizen,
+            compoundingFrequency: 'QUARTERLY',
+            payoutMode: 'ON_MATURITY',
+            maturityInstruction: 'CREDIT_SAVINGS',
+            form15g15hSubmitted: false
+          } : {
+            accountId: newDeposit.accountId,
+            monthlyInstallment: Number(newDeposit.amount),
+            openingDate: newDeposit.depositDate,
+            tenureMonths: Number(newDeposit.tenureMonths),
+            roiPercent: Number(newDeposit.roiPercent),
+            dueDayOfMonth: Math.min(28, Math.max(1, Number(newDeposit.depositDate.slice(8, 10)) || 5))
+          }
+        })
+      });
+      const d = await res.json();
+      if (!res.ok || !d.success) { setCreateError(d.message || 'Failed to create deposit.'); return; }
+      setToast(d.message);
+      setShowCreateModal(false);
+      setTab(newDeposit.kind);
+      await loadDeposits();
+    } catch { setCreateError('Network error creating deposit.'); } finally { setCreating(false); }
+  };
+
   const handleCloseFd = async (fd: any) => {
     if (settlingId) return;
+    if (!window.confirm(`Settle & close FD ${fd.fd_receipt_number} for ₹${Number(fd.balance_payable || 0).toLocaleString('en-IN')}? This cannot be undone.`)) return;
     setErrorMsg('');
     setSettlingId(fd.id);
     const controller = new AbortController();
@@ -120,12 +196,13 @@ export default function DepositsPage() {
             Quarterly compounded maturity engine, Total Payable / Paid / Balance tracking, Form 15G/15H & Loan Lien-Lock enforcement.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => { setCreateError(''); setNewDeposit((p) => ({ ...p, kind: tab })); setShowCreateModal(true); }} className="rounded-xl bg-terracotta-500 px-4 py-2 text-xs font-bold text-white hover:bg-terracotta-600">+ Open FD / RD</button>
           <button onClick={() => setTab('FD')} className={`rounded-xl px-4 py-2 text-xs font-bold ${tab === 'FD' ? 'bg-forest-800 text-white' : 'border border-clay bg-white text-forest-900'}`}>
-            Fixed Deposits ({fds.length})
+            Fixed Deposits ({fdPagination?.totalCount ?? fds.length})
           </button>
           <button onClick={() => setTab('RD')} className={`rounded-xl px-4 py-2 text-xs font-bold ${tab === 'RD' ? 'bg-forest-800 text-white' : 'border border-clay bg-white text-forest-900'}`}>
-            Recurring Deposits ({rds.length})
+            Recurring Deposits ({rdPagination?.totalCount ?? rds.length})
           </button>
         </div>
       </div>
@@ -268,6 +345,26 @@ export default function DepositsPage() {
             </tbody>
           </table>
         )}
+{showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form onSubmit={handleCreateDeposit} className="w-full max-w-md space-y-4 rounded-3xl border border-clay bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-forest-900">Open Fixed / Recurring Deposit</h3>
+              <button type="button" onClick={() => setShowCreateModal(false)} aria-label="Close modal"><X className="h-5 w-5" /></button>
+            </div>
+            {createError && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{createError}</div>}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setNewDeposit({ ...newDeposit, kind: 'FD' })} className={`rounded-xl py-2 text-xs font-bold ${newDeposit.kind === 'FD' ? 'bg-forest-800 text-white' : 'border border-clay bg-sandstone-50'}`}>Fixed Deposit (FD)</button>
+              <button type="button" onClick={() => setNewDeposit({ ...newDeposit, kind: 'RD' })} className={`rounded-xl py-2 text-xs font-bold ${newDeposit.kind === 'RD' ? 'bg-forest-800 text-white' : 'border border-clay bg-sandstone-50'}`}>Recurring Deposit (RD)</button>
+            </div>
+            <div><label className="block text-xs font-bold mb-1">Member Account</label><select required value={newDeposit.accountId} onChange={(e) => setNewDeposit({ ...newDeposit, accountId: e.target.value })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs"><option value="">-- Select Account --</option>{accountsList.map((a) => (<option key={a.id} value={a.id}>{a.accountNumber} — {a.borrowerName}</option>))}</select></div>
+            <div className="grid grid-cols-2 gap-3"><div><label className="block text-xs font-bold mb-1">{newDeposit.kind === 'FD' ? 'Principal (₹)' : 'Monthly Inst. (₹)'}</label><input type="number" min={100} required value={newDeposit.amount} onChange={(e) => setNewDeposit({ ...newDeposit, amount: Number(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs font-mono" /></div><div><label className="block text-xs font-bold mb-1">Start Date</label><input type="date" required value={newDeposit.depositDate} onChange={(e) => setNewDeposit({ ...newDeposit, depositDate: e.target.value })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs" /></div></div>
+            <div className="grid grid-cols-2 gap-3"><div><label className="block text-xs font-bold mb-1">ROI (% p.a.)</label><input type="number" step="0.1" min={1} max={24} required value={newDeposit.roiPercent} onChange={(e) => setNewDeposit({ ...newDeposit, roiPercent: Number(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs font-mono" /></div><div><label className="block text-xs font-bold mb-1">Tenure (Months)</label><input type="number" min={3} max={120} required value={newDeposit.tenureMonths} onChange={(e) => setNewDeposit({ ...newDeposit, tenureMonths: Number(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs font-mono" /></div></div>
+            {newDeposit.kind === 'FD' && (<label className="flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={newDeposit.isSeniorCitizen} onChange={(e) => setNewDeposit({ ...newDeposit, isSeniorCitizen: e.target.checked })} />Senior Citizen (+0.5% p.a. bonus)</label>)}
+            <div className="flex justify-end gap-2"><button type="button" onClick={() => setShowCreateModal(false)} className="rounded-xl border border-clay px-4 py-2 text-xs font-bold">Cancel</button><button type="submit" disabled={creating} className="rounded-xl bg-forest-800 px-5 py-2 text-xs font-bold text-white disabled:opacity-50">{creating ? 'Saving...' : 'Create Deposit'}</button></div>
+          </form>
+        </div>
+      )}
         <PaginationControls
           pagination={tab === 'FD' ? fdPagination : rdPagination}
           onPageChange={(next) => (tab === 'FD' ? setFdPage(next) : setRdPage(next))}

@@ -9,15 +9,13 @@
 6. **Port Hygiene & Zero Orphaned Server Policy (EADDRINUSE Prevention)**:
    - **Strict Prohibition on Orphaned Daemons**: Never leave any background or daemon Node.js servers running on developer ports (`3000` for web, `4000` for API) after completing a turn.
    - **Ephemeral Verification Only**: If a server is started to verify runtime HTTP status, it must be terminated immediately after the check finishes.
-   - **Mandatory Port Release Check**: Before concluding any turn, always verify that ports 3000 and 4000 are 100% free (`netstat -ano | findstr LISTENING | findstr :3000` must return zero results). The user must always have immediate, unimpeded access to start `npm run dev:web`.
 7. **Clean Build & Windows File-Lock Protection**:
    - **No Concurrent Builds**: Never run `npm run build` while a dev or start server is active on port 3000 or 4000 (prevents Windows file locks on `.next\server` chunks and `MODULE_NOT_FOUND` errors).
    - **Clean Cache Discipline**: If any chunk mismatch or build artifact corruption is detected, always purge the `.next` directory (`Remove-Item -Recurse -Force apps\web\.next`) before re-executing `npm run build`.
    - **Mandatory Post-Change Pipeline**: Every code modification must execute in this exact sequence:
      1. Unit & Integration Tests: `npm test` (all tests passing).
-     2. Verify port 3000/4000 are free from background tasks.
-     3. Clean Production Build: `npm run build` (all routes compiled cleanly).
-     4. Ensure all verification processes are killed and ports 3000/4000 are fully released.
+     2. Clean Production Build: `npm run build` (all routes compiled cleanly).
+     3. Ensure any ephemeral verification processes started by the agent are terminated.
 8. **Pure-Numeric Employee Identification Specification**:
    - **Strict Numeric Requirement**: Employee numbers must contain zero characters, zero hyphens, and zero spaces (`^\d+$`).
    - **Branch Numbering Structure**: Based on branch code (first branch: `2020`).

@@ -144,3 +144,31 @@ export async function POST(request: Request) {
     );
   }
 }
+
+export async function DELETE(request: Request) {
+  try {
+    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
+    const { searchParams } = new URL(request.url);
+    const solId = String(searchParams.get('solId') || '').trim();
+    if (!solId) {
+      return NextResponse.json({ success: false, message: 'solId is required' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    if (solId === '2020') {
+      return NextResponse.json({ success: false, message: 'Primary branch SOL 2020 cannot be deleted' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const supabase = getSupabaseAdminClient();
+    const { error } = await supabase.from('branches').delete().eq('sol_id', solId);
+    if (error) {
+      return NextResponse.json({ success: false, message: error.message }, { status: 500, headers: NO_CACHE_HEADERS });
+    }
+    const { data: remaining } = await supabase.from('branches').select('*').order('sol_id', { ascending: true });
+    const branches = (remaining || []).map((b: any) => ({
+      id: b.id, solId: b.sol_id, branchCode: b.sol_id, name: b.name, type: b.type, address: b.address, manager: b.manager, phone: b.phone, email: b.email, operatingHours: b.operating_hours, isActive: b.is_active
+    }));
+    return NextResponse.json({ success: true, message: `Branch SOL ${solId} deleted`, branches }, { headers: NO_CACHE_HEADERS });
+  } catch (err: any) {
+    console.error('[API /api/branches] DELETE error:', err);
+    return NextResponse.json({ success: false, message: err.message || 'Internal server error' }, { status: 500, headers: NO_CACHE_HEADERS });
+  }
+}

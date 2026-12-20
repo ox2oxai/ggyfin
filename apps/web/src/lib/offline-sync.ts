@@ -400,6 +400,9 @@ export async function syncPendingQueue(
               amount: item.payload.amount,
               txnType: 'CREDIT',
               mode: item.payload.mode,
+              utrNumber: item.payload.utr || undefined,
+              isPendingCash: item.payload.mode === 'CASH',
+              remarks: `Offline rural collection receipt ${item.receiptNumber}. ${item.payload.notes || ''}`.trim(),
               notes: `Offline rural collection receipt ${item.receiptNumber}. ${item.payload.notes || ''}`.trim()
             })
           });

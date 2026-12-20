@@ -76,6 +76,8 @@ export async function GET(request: Request) {
         credit: isCredit ? Number(txn.amount) : 0,
         balanceAfter: Number(txn.balance_after),
         status: isPending ? 'PENDING_VERIFICATION' : 'SETTLED',
+        makerId: 'STAFF',
+        checkerId: isPending ? null : 'VERIFIED',
         remarks: txn.notes || ''
       };
     });

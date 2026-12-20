@@ -98,7 +98,7 @@ export default function PrintCenterPage() {
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
-    const qParam = sp.get('q') || '';
+    const qParam = sp.get('q') || sp.get('account') || '';
     const accountIdParam = sp.get('accountId') || '';
     const modeParam = (sp.get('mode') || '').toUpperCase();
     if (modeParam === 'PASSBOOK' || modeParam === 'RECEIPT') {
@@ -460,9 +460,12 @@ export default function PrintCenterPage() {
 
       {/* Printable Sheet Area */}
       <div id="print-sheet" className="pb-10">
-        {!selectedAccount && !loading ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center text-sm text-slate-500">
-            Search for a member account, FD receipt, or RD certificate above to preview and print.
+        {loading && !selectedAccount ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">Loading printable account &amp; deposit records...</div>
+        ) : !selectedAccount && !loading ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center text-sm text-slate-500 space-y-2">
+            <p>{searchQuery ? `No accounts matched "${searchQuery}".` : 'Search for a member account, FD receipt, or RD certificate above to preview and print.'}</p>
+            {searchQuery && <button type="button" onClick={() => { setSearchQuery(''); fetchPrintData({ q: '' }); }} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Clear Search</button>}
           </div>
         ) : selectedAccount && mode === 'RECEIPT' && activeInstrument ? (
           <InvestmentReceiptPrint

@@ -260,7 +260,7 @@ export default function ContactPage() {
 
           {/* Branch Cards Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {branches.map((branch) => (
+            {branches.filter((branch) => branch.isActive !== false).map((branch) => (
               <div
                 key={branch.branchCode}
                 className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between space-y-4 text-xs"

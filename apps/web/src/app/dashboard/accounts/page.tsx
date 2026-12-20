@@ -382,13 +382,14 @@ export default function AccountsPage() {
         setShowSuspendModal(false);
         setSuccessToast(`Account ${selectedAccount.accountNumber} has been SUSPENDED.`);
         setTimeout(() => setSuccessToast(''), 4000);
-      }
+      } else { alert(data.message || 'Failed to suspend account.'); }
     } catch (err) {
-      console.error(err);
+      console.error(err); alert('Network error suspending account.');
     }
   };
 
   const handleReactivate = async (acc: AccountRecord) => {
+    if (!window.confirm(`Reactivate suspended account ${acc.accountNumber} (${acc.borrowerName})?`)) return;
     try {
       const res = await fetch('/api/accounts', {
         method: 'POST',
@@ -410,9 +411,9 @@ export default function AccountsPage() {
         });
         setSuccessToast(`Account ${acc.accountNumber} has been REACTIVATED to Active status.`);
         setTimeout(() => setSuccessToast(''), 4000);
-      }
+      } else { alert(data.message || 'Failed to reactivate account.'); }
     } catch (err) {
-      console.error(err);
+      console.error(err); alert('Network error reactivating account.');
     }
   };
 
@@ -597,7 +598,7 @@ export default function AccountsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-clay/40 font-medium">
-              {filteredAccounts.length === 0 ? (
+              {isLoading && filteredAccounts.length === 0 ? (<tr><td colSpan={6} className="py-12 text-center text-xs text-slate-500">Loading accounts from CBS...</td></tr>) : filteredAccounts.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-500">
                     <Users className="w-10 h-10 text-slate-300 mx-auto mb-2" />
@@ -605,6 +606,7 @@ export default function AccountsPage() {
                     <p className="text-xs text-slate-600 max-w-md mx-auto mt-1">
                       Active borrower accounts will appear here once onboarded by Field Officers and sanctioned by Authorizers under NBFC guidelines.
                     </p>
+                    {(searchTerm || statusFilter !== 'ALL') && (<button type="button" onClick={() => { setSearchTerm(''); setStatusFilter('ALL'); }} className="mt-3 rounded-xl border border-clay bg-white px-3.5 py-1.5 text-xs font-bold text-forest-900 hover:bg-sandstone-100">Clear Filters</button>)}
                   </td>
                 </tr>
               ) : (

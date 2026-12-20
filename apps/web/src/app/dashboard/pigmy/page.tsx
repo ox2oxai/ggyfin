@@ -115,6 +115,7 @@ export default function PigmyPage() {
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    setErrorMsg('');
     setLoading(true);
     try {
       const effectiveDateStatus = activeView === 'queue' ? 'PENDING_ON_DATE' : statementFilter;
@@ -212,6 +213,9 @@ export default function PigmyPage() {
   };
 
   useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const accParam = sp.get('account');
+    if (accParam) { setSearchTerm(accParam); setActiveView('statement'); }
     const pending = readOfflineQueue();
     setOfflineQueue(pending);
     if (pending.length > 0 && typeof navigator !== 'undefined' && navigator.onLine) {

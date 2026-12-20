@@ -340,6 +340,7 @@ export default function AuditForensicPage() {
               onChange={(e) => { setEndDate(e.target.value); setPage(1); }}
               className="px-2.5 py-1 bg-sandstone-50 border border-clay rounded-lg text-xs text-forest-900"
             />
+            {startDate && endDate && startDate > endDate && (<span className="text-red-600 font-bold">From date cannot be after To date.</span>)}
             {(category !== 'ALL' || search || startDate || endDate) && (
               <button
                 onClick={resetFilters}
@@ -487,7 +488,7 @@ export default function AuditForensicPage() {
       </div>
 
       {/* Pagination Footer */}
-      {pagination && pagination.totalPages > 1 && (
+      {pagination && pagination.totalCount > 0 && (
         <div className="flex items-center justify-between bg-white px-4 py-3 rounded-2xl border border-clay text-xs">
           <span className="text-forest-800/80 font-medium">
             Showing page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong> ({pagination.totalCount.toLocaleString('en-IN')} matching records)

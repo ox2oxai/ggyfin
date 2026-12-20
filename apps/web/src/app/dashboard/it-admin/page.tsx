@@ -36,6 +36,7 @@ import {
   getBranchesSync,
   getBranchesAsync,
   saveBranches,
+  deleteBranch,
   DEFAULT_INSTITUTION_CONFIG,
   DEFAULT_CREDIT_SCHEMES,
   DEFAULT_BRANCHES
@@ -71,6 +72,8 @@ import {
   Copy,
   X,
   Edit3,
+  Eye,
+  EyeOff,
   BadgeCheck,
   Upload,
   Image as ImageIcon,
@@ -938,6 +941,49 @@ export default function SuperAdminItDashboard() {
     } catch {
       notifyError('Failed to save branch. Please retry.');
     }
+  };
+
+  const handleToggleBranchVisibility = async (branch: BranchRecord) => {
+    if (branch.branchCode === '2020') return;
+    try {
+      const nextActive = branch.isActive === false;
+      const updatedList = branchesList.map((b) => (b.branchCode === branch.branchCode ? { ...b, isActive: nextActive } : b));
+      setBranchesList(updatedList);
+      await saveBranches(updatedList);
+      appendAuditEvent({
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'BRANCH_VISIBILITY_UPDATED',
+        actorStaffNumber: activeSession?.staffNumber || '202010',
+        actorUsername: activeSession?.username || 'it_superadmin',
+        actorRole: 'SUPER_ADMIN_IT',
+        target: `Branch ${branch.branchCode}`,
+        details: `Branch ${branch.branchCode} (${branch.name}) marked as ${nextActive ? 'Operational' : 'Hidden'}.`
+      });
+      notifySuccess(`Branch SOL ${branch.branchCode} is now ${nextActive ? 'Operational' : 'Hidden'}.`);
+    } catch {
+      notifyError('Failed to update branch visibility.');
+    }
+  };
+
+  const handleDeleteBranch = async (branch: BranchRecord) => {
+    if (branch.branchCode === '2020') return;
+    if (!window.confirm(`Delete branch SOL ${branch.branchCode} (${branch.name})? You can re-add it later if needed, or use Hide to keep its details.`)) return;
+    const res = await deleteBranch(branch.branchCode);
+    if (!res.success) {
+      notifyError(res.message || 'Failed to delete branch.');
+      return;
+    }
+    setBranchesList(res.branches || branchesList.filter((b) => b.branchCode !== branch.branchCode));
+    appendAuditEvent({
+      category: 'INTENDED_ADMIN_UPDATE',
+      action: 'BRANCH_DELETED',
+      actorStaffNumber: activeSession?.staffNumber || '202010',
+      actorUsername: activeSession?.username || 'it_superadmin',
+      actorRole: 'SUPER_ADMIN_IT',
+      target: `Branch ${branch.branchCode}`,
+      details: `Branch SOL ${branch.branchCode} (${branch.name}) deleted.`
+    });
+    notifySuccess(`Branch SOL ${branch.branchCode} deleted.`);
   };
 
   // Credit Schemes Handlers
@@ -2141,13 +2187,37 @@ export default function SuperAdminItDashboard() {
                         <span className="font-mono text-[11px] font-bold bg-orange-100 text-orange-900 px-2.5 py-0.5 rounded-full border border-orange-200">
                           SOL {branch.branchCode}
                         </span>
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${branch.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
-                          {branch.isActive ? 'Operational' : 'Inactive'}
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${branch.isActive !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                          {branch.isActive !== false ? 'Operational' : 'Hidden'}
                         </span>
+                        {branch.branchCode === '2020' && (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">Primary</span>
+                        )}
                       </div>
                       <h5 className="text-sm font-bold text-slate-900 mt-1.5">{branch.name}</h5>
                       <p className="text-[11px] text-slate-500 font-semibold">{branch.type}</p>
                     </div>
+<div className="flex items-center gap-1">
+                    {branch.branchCode !== '2020' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBranchVisibility(branch)}
+                          className="p-2 hover:bg-white rounded-xl text-slate-600 hover:text-slate-900 border border-transparent hover:border-slate-200 transition-all cursor-pointer shadow-2xs"
+                          title={branch.isActive !== false ? 'Hide Branch' : 'Show Branch'}
+                        >
+                          {branch.isActive !== false ? <EyeOff className="w-4 h-4 text-amber-600" /> : <Eye className="w-4 h-4 text-emerald-600" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBranch(branch)}
+                          className="p-2 hover:bg-white rounded-xl text-slate-600 hover:text-red-700 border border-transparent hover:border-red-200 transition-all cursor-pointer shadow-2xs"
+                          title="Delete Branch"
+                        >
+                          <Trash2 className="w-4 h-4 text-red-600" />
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -2159,6 +2229,7 @@ export default function SuperAdminItDashboard() {
                     >
                       <Edit3 className="w-4 h-4 text-orange-600" />
                     </button>
+                    </div>
                   </div>
 
                   <div className="text-xs text-slate-600 space-y-1.5 font-medium pt-2 border-t border-slate-200/60">

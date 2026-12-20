@@ -359,3 +359,23 @@ export async function saveBranches(branches: BranchRecord[]): Promise<void> {
     window.dispatchEvent(new Event('nbfc_branches_updated'));
   }
 }
+
+export async function deleteBranch(solId: string): Promise<{ success: boolean; message?: string; branches?: BranchRecord[] }> {
+  branchesCache = null;
+  if (typeof window === 'undefined') return { success: false, message: 'Client only' };
+  try {
+    const res = await fetch(`/api/branches?solId=${encodeURIComponent(solId)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      return { success: false, message: data.message || 'Failed to delete branch' };
+    }
+    if (Array.isArray(data.branches)) {
+      try { localStorage.setItem('nbfc_branches', JSON.stringify(data.branches)); } catch {}
+    }
+    branchesCache = null;
+    window.dispatchEvent(new Event('nbfc_branches_updated'));
+    return { success: true, branches: data.branches };
+  } catch (err: any) {
+    return { success: false, message: err?.message || 'Network error deleting branch' };
+  }
+}

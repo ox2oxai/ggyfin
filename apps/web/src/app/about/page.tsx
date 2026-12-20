@@ -230,7 +230,7 @@ export default function AboutPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {branches.map((b) => (
+            {branches.filter((b) => b.isActive !== false).map((b) => (
               <div key={b.branchCode} className="bg-slate-50 p-6 rounded-3xl border border-slate-200 shadow-xs flex flex-col justify-between h-full space-y-3">
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 text-orange-700 font-bold text-xs">

@@ -59,6 +59,8 @@ export default function AnalyticsPage() {
 
   // Live Supabase Analytics State
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
+  const [loadingSummary, setLoadingSummary] = useState(true);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
   const [buckets, setBuckets] = useState<OverdueBucket[]>([]);
 
 
@@ -67,12 +69,17 @@ export default function AnalyticsPage() {
       try {
         const res = await fetch('/api/analytics/summary');
         const data = await res.json();
-        if (data.success && data.summary) {
+        if (res.ok && data.success && data.summary) {
           setSummary(data.summary);
           if (Array.isArray(data.buckets)) setBuckets(data.buckets);
+        } else {
+          setSummaryError(data.message || 'Unable to load live analytics summary.');
         }
       } catch (err) {
         console.error('Failed to load live analytics:', err);
+        setSummaryError('Network error loading live analytics.');
+      } finally {
+        setLoadingSummary(false);
       }
     };
     fetchAnalytics();
@@ -196,6 +203,8 @@ export default function AnalyticsPage() {
         </div>
       )}
 
+      {summaryError && (<div className="p-4 rounded-2xl border border-amber-300 bg-amber-50 text-xs font-bold text-amber-900">{summaryError} — displaying reference figures until live sync succeeds.</div>)}
+      {loadingSummary && (<div className="p-3 rounded-2xl border border-clay bg-sandstone-50 text-xs text-forest-800">Loading live portfolio metrics...</div>)}
       {exportError && (
         <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-center justify-between gap-2 shadow-xs">
           <div className="flex items-center gap-2">

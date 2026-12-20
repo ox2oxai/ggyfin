@@ -105,8 +105,9 @@ export default function StaffWorkspacePage() {
   // Dynamic calculations from live data
   const unverifiedCashTxns = ledgerTxns.filter((t) => t.status === 'PENDING_VERIFICATION');
   const unverifiedCashTotal = unverifiedCashTxns.reduce((sum, t) => sum + (t.credit || 0), 0);
+  const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   const totalCollectedToday = ledgerTxns
-    .filter((t) => t.status === 'SETTLED' && (t.type === 'UPI_REPAYMENT' || t.type === 'CASH_COLLECTION'))
+    .filter((t) => t.status === 'SETTLED' && (t.type === 'UPI_REPAYMENT' || t.type === 'CASH_COLLECTION') && (!t.timestamp || String(t.timestamp).slice(0, 10) === todayIst))
     .reduce((sum, t) => sum + (t.credit || 0), 0);
   const activeLoans = liveAccounts.filter((a) => a.status === 'ACTIVE');
 
@@ -228,7 +229,7 @@ export default function StaffWorkspacePage() {
                       <p className="text-[11px] text-forest-900/85 mt-1">{loan.taluk} • Outstanding Balance: ₹{loan.balance?.toLocaleString('en-IN')}</p>
                     </div>
                     <Link
-                      href="/dashboard/field"
+                      href={'/dashboard/field?tab=COLLECTIONS&account=' + encodeURIComponent(loan.accountNumber || '')}
                       className="px-3 py-1.5 bg-saffron-500 hover:bg-saffron-600 text-white rounded-lg text-xs font-bold transition-all shrink-0"
                     >
                       Start Visit & UPI QR
@@ -264,7 +265,7 @@ export default function StaffWorkspacePage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl border border-clay p-6 shadow-xs flex justify-between items-center">
+          <div className="bg-white rounded-3xl border border-clay p-6 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
               <h3 className="font-bold text-sm text-forest-900">
                 {pendingApps.length > 0 ? 'Immediate Action Required' : 'Approvals Queue Clear'}
@@ -310,7 +311,7 @@ export default function StaffWorkspacePage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl border border-clay p-6 shadow-xs flex justify-between items-center">
+          <div className="bg-white rounded-3xl border border-clay p-6 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
               <h3 className="font-bold text-sm text-forest-900">Dual-Control Cash Sign-off</h3>
               <p className="text-xs text-forest-900/85 mt-0.5">
@@ -320,7 +321,7 @@ export default function StaffWorkspacePage() {
               </p>
             </div>
             <Link
-              href="/dashboard/transactions"
+              href={unverifiedCashTxns[0]?.referenceId ? '/dashboard/transactions?account=' + encodeURIComponent(unverifiedCashTxns[0].accountNumber || unverifiedCashTxns[0].referenceId) : '/dashboard/transactions'}
               className="px-4 py-2.5 bg-forest-800 hover:bg-forest-900 text-white rounded-xl text-xs font-bold"
             >
               Verify & Credit Cash &rarr;
@@ -351,7 +352,7 @@ export default function StaffWorkspacePage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl border border-clay p-6 shadow-xs flex justify-between items-center">
+          <div className="bg-white rounded-3xl border border-clay p-6 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
               <h3 className="font-bold text-sm text-forest-900">Executive Portfolio Analytics & Core Banking Setup</h3>
               <p className="text-xs text-forest-900/85 mt-0.5">Inspect taluk concentration risk, female borrower ratio, or configure the 16-digit CBS account scheme.</p>

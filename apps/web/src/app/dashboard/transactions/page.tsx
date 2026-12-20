@@ -55,6 +55,17 @@ export default function TransactionsPage() {
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [liveAccounts, setLiveAccounts] = useState<Array<{ accountNumber: string; borrowerName: string; customerId: string; balance: number }>>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  React.useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const acc = sp.get('account');
+    if (acc) {
+      setSearchTerm(acc);
+      setUpiForm((prev) => ({ ...prev, accountNumber: acc }));
+      setCashForm((prev) => ({ ...prev, accountNumber: acc }));
+    }
+  }, []);
 
   const [activeTab, setActiveTab] = useState<'LEDGER' | 'UPI_SIM' | 'CASH_ENTRY' | 'NACH_CLEARING'>('LEDGER');
   const [searchTerm, setSearchTerm] = useState('');
@@ -136,7 +147,7 @@ export default function TransactionsPage() {
         setLiveAccounts(dataAcc.accounts);
       }
     } catch (err: any) {
-      if (err?.name !== 'AbortError') console.error('Failed to fetch transactions/accounts:', err);
+      if (err?.name !== 'AbortError') { console.error('Failed to fetch transactions/accounts:', err); setErrorMsg('Unable to load ledger data. Please retry.'); }
     } finally {
       if (!ctrl.signal.aborted) setIsLoading(false);
     }
@@ -448,6 +459,7 @@ export default function TransactionsPage() {
   return (
     <div className="space-y-6">
       {/* Toast */}
+      {errorMsg && (<div className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-2xl flex items-center justify-between text-xs font-bold shadow-xs"><div className="flex items-center gap-2"><AlertCircle className="w-4 h-4 text-red-600" /><span>{errorMsg}</span></div><button type="button" onClick={() => setErrorMsg('')} aria-label="Dismiss error"><X className="w-4 h-4" /></button></div>)}
       {toastMsg && (
         <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl flex items-center justify-between text-xs font-bold shadow-md animate-fade-in">
           <div className="flex items-center gap-2">
@@ -584,7 +596,7 @@ export default function TransactionsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-clay/40 font-medium">
-                  {filteredLedger.length === 0 ? (
+                  {isLoading && filteredLedger.length === 0 ? (<tr><td colSpan={9} className="py-16 text-center text-xs text-forest-800">Loading ledger transactions...</td></tr>) : filteredLedger.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="py-16 text-center text-forest-900/80">
                         <div className="flex flex-col items-center justify-center gap-2">
@@ -677,10 +689,7 @@ export default function TransactionsPage() {
             </div>
             <PaginationControls
               pagination={txnPagination}
-              onPageChange={(next) => {
-                setTxnPage(next);
-                fetchData(next);
-              }}
+              onPageChange={(next) => setTxnPage(next)}
               isLoading={isLoading}
               itemLabel="transactions"
             />
@@ -862,9 +871,7 @@ export default function TransactionsPage() {
                 <label className="block font-bold text-forest-900 mb-1">Cash Collected Amount (₹)</label>
                 <input
                   type="number"
-                  min={100}
-                  max={50000}
-                  step={100}
+                  min={1} max={200000}
                   value={cashForm.amount}
                   onChange={(e) => setCashForm({ ...cashForm, amount: Number(e.target.value) })}
                   className="w-full px-3 py-2 bg-sandstone-100 border border-clay rounded-xl text-forest-900 font-mono"
