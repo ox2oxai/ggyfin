@@ -317,3 +317,18 @@ curl -X POST http://localhost:4000/api/v1/accounts/<ACCOUNT_UUID>/close \
 * Generates official digital **No-Dues Certificate reference (`NOC-GGY-YYYY-XXXXXX`)**.
 * Releases all customer liabilities and triggers automated closure notification.
 * Preserves complete historical audit trail in `audit_logs` and `transactions` for RBI inspections.
+
+
+---
+
+## Operational Nuances, Audit Separation & 100k–1M+ Scale Notes
+
+1. **Audit Trail Separation & RBAC**:
+   * The **Audit & Forensic Trail** lives at `/dashboard/audit` (separate from `/dashboard/analytics`) and is restricted strictly to **`SYSTEM_ADMIN`** and **`SUPER_ADMIN_IT`**.
+   * Every event supports expandable **`payload_before` → `payload_after`** JSON diff inspection, date-range filtering, and CSV forensic export.
+2. **Maker-Checker Persistence (`makerUserId`)**:
+   * `accounts.maker_user_id` is persisted on loan creation and checked first for RBI Four-Eyes dual-control on `/approve`, `/reject`, `/suspend`, `/reactivate`, and `/close` (which also enforces `current_balance <= 0.00` in SQL `WHERE` and returns `409 Conflict` on concurrent status races).
+3. **100k–1M+ Scale Migration**:
+   * Apply [apps/api/drizzle/0001_scale_100k_1m_accounts.sql](apps/api/drizzle/0001_scale_100k_1m_accounts.sql) in Supabase SQL Editor to enable `pg_trgm` GIN search indexes, `(created_at DESC)` sorting indexes, and `cbs_cif_seq` / `cbs_account_seq` sequences.
+4. **Technical Docs & Specs Portal**:
+   * Available exclusively to **`SUPER_ADMIN_IT`** at `/dashboard/docs` (backed by `/api/admin/docs`).

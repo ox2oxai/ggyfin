@@ -43,6 +43,7 @@ import {
   Layers,
   Activity,
   TrendingUp,
+  BookOpen,
   FlaskConical
 } from 'lucide-react';
 import { getWorkspaceRouteForRole } from '../../lib/staff';
@@ -169,6 +170,14 @@ const ALL_TABS: NavTab[] = [
     group: 'Systems & Audit',
     keywords: 'tests regression purge isolation',
     icon: FlaskConical,
+    roles: [UserRole.SUPER_ADMIN_IT]
+  },
+  {
+    href: '/dashboard/docs',
+    label: 'Technical Docs & Specs',
+    group: 'Systems & Audit',
+    keywords: 'docs architecture rbac spec runbook migration dfd',
+    icon: BookOpen,
     roles: [UserRole.SUPER_ADMIN_IT]
   },
   {

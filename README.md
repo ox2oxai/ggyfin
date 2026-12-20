@@ -144,3 +144,34 @@ GGY Finance is engineered for seamless cloud hosting on Supabase:
 * **UIDAI Aadhaar Regulations**: Strictly enforces client-side and server-side masking (`XXXX-XXXX-1234`). Storage of raw 12-digit Aadhaar numbers is strictly prevented.
 * **TRAI DLT Master Direction**: Mandatory 6-character header (`GGYFIN`) and 19-digit registered template IDs for all financial transactional SMS.
 * **Data Sovereignty**: Architecture strictly complies with RBI Master Direction on IT Framework, mandating data residency within Indian borders.
+
+
+---
+
+## Recent Architectural & Scale Enhancements
+
+### 1. Role & Responsibility Matrix (RBAC + RBI Four-Eyes)
+| Role | Primary Scope | Key Modules | Restrictions |
+| :--- | :--- | :--- | :--- |
+| **`SUPER_ADMIN_IT`** | Technical & Infrastructure Admin | IT Admin Console (`/dashboard/it-admin`), Audit & Forensic Trail (`/dashboard/audit`), Technical Docs & Specs (`/dashboard/docs`) | Quarantined from operational customer/loan banking data (`403 Forbidden` on `/api/v1/customers`). |
+| **`SYSTEM_ADMIN`** | CEO / Executive & Core Banking Admin | Portfolio Analytics (`/dashboard/analytics`), Audit & Forensic Trail (`/dashboard/audit`), CBS & CIF Config (`/dashboard/settings`), full oversight | Subject to Maker-Checker dual-control (`makerUserId !== checkerUserId`). |
+| **`BRANCH_MANAGER`** | Branch Operations & Counter | Accounts & Loans, Ledger & Transactions, Cheques, Deposits, Pigmy Matrix, Cash Verification | No access to Analytics, Audit Trail, CBS Settings, or IT Admin. |
+| **`AUTHORIZER`** | Independent Checker | Approvals Queue (`/dashboard/approvals`), Loan Lifecycle Controls (Approve/Reject/Suspend/Close), Cheques, Deposits | Cannot approve/close self-created loans; no field collection access. |
+| **`FIELD_OFFICER`** | Maker / Doorstep Agent | Field Agent PWA (`/dashboard/field` + offline queue), Pigmy Matrix, Workspace, Mailbox | Cannot approve loans, verify own cash receipts, or access Analytics/Audit/Admin. |
+
+### 2. Dedicated Audit & Forensic Trail (`/dashboard/audit` & `/api/audit`)
+* **Separated from Analytics**: Dedicated forensic console restricted to **`SYSTEM_ADMIN`** and **`SUPER_ADMIN_IT`**.
+* **Full Ledger Visibility**: Server-side pagination (`25`/`50`/`100` per page), true per-category counts (`All`, `Intended Admin Updates`, `Banking Operations`, `Security Events`), and `startDate`/`endDate` filtering.
+* **Forensic State Diffs**: Exposes `payload_before` and `payload_after` JSON diffs, `entity_type`, `entity_id`, `user_agent`, and real client IP (`x-forwarded-for` / `x-real-ip`), plus one-click CSV forensic export.
+* **Security & Integrity**: `POST /api/audit` requires an authenticated staff session (`requireStaffSession`); `GET /api/audit` returns HTTP `500` on DB failure instead of silent empty fallbacks; unauthenticated/system `audit_logs.user_id` uses `NULL` (avoiding `users.id` FK violations).
+
+### 3. 100k–1M+ Accounts Scaling (`/dashboard/accounts` & `/api/accounts`)
+* **Keyset Cursor Pagination**: Uses `(created_at, id)` cursor pagination (`LIMIT pageSize + 1`) to eliminate `OFFSET` scans and full-table `COUNT(*)` queries.
+* **Trigram Search & Indexes**: [0001_scale_100k_1m_accounts.sql](apps/api/drizzle/0001_scale_100k_1m_accounts.sql) adds `pg_trgm` GIN indexes on `accounts(account_number)` and `customers(full_name, cif_number, village_taluk)` plus `(created_at DESC)` and `(status, created_at DESC)` B-tree indexes.
+* **Lock-Free ID Sequences**: `cbs_cif_seq` and `cbs_account_seq` (`next_cbs_cif_serial()` / `next_cbs_account_serial()` RPCs) provide $O(1)$ collision-free ID generation with graceful fallback if the SQL migration is pending.
+* **Batch & Caching Nuances**: Client institution/gateway config helpers use 60s TTL + in-flight deduplication; `/api/import/legacy` batches customer/account inserts with intra-batch `seq` deduplication; `/api/transactions` returns `409 Conflict` on optimistic-lock exhaustion instead of overwriting stale balances.
+
+### 4. Runtime, DB Pool, Storage & Offline PWA Nuances
+* **Strict DB Config Guard**: `apps/api/src/db/client.ts` prioritizes pooled URLs (`GGYF_POSTGRES_URL` / `GGYF_POSTGRES_PRISMA_URL`), enforces `15s` `statement_timeout` / `query_timeout`, and throws `[CRITICAL_DATABASE_CONFIG_ERROR]` when `NODE_ENV !== 'test'` and no DB URL is configured.
+* **Storage & OpenAPI Hardening**: `S3StorageAdapter` enforces `15s` `AbortSignal.timeout` on all object operations; `LocalStorageAdapter` blocks `..` path traversal; `/openapi.json` is cached in memory.
+* **Field PWA Offline Queue**: `/dashboard/field` persists offline applications and KYC media in IndexedDB/`localStorage` and auto-syncs upon reconnection.
