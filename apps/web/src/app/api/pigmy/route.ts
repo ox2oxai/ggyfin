@@ -18,6 +18,10 @@ const NO_CACHE = {
   Pragma: 'no-cache'
 };
 
+function getIstToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+}
+
 /**
  * GET /api/pigmy?month=YYYY-MM&place=...&search=...&collectionDate=YYYY-MM-DD&dateStatus=ALL|PENDING_ON_DATE|COLLECTED_ON_DATE
  * Returns filtered, paginated Pigmy accounts, 31-day crosstab matrix, place list, and daily totals.
@@ -33,7 +37,7 @@ export async function GET(request: Request) {
     const rawMonth = (searchParams.get('month') || '').trim();
     const monthParam = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth)
       ? rawMonth
-      : new Date().toISOString().slice(0, 7);
+      : getIstToday().slice(0, 7);
     const startDate = `${monthParam}-01`;
     const [y, m] = monthParam.split('-').map(Number);
     const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -44,7 +48,7 @@ export async function GET(request: Request) {
     const rawColDate = (searchParams.get('collectionDate') || '').trim();
     const targetCollectionDate = /^\d{4}-\d{2}-\d{2}$/.test(rawColDate)
       ? rawColDate
-      : new Date().toISOString().slice(0, 10);
+      : getIstToday();
     const dateStatus = (searchParams.get('dateStatus') || 'ALL').trim().toUpperCase();
 
     const [{ data: mockModeLogs }, { data: pigmyAccounts, error: pErr }] = await Promise.all([
@@ -60,7 +64,6 @@ export async function GET(request: Request) {
           '*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone, village_taluk, district, address_line ) )'
         )
         .order('created_at', { ascending: true })
-        .limit(2000)
     ]);
 
     if (pErr) {
@@ -114,13 +117,11 @@ export async function GET(request: Request) {
 
     // Optional Date Status filter (Pending vs Collected on targetCollectionDate)
     if (dateStatus === 'PENDING_ON_DATE' || dateStatus === 'COLLECTED_ON_DATE') {
-      const candidateIds = filteredAccounts.map((pa: any) => pa.id).filter(Boolean);
       const collectedTodaySet = new Set<string>();
-      if (candidateIds.length > 0) {
+      if (filteredAccounts.length > 0) {
         const { data: dateCols } = await supabase
           .from('pigmy_collections')
           .select('pigmy_account_id')
-          .in('pigmy_account_id', candidateIds)
           .eq('collection_date', targetCollectionDate);
         for (const dc of dateCols || []) {
           collectedTodaySet.add(dc.pigmy_account_id);
@@ -273,7 +274,7 @@ export async function POST(request: Request) {
       }
 
       const p = parsed.data;
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = getIstToday();
       if (p.collectionDate > todayStr) {
         return NextResponse.json(
           { success: false, message: 'Collection date cannot be in the future. Backfill past dates or use today.' },
@@ -341,7 +342,7 @@ export async function POST(request: Request) {
         const nextTotal = roundInr(Number(pa.total_deposited || 0) + p.amount);
         const { data: updatedPa } = await supabase
           .from('pigmy_accounts')
-          .update({ total_deposited: nextTotal, updated_at: new Date().toISOString() })
+          .update({ total_deposited: nextTotal.toFixed(2), updated_at: new Date().toISOString() })
           .eq('id', p.pigmyAccountId)
           .eq('total_deposited', pa.total_deposited)
           .select('id')

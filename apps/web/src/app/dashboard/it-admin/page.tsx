@@ -764,7 +764,11 @@ export default function SuperAdminItDashboard() {
       if (!res.ok || !data.success) throw new Error(data.message || 'Failed to update Pigmy mock mode');
       setPigmyMockEnabled(nextEnabled);
       if (nextEnabled) {
-        await fetch('/api/test-suite/pigmy-seed', { method: 'POST' }).catch(() => {});
+        const seedRes = await fetch('/api/test-suite/pigmy-seed', { method: 'POST' });
+        const seedData = await seedRes.json();
+        if (!seedRes.ok || !seedData.success) {
+          throw new Error(seedData.message || 'Pigmy mock records failed to seed');
+        }
       }
       notifySuccess(data.message || (nextEnabled ? 'Pigmy mock data enabled for testing.' : 'Pigmy mock data hidden.'));
     } catch (err: any) {

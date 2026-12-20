@@ -47,8 +47,12 @@ function writeOfflineQueue(items: QueuedPigmyCollection[]): void {
   } catch {}
 }
 
+function getIstToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+}
+
 export default function PigmyPage() {
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getIstToday();
   const [month, setMonth] = useState(todayStr.slice(0, 7));
   const [collectionDate, setCollectionDate] = useState(todayStr);
   const [paymentMode, setPaymentMode] = useState<'CASH' | 'UPI'>('CASH');
@@ -86,6 +90,7 @@ export default function PigmyPage() {
 
   const abortRef = useRef<AbortController | null>(null);
   const initialMountRef = useRef(true);
+  const loadPigmyRef = useRef<() => void>(() => {});
 
   const loadPigmy = async (targetPage = pigmyPage) => {
     abortRef.current?.abort();
@@ -124,8 +129,14 @@ export default function PigmyPage() {
   };
 
   useEffect(() => {
-    setOfflineQueue(readOfflineQueue());
+    const pending = readOfflineQueue();
+    setOfflineQueue(pending);
+    if (pending.length > 0 && typeof navigator !== 'undefined' && navigator.onLine) {
+      syncOfflineQueue();
+    }
   }, []);
+
+  loadPigmyRef.current = () => loadPigmy(pigmyPage);
 
   useEffect(() => {
     if (initialMountRef.current) {
@@ -187,7 +198,7 @@ export default function PigmyPage() {
     setIsSyncingQueue(false);
     if (syncedCount > 0) {
       setToast(`Synced ${syncedCount} offline Pigmy collection(s) cleanly.`);
-      loadPigmy(pigmyPage);
+      loadPigmyRef.current();
     }
   };
 
@@ -619,7 +630,7 @@ export default function PigmyPage() {
             <tfoot>
               <tr className="border-t-2 border-clay bg-amber-50/70 font-mono font-bold text-forest-950">
                 <td className="sticky left-0 z-10 bg-amber-50 px-3 py-3" colSpan={3}>
-                  Total Daily (Production)
+                  Page Daily Total (Production)
                 </td>
                 {Array.from({ length: daysInMonth }, (_, i) => (
                   <td key={i + 1} className="px-2 py-3 text-center">

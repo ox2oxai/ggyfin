@@ -4,6 +4,8 @@ import { requireStaffSession } from '../../../../lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
+function extractClientIp(req: Request): string { return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip')?.trim() || '127.0.0.1'; }
+
 const NO_CACHE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
   Pragma: 'no-cache',
@@ -55,7 +57,7 @@ export async function POST(request: Request) {
       entity_type: 'TEST_SUITE_ENGINE',
       entity_id: 'PIGMY_MOCK_MODE',
       user_id: auth.session?.userId || null,
-      ip_address: '127.0.0.1',
+      ip_address: extractClientIp(request),
       payload_after: {
         enabled,
         actorStaffNumber: auth.session?.staffNumber || '202010',
