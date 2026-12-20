@@ -14,7 +14,8 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "test": "node --test dist/**/*.test.js"
+    "test": "node --test dist/**/*.test.js",
+    "pretest": "npm run build"
   },
   "dependencies": {
     "zod": "^3.23.8"
