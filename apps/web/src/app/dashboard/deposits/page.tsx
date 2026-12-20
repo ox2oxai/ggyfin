@@ -222,6 +222,9 @@ export default function DepositsPage() {
                           {settlingId === fd.id ? 'Settling...' : 'Settle & Close'}
                         </button>
                       )}
+                      <div className="mt-1.5">
+                        <a href={'/dashboard/print?q=' + encodeURIComponent(fd.fd_receipt_number) + '&mode=RECEIPT'} className="inline-block rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Print Receipt</a>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -238,13 +241,14 @@ export default function DepositsPage() {
                 <th className="px-4 py-3 font-bold">Installments Paid</th>
                 <th className="px-4 py-3 font-bold">Total Deposited</th>
                 <th className="px-4 py-3 font-bold">Maturity Value</th>
+                <th className="px-4 py-3 font-bold">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-clay/50">
               {loading ? (
-                <tr><td colSpan={6} className="p-6 text-center text-slate-500">Loading Recurring Deposits...</td></tr>
+                <tr><td colSpan={7} className="p-6 text-center text-slate-500">Loading Recurring Deposits...</td></tr>
               ) : rds.length === 0 ? (
-                <tr><td colSpan={6} className="p-6 text-center text-slate-500">No Recurring Deposits recorded yet.</td></tr>
+                <tr><td colSpan={7} className="p-6 text-center text-slate-500">No Recurring Deposits recorded yet.</td></tr>
               ) : (
                 rds.map((rd) => (
                   <tr key={rd.id}>
@@ -257,6 +261,7 @@ export default function DepositsPage() {
                     <td className="px-4 py-3">{rd.installments_paid} / {rd.tenure_months}</td>
                     <td className="px-4 py-3">₹{Number(rd.total_principal_deposited).toLocaleString('en-IN')}</td>
                     <td className="px-4 py-3 font-bold text-emerald-700">₹{Number(rd.maturity_value).toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-3"><a href={'/dashboard/print?q=' + encodeURIComponent(rd.rd_certificate_number) + '&mode=RECEIPT'} className="inline-block rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Print Cert</a></td>
                   </tr>
                 ))
               )}

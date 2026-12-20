@@ -163,7 +163,7 @@ export default function PigmyPage() {
     syncingRef.current = true;
     setIsSyncingQueue(true);
     setErrorMsg('');
-    const remaining: QueuedPigmyCollection[] = [];
+    const settledIds = new Set<string>();
     let syncedCount = 0;
 
     for (const item of current) {
@@ -189,18 +189,20 @@ export default function PigmyPage() {
         const data = await res.json();
         if (res.ok && data.success) {
           syncedCount++;
+          settledIds.add(item.offlineClientId);
         } else if (res.status >= 400 && res.status < 500 && res.status !== 409) {
+          settledIds.add(item.offlineClientId);
           setErrorMsg(`Offline item for ${item.memberName} (${item.collectionDate}) rejected: ${data.message}`);
-        } else {
-          remaining.push(item);
         }
       } catch {
-        remaining.push(item);
+        // Keep in queue for retry
       }
     }
 
-    writeOfflineQueue(remaining);
-    setOfflineQueue(remaining);
+    // Merge with latest localStorage so items queued mid-sync are never overwritten
+    const latestQueue = readOfflineQueue().filter((q) => !settledIds.has(q.offlineClientId));
+    writeOfflineQueue(latestQueue);
+    setOfflineQueue(latestQueue);
     syncingRef.current = false;
     setIsSyncingQueue(false);
     if (syncedCount > 0) {
@@ -578,6 +580,11 @@ export default function PigmyPage() {
               <p className="text-xs text-slate-500">
                 Switch to &ldquo;Collected &amp; 31-Day Statement&rdquo; to review collected members, add a second payment, or backfill another date.
               </p>
+              {queuedIdsForDate.size > 0 && (
+                <p className="text-xs font-semibold text-amber-700">
+                  Note: {queuedIdsForDate.size} member(s) for {collectionDate} are in your Offline Queue waiting to sync.
+                </p>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-clay/40">

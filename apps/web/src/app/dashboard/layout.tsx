@@ -44,7 +44,8 @@ import {
   Activity,
   TrendingUp,
   BookOpen,
-  FlaskConical
+  FlaskConical,
+  Printer
 } from 'lucide-react';
 import { getWorkspaceRouteForRole } from '../../lib/staff';
 import { GGYBrandMark } from '../../components/brand-mark';
@@ -243,6 +244,14 @@ const ALL_TABS: NavTab[] = [
     keywords: 'pigmy daily deposit collection matrix',
     icon: Briefcase,
     roles: [UserRole.FIELD_OFFICER, UserRole.BRANCH_MANAGER, UserRole.SYSTEM_ADMIN]
+  },
+  {
+    href: '/dashboard/print',
+    label: 'Print Center',
+    group: 'Lending & Deposits',
+    keywords: 'print receipt passbook certificate deposit',
+    icon: Printer,
+    roles: [UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
   },
   {
     href: '/dashboard/analytics',

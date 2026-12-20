@@ -79,7 +79,7 @@ export async function GET(request: Request) {
           .select(
             '*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone, village_taluk, district, address_line ) )'
           )
-          .order('created_at', { ascending: true })
+          .order('created_at', { ascending: true }).order('id', { ascending: true })
           .range(rFrom, rTo)
       ),
       fetchAllRows((rFrom, rTo) =>
@@ -87,6 +87,7 @@ export async function GET(request: Request) {
           .from('pigmy_collections')
           .select('pigmy_account_id, amount')
           .eq('collection_date', targetCollectionDate)
+          .order('id', { ascending: true })
           .range(rFrom, rTo)
       )
     ]);
@@ -177,12 +178,17 @@ export async function GET(request: Request) {
       for (let d = 1; d <= lastDay; d++) dailyTotals[d] = 0;
       const pigmyIds = pagedAccounts.map((pa: any) => pa.id).filter(Boolean);
       if (pigmyIds.length > 0) {
-        const { data: collections, error: cErr } = await supabase
-          .from('pigmy_collections')
-          .select('id, pigmy_account_id, collection_date, amount')
-          .in('pigmy_account_id', pigmyIds)
-          .gte('collection_date', startDate)
-          .lte('collection_date', endDate);
+        const { data: collections, error: cErr } = await fetchAllRows((rFrom, rTo) =>
+          supabase
+            .from('pigmy_collections')
+            .select('id, pigmy_account_id, collection_date, amount')
+            .in('pigmy_account_id', pigmyIds)
+            .gte('collection_date', startDate)
+            .lte('collection_date', endDate)
+            .order('collection_date', { ascending: true })
+            .order('id', { ascending: true })
+            .range(rFrom, rTo)
+        );
 
         if (cErr) {
           return NextResponse.json(
@@ -323,7 +329,7 @@ export async function POST(request: Request) {
 
       const isTestTarget = isTestRecord((targetPa as any)?.accounts);
       const receiptPrefix = isTestTarget ? `${TEST_RCPT_PREFIX}PGM` : 'PGM';
-      const receiptNumber = `${receiptPrefix}-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`;
+      const receiptNumber = `${receiptPrefix}-${Date.now()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
 
       const { data: col, error: colErr } = await supabase
         .from('pigmy_collections')

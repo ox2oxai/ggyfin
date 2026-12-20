@@ -1211,6 +1211,20 @@ export default function AccountsPage() {
                     <ExternalLink className="w-4 h-4 text-purple-700 shrink-0" />
                     <span>Pigmy Matrix</span>
                   </Link>
+                  <Link
+                    href={'/dashboard/print?accountId=' + encodeURIComponent(account360.id) + '&mode=PASSBOOK'}
+                    className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:border-teal-400 hover:bg-teal-50/40 font-bold text-slate-800 transition-colors"
+                  >
+                    <BookOpen className="w-4 h-4 text-teal-700 shrink-0" />
+                    <span>Print Passbook</span>
+                  </Link>
+                  <Link
+                    href={'/dashboard/print?accountId=' + encodeURIComponent(account360.id) + '&mode=RECEIPT'}
+                    className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50/40 font-bold text-slate-800 transition-colors"
+                  >
+                    <Landmark className="w-4 h-4 text-rose-700 shrink-0" />
+                    <span>Print Receipt</span>
+                  </Link>
                 </div>
               </div>
 

@@ -158,3 +158,56 @@ export function generateNextEmployeeNumber(
 
   return String(maxNum + 1);
 }
+
+const ONES = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+const TENS = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+
+function twoDigitWords(n: number): string {
+  if (n === 0) return "";
+  if (n < 20) return ONES[n];
+  const t = Math.floor(n / 10);
+  const u = n % 10;
+  return u === 0 ? TENS[t] : TENS[t] + " " + ONES[u];
+}
+
+function threeDigitWords(n: number): string {
+  if (n === 0) return "";
+  const h = Math.floor(n / 100);
+  const rem = n % 100;
+  const parts: string[] = [];
+  if (h > 0) parts.push(ONES[h] + " Hundred");
+  if (rem > 0) parts.push(twoDigitWords(rem));
+  return parts.join(" ");
+}
+
+/**
+ * Converts a numeric INR amount into Indian English words (Crore / Lakh / Thousand).
+ */
+export function amountToIndianWords(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return "Zero Rupees Only";
+  }
+  const roundedPaise = Math.round(amount * 100);
+  const rupees = Math.floor(roundedPaise / 100);
+  const paise = roundedPaise % 100;
+  if (rupees === 0 && paise === 0) return "Zero Rupees Only";
+  const parts: string[] = [];
+  if (rupees > 0) {
+    const crore = Math.floor(rupees / 10000000);
+    const lakh = Math.floor((rupees % 10000000) / 100000);
+    const thousand = Math.floor((rupees % 100000) / 1000);
+    const remainder = rupees % 1000;
+    if (crore > 0) {
+      parts.push((crore >= 100 ? amountToIndianWords(crore).replace(/ Rupees Only$/, "") : twoDigitWords(crore)) + " Crore");
+    }
+    if (lakh > 0) parts.push(twoDigitWords(lakh) + " Lakh");
+    if (thousand > 0) parts.push(twoDigitWords(thousand) + " Thousand");
+    if (remainder > 0) parts.push(threeDigitWords(remainder));
+    parts.push(rupees === 1 ? "Rupee" : "Rupees");
+  }
+  if (paise > 0) {
+    if (parts.length > 0) parts.push("and");
+    parts.push(twoDigitWords(paise) + " " + (paise === 1 ? "Paisa" : "Paise"));
+  }
+  return parts.join(" ") + " Only";
+}
