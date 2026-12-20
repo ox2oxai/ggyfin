@@ -130,8 +130,8 @@ export async function POST(request: Request) {
 
     if (action === 'RECORD_FD_PAYOUT' || action === 'CLOSE_FD') {
       const fdId = String(body.fdId || '');
-      const payoutAmount = Number(body.amount || 0);
-      if (!fdId || payoutAmount < 0) {
+      const payoutAmount = Number(body.amount ?? 0);
+      if (!fdId || !Number.isFinite(payoutAmount) || payoutAmount < 0) {
         return NextResponse.json({ success: false, message: 'Valid FD ID and payout amount required' }, { status: 400 });
       }
 

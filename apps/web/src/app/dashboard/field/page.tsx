@@ -420,6 +420,7 @@ export default function FieldOfficerPage() {
 
   const handleSubmitApplication = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setFieldNotice(null);
     const trimmedName = fullName.trim();
     if (!/^[a-zA-Z\s.'-]{2,70}$/.test(trimmedName)) {
@@ -560,6 +561,7 @@ export default function FieldOfficerPage() {
 
   const handleSubmitCollection = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (collSubmitting) return;
     if (!collAccountNo.trim()) {
       alert('Please enter or select a valid 16-digit CBS Account Number.');
       return;

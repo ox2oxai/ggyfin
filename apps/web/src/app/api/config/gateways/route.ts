@@ -73,13 +73,17 @@ export async function POST(request: Request) {
       const { error: insertError } = await supabase.from('audit_logs').insert({
         category: 'INTENDED_ADMIN_UPDATE',
         action: 'GATEWAY_CONFIG_UPDATED',
-        actor_staff_number: '202010',
-        actor_username: 'it_superadmin',
-        actor_role: 'SUPER_ADMIN_IT',
-        target: 'SYSTEM_GATEWAYS',
-        details: 'Technical gateway and webhook configuration parameters updated by IT Super Admin',
-        ip: '127.0.0.1',
-        payload_after: merged
+        entity_type: 'SYSTEM_GATEWAYS',
+        entity_id: 'GATEWAY_CONFIG',
+        ip_address: '127.0.0.1',
+        payload_after: {
+          ...merged,
+          actorStaffNumber: '202010',
+          actorUsername: 'it_superadmin',
+          actorRole: 'SUPER_ADMIN_IT',
+          target: 'SYSTEM_GATEWAYS',
+          details: 'Technical gateway and webhook configuration parameters updated by IT Super Admin'
+        }
       });
 
       if (insertError) {

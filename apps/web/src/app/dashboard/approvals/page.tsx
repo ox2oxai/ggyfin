@@ -54,11 +54,15 @@ export default function ApprovalsPage() {
     } catch {}
   }, []);
 
+  const fetchAbortRef = React.useRef<AbortController | null>(null);
   const fetchPending = async () => {
+    fetchAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    fetchAbortRef.current = ctrl;
     try {
       setIsLoading(true);
       setErrorMessage('');
-      const res = await fetch('/api/accounts?status=PENDING_APPROVAL');
+      const res = await fetch('/api/accounts?status=PENDING_APPROVAL', { signal: ctrl.signal });
       const data = await res.json();
       if (data.success && Array.isArray(data.accounts)) {
         const mapped: PendingApplication[] = data.accounts.map((acc: any) => ({
@@ -84,15 +88,16 @@ export default function ApprovalsPage() {
           setSelectedAppId('');
         }
       }
-    } catch (err) {
-      console.error('Failed to fetch pending applications:', err);
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') console.error('Failed to fetch pending applications:', err);
     } finally {
-      setIsLoading(false);
+      if (!ctrl.signal.aborted) setIsLoading(false);
     }
   };
 
   useEffect(() => {
     fetchPending();
+    return () => fetchAbortRef.current?.abort();
   }, []);
 
   const activeApp = applications.find((a) => a.id === selectedAppId);
@@ -104,7 +109,7 @@ export default function ApprovalsPage() {
   );
 
   const handleApprove = async () => {
-    if (!activeApp || isSelfApproval) return;
+    if (isProcessing || !activeApp || isSelfApproval) return;
     setIsProcessing(true);
     setErrorMessage('');
 
@@ -144,7 +149,7 @@ export default function ApprovalsPage() {
   };
 
   const handleReject = async () => {
-    if (!activeApp) return;
+    if (isProcessing || !activeApp) return;
     setIsProcessing(true);
     setErrorMessage('');
 

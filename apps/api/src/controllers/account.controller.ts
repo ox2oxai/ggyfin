@@ -53,6 +53,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
 
       const account = await accountRepo.createLoanAccount({
         customerId: input.customerId,
+        makerUserId: request.userSession!.userId,
         accountType: AccountType.LOAN,
         loanPurpose: input.loanPurpose,
         principalAmount: input.principalAmount,
@@ -99,8 +100,8 @@ export async function accountRoutes(fastify: FastifyInstance) {
       ]
     },
     async (request, reply) => {
-      const limit = Number(request.query.limit) || 20;
-      const offset = Number(request.query.offset) || 0;
+      const limit = Math.min(Math.max(1, Math.floor(Number(request.query.limit) || 20)), 100);
+      const offset = Math.max(0, Math.floor(Number(request.query.offset) || 0));
       const pendingAccounts = await accountRepo.listPendingApprovals(limit, offset);
 
       return reply.status(200).send({
@@ -162,7 +163,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
         return reply.status(404).send({ success: false, statusCode: 404, message: 'Account not found' });
       }
 
-      const makerUserId = accountRecord.customer?.createdByUserId || 'unknown';
+      const makerUserId = accountRecord.account.makerUserId || accountRecord.customer?.createdByUserId || 'unknown';
       const checkerUserId = request.userSession!.userId;
 
       try {
@@ -181,6 +182,9 @@ export async function accountRoutes(fastify: FastifyInstance) {
           validation.accountNumber,
           checkerUserId
         );
+        if (!updated) {
+          return reply.status(409).send({ success: false, statusCode: 409, message: 'Account status changed concurrently; approval aborted' });
+        }
 
         // Immutable Audit Log
         await auditRepo.append(
@@ -257,7 +261,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
         return reply.status(404).send({ success: false, statusCode: 404, message: 'Account not found' });
       }
 
-      const makerUserId = accountRecord.customer?.createdByUserId || 'unknown';
+      const makerUserId = accountRecord.account.makerUserId || accountRecord.customer?.createdByUserId || 'unknown';
       const checkerUserId = request.userSession!.userId;
 
       try {
@@ -270,6 +274,9 @@ export async function accountRoutes(fastify: FastifyInstance) {
         });
 
         const updated = await accountRepo.updateRejection(accountRecord.account.id);
+        if (!updated) {
+          return reply.status(409).send({ success: false, statusCode: 409, message: 'Account status changed concurrently; rejection aborted' });
+        }
 
         // Audit Log
         await auditRepo.append(
@@ -331,7 +338,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
         return reply.status(404).send({ success: false, statusCode: 404, message: 'Account not found' });
       }
 
-      const makerUserId = accountRecord.customer?.createdByUserId || 'unknown';
+      const makerUserId = accountRecord.account.makerUserId || accountRecord.customer?.createdByUserId || 'unknown';
       const checkerUserId = request.userSession!.userId;
 
       try {
@@ -343,7 +350,10 @@ export async function accountRoutes(fastify: FastifyInstance) {
           reason: parseResult.data.reason
         });
 
-        const updated = await accountRepo.updateStatus(accountRecord.account.id, AccountStatus.SUSPENDED);
+        const updated = await accountRepo.updateStatus(accountRecord.account.id, AccountStatus.SUSPENDED, accountRecord.account.status as AccountStatus);
+        if (!updated) {
+          return reply.status(409).send({ success: false, statusCode: 409, message: 'Account status changed concurrently; suspension aborted' });
+        }
 
         await auditRepo.append(
           auditService.prepareAuditEntry({
@@ -400,7 +410,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
         return reply.status(404).send({ success: false, statusCode: 404, message: 'Account not found' });
       }
 
-      const makerUserId = accountRecord.customer?.createdByUserId || 'unknown';
+      const makerUserId = accountRecord.account.makerUserId || accountRecord.customer?.createdByUserId || 'unknown';
       const checkerUserId = request.userSession!.userId;
 
       try {
@@ -412,7 +422,10 @@ export async function accountRoutes(fastify: FastifyInstance) {
           reason: parseResult.data.reason
         });
 
-        const updated = await accountRepo.updateStatus(accountRecord.account.id, AccountStatus.ACTIVE);
+        const updated = await accountRepo.updateStatus(accountRecord.account.id, AccountStatus.ACTIVE, AccountStatus.SUSPENDED);
+        if (!updated) {
+          return reply.status(409).send({ success: false, statusCode: 409, message: 'Account status changed concurrently; reactivation aborted' });
+        }
 
         await auditRepo.append(
           auditService.prepareAuditEntry({
@@ -470,7 +483,7 @@ export async function accountRoutes(fastify: FastifyInstance) {
         return reply.status(404).send({ success: false, statusCode: 404, message: 'Account not found' });
       }
 
-      const makerUserId = accountRecord.customer?.createdByUserId || 'unknown';
+      const makerUserId = accountRecord.account.makerUserId || accountRecord.customer?.createdByUserId || 'unknown';
       const checkerUserId = request.userSession!.userId;
       const currentBalance = Number(accountRecord.account.currentBalance || 0);
 
@@ -485,7 +498,10 @@ export async function accountRoutes(fastify: FastifyInstance) {
           customNoc: parseResult.data.nocReference
         });
 
-        const updated = await accountRepo.updateStatus(accountRecord.account.id, AccountStatus.CLOSED);
+        const updated = await accountRepo.updateStatus(accountRecord.account.id, AccountStatus.CLOSED, accountRecord.account.status as AccountStatus);
+        if (!updated) {
+          return reply.status(409).send({ success: false, statusCode: 409, message: 'Account status changed concurrently; closure aborted' });
+        }
 
         await auditRepo.append(
           auditService.prepareAuditEntry({

@@ -17,7 +17,7 @@ export class AuditService {
    */
   public prepareAuditEntry(params: RecordAuditParams): Omit<AuditLogEntry, 'id'> {
     return {
-      userId: params.userId || '00000000-0000-0000-0000-000000000000',
+      userId: params.userId || null,
       action: params.action,
       entityType: params.entityType,
       entityId: params.entityId,

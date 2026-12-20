@@ -18,8 +18,8 @@ export async function auditRoutes(fastify: FastifyInstance) {
       ]
     },
     async (request, reply) => {
-      const limit = Number(request.query.limit) || 100;
-      const offset = Number(request.query.offset) || 0;
+      const limit = Math.min(Math.max(1, Math.floor(Number(request.query.limit) || 100)), 500);
+      const offset = Math.max(0, Math.floor(Number(request.query.offset) || 0));
       try {
         const logs = await auditRepo.list(limit, offset);
         return reply.status(200).send({

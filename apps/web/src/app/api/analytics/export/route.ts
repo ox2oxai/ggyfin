@@ -232,12 +232,16 @@ export async function GET(request: Request) {
         action: exportType.includes('CIBIL') || exportType.includes('EQUIFAX')
           ? 'CREDIT_BUREAU_BATCH_EXPORTED'
           : 'REGULATORY_RETURN_GENERATED',
-        actor_staff_number: '202010',
-        actor_username: 'super_admin_it',
-        actor_role: 'SUPER_ADMIN_IT',
-        target: fileName,
-        details: `Exported ${exportType} batch with ${profiles.length} borrower accounts conforming to CICRA / RBI SBR`,
-        ip: '127.0.0.1'
+        entity_type: 'REGULATORY_EXPORT',
+        entity_id: fileName,
+        ip_address: '127.0.0.1',
+        payload_after: {
+          actorStaffNumber: '202010',
+          actorUsername: 'super_admin_it',
+          actorRole: 'SUPER_ADMIN_IT',
+          target: fileName,
+          details: 'Exported ' + exportType + ' batch with ' + profiles.length + ' borrower accounts conforming to CICRA / RBI SBR'
+        }
       });
     } catch (auditErr) {
       console.warn('[API /api/analytics/export] Failed to append audit log:', auditErr);

@@ -223,6 +223,7 @@ export async function dispatchBorrowerNotification(
       entity_type: 'COMMUNICATIONS_GATEWAY',
       entity_id: opts.accountNumber || opts.customerId || messageId,
       category: 'OPERATIONAL_BANKING_EVENT',
+      ip_address: '127.0.0.1',
       payload_after: {
         ...payload,
         webhook: webhookResult || { attempted: false },

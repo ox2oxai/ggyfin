@@ -82,7 +82,7 @@ export function generateCibilTudf(
     // AC|CustomerID|AccountNo|AccountType|Ownership|SanctionDate|SanctionAmount|CurrentBalance|OverdueAmount|DPD|AssetCode|EMI|RepayFreq|LastPayDate|LastPayAmount|StatusCode
     const sanctionDateFormatted = record.sanctionDate.replace(/-/g, '');
     const lastPayDateFormatted = (record.lastPaymentDate || record.sanctionDate).replace(/-/g, '');
-    const lastPayAmount = (record.lastPaymentAmount || record.emiAmount).toFixed(2);
+    const lastPayAmount = (record.lastPaymentAmount ?? record.emiAmount).toFixed(2);
     const repayFreqCode = record.repaymentFrequency === 'WEEKLY' ? '01' : '03'; // 01: Weekly, 03: Monthly
 
     segments.push(

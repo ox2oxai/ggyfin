@@ -46,13 +46,15 @@ export function buildPaginationMeta(
   pageSize: number,
   totalCount: number
 ): PaginationMeta {
-  const safeTotal = Math.max(0, totalCount);
-  const totalPages = Math.max(1, Math.ceil(safeTotal / pageSize));
-  const hasMore = page * pageSize < safeTotal;
+  const safePage = Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1;
+  const safePageSize = Number.isFinite(pageSize) && pageSize >= 1 ? Math.floor(pageSize) : 1;
+  const safeTotal = Number.isFinite(totalCount) ? Math.max(0, totalCount) : 0;
+  const totalPages = Math.max(1, Math.ceil(safeTotal / safePageSize));
+  const hasMore = safePage * safePageSize < safeTotal;
 
   return {
-    page,
-    pageSize,
+    page: safePage,
+    pageSize: safePageSize,
     totalCount: safeTotal,
     totalPages,
     hasMore

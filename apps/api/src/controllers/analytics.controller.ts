@@ -21,6 +21,9 @@ export async function analyticsRoutes(fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const { startDate, endDate } = request.query;
+      if ((startDate && Number.isNaN(Date.parse(startDate))) || (endDate && Number.isNaN(Date.parse(endDate)))) {
+        return reply.status(400).send({ success: false, statusCode: 400, message: 'Invalid startDate or endDate format' });
+      }
       const loans = await analyticsRepo.getRawLoanDataset({ startDate, endDate });
       const summary = analyticsService.computePortfolioSummary(loans);
 
@@ -45,6 +48,9 @@ export async function analyticsRoutes(fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const { startDate, endDate } = request.query;
+      if ((startDate && Number.isNaN(Date.parse(startDate))) || (endDate && Number.isNaN(Date.parse(endDate)))) {
+        return reply.status(400).send({ success: false, statusCode: 400, message: 'Invalid startDate or endDate format' });
+      }
       const loans = await analyticsRepo.getRawLoanDataset({ startDate, endDate });
       const aging = analyticsService.computeAssetQualityAging(loans);
 
@@ -69,6 +75,9 @@ export async function analyticsRoutes(fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const { startDate, endDate } = request.query;
+      if ((startDate && Number.isNaN(Date.parse(startDate))) || (endDate && Number.isNaN(Date.parse(endDate)))) {
+        return reply.status(400).send({ success: false, statusCode: 400, message: 'Invalid startDate or endDate format' });
+      }
       const loans = await analyticsRepo.getRawLoanDataset({ startDate, endDate });
       const demographics = analyticsService.computeDemographics(loans);
       const taluks = await analyticsRepo.getTalukClusterMetrics();

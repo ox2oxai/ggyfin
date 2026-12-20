@@ -65,7 +65,14 @@ export const LoanPurposeLabels: Record<LoanPurpose, { title: string; defaultTenu
  * n = Tenure in months
  */
 export function calculateEMI(principal: number, annualRatePercent: number, tenureMonths: number): number {
-  if (principal <= 0 || tenureMonths <= 0) return 0;
+  if (
+    !Number.isFinite(principal) ||
+    !Number.isFinite(annualRatePercent) ||
+    !Number.isFinite(tenureMonths) ||
+    principal <= 0 ||
+    tenureMonths <= 0 ||
+    annualRatePercent < 0
+  ) return 0;
   if (annualRatePercent === 0) return Math.round((principal / tenureMonths) * 100) / 100;
 
   const monthlyRate = annualRatePercent / 12 / 100;
@@ -190,7 +197,10 @@ export function generateKeyFactStatement(
   // APR Calculation per RBI Digital Lending Directions:
   // APR = ((Total Cost / Principal) / (Tenure in Years)) * 100
   const tenureYears = tenureMonths / 12;
-  const apr = Number((((totalCostOfCredit / principal) / tenureYears) * 100).toFixed(2));
+  const apr =
+    Number.isFinite(principal) && principal > 0 && Number.isFinite(tenureYears) && tenureYears > 0
+      ? Number((((totalCostOfCredit / principal) / tenureYears) * 100).toFixed(2))
+      : 0;
 
   return {
     loanAmount: principal,

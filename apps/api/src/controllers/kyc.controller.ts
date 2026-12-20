@@ -37,6 +37,9 @@ export async function kycRoutes(fastify: FastifyInstance) {
       }
 
       const buffer = await data.toBuffer();
+      if (buffer.length === 0) {
+        return reply.status(400).send({ success: false, statusCode: 400, message: 'Uploaded file is empty' });
+      }
       const fields = data.fields as Record<string, { value: string }>;
 
       const metadataValidation = UploadKycMetadataSchema.safeParse({
@@ -167,6 +170,9 @@ export async function kycRoutes(fastify: FastifyInstance) {
         }
 
         const rawBuffer = await storageAdapter.getObject(doc.storagePath);
+        if (rawBuffer.length < 28) {
+          return reply.status(500).send({ success: false, statusCode: 500, message: 'Corrupted encrypted KYC payload' });
+        }
 
         // Extract IV (first 12 bytes), AuthTag (next 16 bytes), and CipherBuffer (remainder)
         const ivHex = rawBuffer.subarray(0, 12).toString('hex');

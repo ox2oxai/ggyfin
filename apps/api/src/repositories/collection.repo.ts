@@ -41,6 +41,9 @@ export class CollectionRepository {
       if (!acc) {
         throw new Error('Account not found');
       }
+      if (acc.status !== 'ACTIVE') {
+        throw new Error('Account must be ACTIVE to record a credit transaction');
+      }
 
       const currentBal = Number(acc.currentBalance);
       let newBal = 0;
@@ -60,7 +63,8 @@ export class CollectionRepository {
         await tx
           .update(accounts)
           .set({
-            currentBalance: '0.00'
+            currentBalance: '0.00',
+            updatedAt: new Date()
           })
           .where(eq(accounts.id, data.accountId));
       } else {
@@ -68,7 +72,8 @@ export class CollectionRepository {
         await tx
           .update(accounts)
           .set({
-            currentBalance: newBal.toFixed(2)
+            currentBalance: newBal.toFixed(2),
+            updatedAt: new Date()
           })
           .where(eq(accounts.id, data.accountId));
       }
@@ -166,6 +171,9 @@ export class CollectionRepository {
       if (!acc) {
         throw new Error('Associated loan account not found');
       }
+      if (acc.status !== 'ACTIVE') {
+        throw new Error('Associated loan account must be ACTIVE to verify cash credit');
+      }
 
       const currentBal = Number(acc.currentBalance);
       const amount = Number(receipt.amount);
@@ -183,13 +191,13 @@ export class CollectionRepository {
 
         await tx
           .update(accounts)
-          .set({ currentBalance: '0.00' })
+          .set({ currentBalance: '0.00', updatedAt: new Date() })
           .where(eq(accounts.id, receipt.accountId));
       } else {
         newBal = Number((currentBal - amount).toFixed(2));
         await tx
           .update(accounts)
-          .set({ currentBalance: newBal.toFixed(2) })
+          .set({ currentBalance: newBal.toFixed(2), updatedAt: new Date() })
           .where(eq(accounts.id, receipt.accountId));
       }
 

@@ -31,8 +31,7 @@ export async function POST(request: Request) {
         entity_type: 'MUTUAL_FUND_INQUIRY',
         entity_id: ticketRef,
         category: 'WEALTH_INQUIRY',
-        details: newInquiry,
-        user_role: 'PUBLIC_INVESTOR',
+        payload_after: { ...newInquiry, userRole: 'PUBLIC_INVESTOR' },
         ip_address: request.headers.get('x-forwarded-for') || '127.0.0.1',
         user_agent: request.headers.get('user-agent') || 'Web Portal'
       });

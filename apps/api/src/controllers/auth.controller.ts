@@ -32,7 +32,7 @@ export async function authRoutes(fastify: FastifyInstance) {
     if (!user || !user.isActive) {
       // Record security event audit
       await auditRepo.append({
-        userId: user ? user.id : '00000000-0000-0000-0000-000000000000',
+        userId: user ? user.id : null,
         category: AuditCategory.SECURITY_EVENT,
         action: AuditAction.USER_LOGIN,
         entityType: 'AUTH',

@@ -184,7 +184,7 @@ export async function POST(request: Request) {
       if (staff.password) {
         pwdHash = await bcrypt.hash(staff.password, 10);
       } else {
-        pwdHash = existingMap.get(uname) || defaultHash;
+        pwdHash = existingMap.get(uname) || (await getDefaultHash());
       }
     }
 

@@ -31,15 +31,15 @@ export async function POST(request: Request) {
       await supabase.from('audit_logs').insert({
         category: 'INTENDED_ADMIN_UPDATE',
         action: 'TEST_DATA_PURGED',
-        actor_staff_number: '202010',
-        actor_username: 'it_superadmin',
-        actor_role: 'SUPER_ADMIN_IT',
         entity_type: 'TEST_SUITE_ENGINE',
         entity_id: testRunId || 'ALL_TEST_DATA',
-        ip: '127.0.0.1',
+        ip_address: '127.0.0.1',
         payload_after: {
           ...summary,
-          details: `Tech Admin triggered test residue purge: ${summary.message}`
+          actorStaffNumber: '202010',
+          actorUsername: 'it_superadmin',
+          actorRole: 'SUPER_ADMIN_IT',
+          details: 'Tech Admin triggered test residue purge: ' + summary.message
         }
       });
     } catch (auditErr) {

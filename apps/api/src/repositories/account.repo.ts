@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 
 export interface CreateLoanAccountData {
   customerId: string;
+  makerUserId?: string;
   accountType: AccountType;
   loanPurpose: LoanPurpose;
   principalAmount: number;
@@ -32,6 +33,7 @@ export class AccountRepository {
         .values({
           accountNumber: draftAccNo,
           customerId: data.customerId,
+          makerUserId: data.makerUserId || null,
           accountType: data.accountType,
           status: AccountStatus.PENDING_APPROVAL, // Submitted for Maker-Checker review
           currentBalance: data.principalAmount.toFixed(2),
@@ -113,7 +115,8 @@ export class AccountRepository {
         accountNumber: newAccountNumber,
         status: AccountStatus.ACTIVE,
         approvedByUserId,
-        approvedAt: new Date()
+        approvedAt: new Date(),
+        updatedAt: new Date()
       })
       .where(and(eq(accounts.id, id), eq(accounts.status, AccountStatus.PENDING_APPROVAL)))
       .returning();
@@ -125,7 +128,8 @@ export class AccountRepository {
     const results = await db
       .update(accounts)
       .set({
-        status: AccountStatus.DRAFT
+        status: AccountStatus.DRAFT,
+        updatedAt: new Date()
       })
       .where(and(eq(accounts.id, id), eq(accounts.status, AccountStatus.PENDING_APPROVAL)))
       .returning();
@@ -133,11 +137,18 @@ export class AccountRepository {
     return results[0] || null;
   }
 
-  async updateStatus(id: string, status: AccountStatus) {
+  async updateStatus(id: string, status: AccountStatus, expectedStatus?: AccountStatus) {
+    const whereClause = expectedStatus
+      ? and(eq(accounts.id, id), eq(accounts.status, expectedStatus))
+      : eq(accounts.id, id);
     const results = await db
       .update(accounts)
-      .set({ status })
-      .where(eq(accounts.id, id))
+      .set({
+        status,
+        updatedAt: new Date(),
+        ...(status === AccountStatus.CLOSED ? { closedAt: new Date() } : {})
+      })
+      .where(whereClause)
       .returning();
 
     return results[0] || null;

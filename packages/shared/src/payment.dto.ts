@@ -63,7 +63,7 @@ export const VerifyCashReceiptSchema = z.object({
 
 export const ConfirmUpiPaymentSchema = z.object({
   accountId: z.string().uuid(),
-  amount: z.number().positive().min(1).max(200000),
+  amount: z.number().positive().min(1).max(100000),
   utrNumber: z.string().trim().min(8, 'Valid 12-digit NPCI UTR or reference is required').max(35).regex(/^[a-zA-Z0-9_-]+$/, 'UTR must be alphanumeric'),
   transactionRef: z.string().trim().min(5).max(64).regex(/^[a-zA-Z0-9_-]+$/, 'Reference must be alphanumeric').optional(),
   notes: z.string().trim().max(250).regex(/^[a-zA-Z0-9\s,./#'()-]*$/, 'Notes contain disallowed characters').optional()

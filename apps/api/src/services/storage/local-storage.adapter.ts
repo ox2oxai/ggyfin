@@ -11,9 +11,13 @@ export class LocalStorageAdapter implements IStorageAdapter {
   }
 
   private resolvePath(key: string): string {
-    // Strip leading slashes to prevent absolute path escapes
     const sanitized = key.replace(/^[/\\]+/, '');
-    return path.join(this.baseDir, sanitized);
+    const base = path.resolve(this.baseDir);
+    const resolved = path.resolve(base, sanitized);
+    if (resolved !== base && !resolved.startsWith(base + path.sep)) {
+      throw new Error('Invalid storage key: path traversal detected');
+    }
+    return resolved;
   }
 
   public async putObject(key: string, data: Buffer, _options?: StoragePutOptions): Promise<string> {

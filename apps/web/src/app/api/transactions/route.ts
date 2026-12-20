@@ -153,11 +153,10 @@ export async function POST(request: Request) {
     // -------------------------------------------------------------
     const { accountNumber, amount, mode, utrNumber, remarks, makerId, isPendingCash } = body;
 
-    if (!accountNumber || !amount || Number(amount) <= 0) {
+    const payAmt = Number(amount);
+    if (typeof accountNumber !== 'string' || !accountNumber.trim() || !Number.isFinite(payAmt) || payAmt <= 0) {
       return NextResponse.json({ success: false, message: 'Invalid repayment details' }, { status: 400 });
     }
-
-    const payAmt = Number(amount);
     const paymentMode = (mode || 'UPI').toUpperCase();
     const validModes = ['UPI', 'CASH', 'NEFT_IMPS', 'BANK_TRANSFER'];
     const assignedMode = validModes.includes(paymentMode) ? paymentMode : 'UPI';
@@ -223,13 +222,10 @@ export async function POST(request: Request) {
     }
 
     if (!updatedAcc) {
-      // Fallback if no race condition or lock succeeded directly
-      const currentBal = Number(acc.current_balance);
-      computedBal = Math.max(0, currentBal - payAmt);
-      await supabase.from('accounts').update({
-        current_balance: String(computedBal),
-        status: computedBal === 0 ? 'CLOSED' : acc.status
-      }).eq('id', acc.id);
+      return NextResponse.json(
+        { success: false, message: 'Concurrent balance update detected. Please retry the transaction.' },
+        { status: 409 }
+      );
     }
 
     // 4. Build note prefix for cash collections awaiting physical counter deposit

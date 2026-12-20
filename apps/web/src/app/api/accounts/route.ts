@@ -683,12 +683,19 @@ export async function POST(request: Request) {
       const nextAccSerial = maxAccSerial + 1;
       const cbsAccountNo = generateCBSAccountNumber('1084', sol, '701', nextAccSerial, true);
 
+      const safePrincipal = Number(principal);
+      const safeInterest = Number.isFinite(Number(interestRate)) && Number(interestRate) >= 0 ? Number(interestRate) : 12.0;
+      const safeTenure = Number.isFinite(Number(tenureMonths)) && Number(tenureMonths) > 0 ? Math.floor(Number(tenureMonths)) : 12;
+      if (!Number.isFinite(safePrincipal) || safePrincipal <= 0) {
+        return NextResponse.json({ success: false, message: 'Valid positive principal amount is required.' }, { status: 400 });
+      }
+
       const { data: newAcc, error: accErr } = await supabase.from('accounts').insert({
         account_number: cbsAccountNo,
         customer_id: targetCust.id,
         account_type: 'LOAN',
         status: 'PENDING_APPROVAL',
-        current_balance: String(principal),
+        current_balance: String(safePrincipal),
         currency: 'INR'
       }).select().single();
 
@@ -700,13 +707,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: accErr?.message || 'CBS account creation failed' }, { status: 500 });
       }
 
-      const emi = Math.round((principal * (1 + (interestRate || 12.0) / 100)) / (tenureMonths || 12));
+      const emi = Math.round((safePrincipal * (1 + safeInterest / 100)) / safeTenure);
       const { error: loanErr } = await supabase.from('loan_details').insert({
         account_id: newAcc.id,
         loan_purpose: product || 'Kirana & Retail Working Capital',
-        principal_amount: String(principal),
-        interest_rate_percent: String(interestRate || 12.0),
-        tenure_months: tenureMonths || 12,
+        principal_amount: String(safePrincipal),
+        interest_rate_percent: String(safeInterest),
+        tenure_months: safeTenure,
         emi_amount: String(emi),
         disbursed_amount: '0.00'
       });

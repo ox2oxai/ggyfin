@@ -34,7 +34,7 @@ export enum AuditCategory {
 
 export interface AuditLogEntry {
   id: string;
-  userId: string;
+  userId: string | null;
   staffNumber?: string;
   username?: string;
   category?: AuditCategory;
