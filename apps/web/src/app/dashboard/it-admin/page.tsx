@@ -198,7 +198,13 @@ export default function SuperAdminItDashboard() {
   useEffect(() => {
     if (activeTab === 'mutual-funds') loadMfSyncStatus();
     if (activeTab === 'borrowers') fetchBorrowers();
-    if (activeTab === 'regression') loadRegressionCatalog();
+    if (activeTab === 'regression') {
+      loadRegressionCatalog();
+      fetch('/api/test-suite/pigmy-mock-mode', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((d) => { if (d.success) setPigmyMockEnabled(Boolean(d.enabled)); })
+        .catch(() => {});
+    }
   }, [activeTab]);
   
   // Regression Test Suite & Test Data Isolation State
@@ -208,6 +214,8 @@ export default function SuperAdminItDashboard() {
   const [isPurgingResidue, setIsPurgingResidue] = useState(false);
   const [autoPurgeResidue, setAutoPurgeResidue] = useState(true);
   const [isSeedingPigmy, setIsSeedingPigmy] = useState(false);
+  const [pigmyMockEnabled, setPigmyMockEnabled] = useState(false);
+  const [isTogglingPigmyMock, setIsTogglingPigmyMock] = useState(false);
   const [expandedSuites, setExpandedSuites] = useState<{ [key: string]: boolean }>({});
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('ALL');
 
@@ -744,6 +752,28 @@ export default function SuperAdminItDashboard() {
     }
   };
 
+  const handleTogglePigmyMock = async (nextEnabled: boolean) => {
+    setIsTogglingPigmyMock(true);
+    try {
+      const res = await fetch('/api/test-suite/pigmy-mock-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: nextEnabled })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.message || 'Failed to update Pigmy mock mode');
+      setPigmyMockEnabled(nextEnabled);
+      if (nextEnabled) {
+        await fetch('/api/test-suite/pigmy-seed', { method: 'POST' }).catch(() => {});
+      }
+      notifySuccess(data.message || (nextEnabled ? 'Pigmy mock data enabled for testing.' : 'Pigmy mock data hidden.'));
+    } catch (err: any) {
+      notifyError('Pigmy mock mode error: ' + (err?.message || 'Connection error'));
+    } finally {
+      setIsTogglingPigmyMock(false);
+    }
+  };
+
   const handleSeedPigmyMock = async () => {
     setIsSeedingPigmy(true);
     try {
@@ -773,6 +803,7 @@ export default function SuperAdminItDashboard() {
       });
       const data = await res.json();
       if (res.ok && data.success && data.summary) {
+        setPigmyMockEnabled(false);
         notifySuccess(data.summary.message);
         if (regressionResult) {
           setRegressionResult({
@@ -3330,6 +3361,23 @@ export default function SuperAdminItDashboard() {
                   )}
                 </button>
               </div>
+            </div>
+
+            {/* Super Admin Pigmy Mock Visibility Knob + Auto-Purge Toggle & Isolation Notice */}
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 text-xs bg-amber-50/70 p-4 rounded-2xl border border-amber-200">
+              <label className="flex items-center gap-2.5 cursor-pointer font-bold text-amber-950">
+                <input
+                  type="checkbox"
+                  disabled={isTogglingPigmyMock}
+                  checked={pigmyMockEnabled}
+                  onChange={(e) => handleTogglePigmyMock(e.target.checked)}
+                  className="w-4 h-4 accent-amber-600 rounded border-amber-300 cursor-pointer"
+                />
+                <span>Show Mock Data on Pigmy (/dashboard/pigmy) — Super Admin Maintenance Testing Knob</span>
+              </label>
+              <span className={'text-[11px] font-bold px-2.5 py-1 rounded-full border ' + (pigmyMockEnabled ? 'bg-amber-200 text-amber-950 border-amber-400' : 'bg-white text-slate-600 border-slate-200')}>
+                {pigmyMockEnabled ? 'MOCK VISIBLE ON PIGMY' : 'PRODUCTION ONLY'}
+              </span>
             </div>
 
             {/* Auto-Purge Toggle & Isolation Notice */}

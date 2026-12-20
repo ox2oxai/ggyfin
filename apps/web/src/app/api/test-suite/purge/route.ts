@@ -25,6 +25,25 @@ export async function POST(request: Request) {
     const { testRunId } = body;
     const summary = await purgeTestData(testRunId);
 
+    // Disable Pigmy mock visibility before exiting maintenance window
+    try {
+      const supabase = getSupabaseAdminClient();
+      await supabase.from('audit_logs').insert({
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'PIGMY_MOCK_MODE_UPDATED',
+        entity_type: 'TEST_SUITE_ENGINE',
+        entity_id: 'PIGMY_MOCK_MODE',
+        ip_address: '127.0.0.1',
+        payload_after: {
+          enabled: false,
+          actorStaffNumber: '202010',
+          actorUsername: 'it_superadmin',
+          actorRole: 'SUPER_ADMIN_IT',
+          details: 'Auto-disabled Pigmy mock visibility after maintenance purge'
+        }
+      });
+    } catch {}
+
     // Record immutable audit event of test purge
     try {
       const supabase = getSupabaseAdminClient();

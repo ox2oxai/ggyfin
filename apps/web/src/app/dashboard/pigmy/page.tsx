@@ -32,7 +32,6 @@ export default function PigmyPage() {
 
   const [pigmyPage, setPigmyPage] = useState(1);
   const [pigmyPagination, setPigmyPagination] = useState<PaginationMeta | null>(null);
-  const [showMockTest, setShowMockTest] = useState(false);
   const abortRef = React.useRef<AbortController | null>(null);
 
   const loadPigmy = async (targetPage = pigmyPage) => {
@@ -41,7 +40,7 @@ export default function PigmyPage() {
     abortRef.current = ctrl;
     setLoading(true);
     try {
-      const res = await fetch('/api/pigmy?month=' + month + '&page=' + targetPage + '&pageSize=15&includeTest=' + (showMockTest ? 'true' : 'false'), { signal: ctrl.signal });
+      const res = await fetch('/api/pigmy?month=' + month + '&page=' + targetPage + '&pageSize=15', { signal: ctrl.signal });
       const data = await res.json();
       if (ctrl.signal.aborted) return;
       if (data.success) {
@@ -60,7 +59,7 @@ export default function PigmyPage() {
 
   useEffect(() => {
     loadPigmy(pigmyPage);
-  }, [month, pigmyPage, showMockTest]);
+  }, [month, pigmyPage]);
 
   const handleQuickCollect = async (pigmyAccountId: string, amount: number) => {
     if (collectingId) return;
@@ -147,18 +146,6 @@ export default function PigmyPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showMockTest}
-              onChange={(e) => {
-                setShowMockTest(e.target.checked);
-                setPigmyPage(1);
-              }}
-              className="h-3.5 w-3.5 accent-amber-600 cursor-pointer"
-            />
-            <span>Show Mock Test Records</span>
-          </label>
           <input
             type="month"
             value={month}

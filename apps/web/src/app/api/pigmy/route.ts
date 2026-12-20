@@ -44,7 +44,13 @@ export async function GET(request: Request) {
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
     const { page, pageSize, from, to } = parsePaginationParams(request);
-    const includeTest = searchParams.get('includeTest') === 'true';
+    const { data: mockModeLogs } = await supabase
+      .from('audit_logs')
+      .select('payload_after')
+      .eq('action', 'PIGMY_MOCK_MODE_UPDATED')
+      .order('created_at', { ascending: false })
+      .limit(1);
+    const includeTest = Boolean((mockModeLogs?.[0]?.payload_after as any)?.enabled);
     const rawMonth = (searchParams.get('month') || '').trim();
     const monthParam = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth)
       ? rawMonth
