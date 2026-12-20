@@ -244,6 +244,14 @@ const ALL_TABS: NavTab[] = [
     roles: [UserRole.SYSTEM_ADMIN]
   },
   {
+    href: '/dashboard/audit',
+    label: 'Audit & Forensic Trail',
+    group: 'Intelligence & Admin',
+    keywords: 'audit logs forensic security events governance trail',
+    icon: Lock,
+    roles: [UserRole.SYSTEM_ADMIN, UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SUPER_ADMIN_IT]
+  },
+  {
     href: '/dashboard/settings',
     label: 'CBS & CIF Config',
     group: 'Intelligence & Admin',
