@@ -21,6 +21,28 @@ const NO_CACHE_HEADERS = {
   Expires: '0'
 };
 
+const STATUS_COUNTS_TTL_MS = 30_000;
+let cachedStatusCounts: { value: { all: number; active: number; pendingApproval: number; closed: number }; expiresAt: number } | null = null;
+
+async function getAccountStatusCounts(supabase: ReturnType<typeof getSupabaseAdminClient>) {
+  if (cachedStatusCounts && Date.now() < cachedStatusCounts.expiresAt) {
+    return cachedStatusCounts.value;
+  }
+  const [{ count: all }, { count: active }, { count: pendingApproval }, { count: closed }] = await Promise.all([
+    supabase.from('accounts').select('id', { count: 'estimated', head: true }),
+    supabase.from('accounts').select('id', { count: 'estimated', head: true }).eq('status', 'ACTIVE'),
+    supabase.from('accounts').select('id', { count: 'exact', head: true }).eq('status', 'PENDING_APPROVAL'),
+    supabase.from('accounts').select('id', { count: 'estimated', head: true }).eq('status', 'CLOSED')
+  ]);
+  const value = {
+    all: all ?? 0,
+    active: active ?? 0,
+    pendingApproval: pendingApproval ?? 0,
+    closed: closed ?? 0
+  };
+  cachedStatusCounts = { value, expiresAt: Date.now() + STATUS_COUNTS_TTL_MS };
+  return value;
+}
 export async function GET(request: Request) {
   try {
     const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
@@ -29,6 +51,8 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const { page, pageSize, from, to, searchLike } = parsePaginationParams(request);
     const statusFilter = searchParams.get('status');
+    const rawCursor = (searchParams.get('cursor') || '').trim();
+    const useKeyset = Boolean(rawCursor) || page === 1;
 
     let query = supabase
       .from('accounts')
@@ -50,13 +74,7 @@ export async function GET(request: Request) {
           village_taluk,
           pincode,
           state,
-          created_by_user_id,
-          kyc_documents (
-            id,
-            doc_type,
-            masked_identifier,
-            status
-          )
+          created_by_user_id
         ),
         loan_details (
           loan_purpose,
@@ -67,9 +85,17 @@ export async function GET(request: Request) {
           disbursed_amount,
           disbursed_at
         )
-      `, { count: 'exact' })
+      `, useKeyset ? undefined : { count: 'estimated' })
       .order('created_at', { ascending: false })
-      .range(from, to);
+      .order('id', { ascending: false });
+
+    if (rawCursor && rawCursor.includes('|')) {
+      const [cursorTs, cursorId] = rawCursor.split('|');
+      if (cursorTs && cursorId && !Number.isNaN(Date.parse(cursorTs)) && /^[0-9a-f-]{36}$/i.test(cursorId)) {
+        query = query.or('created_at.lt.' + cursorTs + ',and(created_at.eq.' + cursorTs + ',id.lt.' + cursorId + ')');
+      }
+    }
+    query = useKeyset ? query.limit(pageSize + 1) : query.range(from, to);
 
     if (statusFilter && statusFilter !== 'ALL') {
       query = query.eq('status', statusFilter);
@@ -79,7 +105,7 @@ export async function GET(request: Request) {
         .from('customers')
         .select('id')
         .or(`full_name.ilike.%${searchLike}%,cif_number.ilike.%${searchLike}%,address_line.ilike.%${searchLike}%,village_taluk.ilike.%${searchLike}%`)
-        .limit(50);
+        .limit(500);
       if (custSearchErr) {
         console.error('[API /api/accounts GET] Customer search error:', custSearchErr);
       }
@@ -91,7 +117,14 @@ export async function GET(request: Request) {
       }
     }
 
-    const { data, count, error } = await query;
+    const [{ data: rawData, count, error }, statusCounts] = await Promise.all([
+      query,
+      getAccountStatusCounts(supabase)
+    ]);
+    const hasMoreKeyset = useKeyset && Array.isArray(rawData) && rawData.length > pageSize;
+    const data = useKeyset && Array.isArray(rawData) ? rawData.slice(0, pageSize) : rawData;
+    const lastRow = Array.isArray(data) && data.length > 0 ? data[data.length - 1] : null;
+    const nextCursor = hasMoreKeyset && lastRow ? (lastRow.created_at + '|' + lastRow.id) : null;
 
     if (error) {
       console.error('[API /api/accounts GET] Supabase query error:', error);
@@ -155,11 +188,21 @@ export async function GET(request: Request) {
       };
     });
 
+    const estimatedTotal = statusFilter && statusFilter !== 'ALL'
+      ? (statusFilter === 'ACTIVE' ? statusCounts.active : statusFilter === 'PENDING_APPROVAL' ? statusCounts.pendingApproval : statusFilter === 'CLOSED' ? statusCounts.closed : statusCounts.all)
+      : statusCounts.all;
+    const paginationMeta = buildPaginationMeta(page, pageSize, count ?? estimatedTotal);
+    if (useKeyset) {
+      paginationMeta.hasMore = hasMoreKeyset;
+    }
+
     return NextResponse.json(
       {
         success: true,
         accounts,
-        pagination: buildPaginationMeta(page, pageSize, count ?? accounts.length)
+        nextCursor,
+        statusCounts,
+        pagination: paginationMeta
       },
       { headers: NO_CACHE_HEADERS }
     );
@@ -480,10 +523,13 @@ export async function POST(request: Request) {
       } else {
         isNewCustomer = true;
         // Calculate next monotonic sequence for CIF and CBS Account Number
-        const [{ data: latestCusts }, { data: latestAccs }] = await Promise.all([
-          supabase.from('customers').select('cif_number').order('created_at', { ascending: false }).limit(25),
-          supabase.from('accounts').select('account_number').order('created_at', { ascending: false }).limit(25)
-        ]);
+        const { data: rpcCifSeq, error: rpcCifErr } = await supabase.rpc('next_cbs_cif_serial');
+        let nextSeq = !rpcCifErr && typeof rpcCifSeq === 'number' && rpcCifSeq > 0 ? rpcCifSeq : 0;
+        if (!nextSeq) {
+          const [{ data: latestCusts }, { data: latestAccs }] = await Promise.all([
+            supabase.from('customers').select('cif_number').order('created_at', { ascending: false }).limit(25),
+            supabase.from('accounts').select('account_number').order('created_at', { ascending: false }).limit(25)
+          ]);
 
         let maxSeq = 1010;
         for (const c of latestCusts || []) {
@@ -513,7 +559,8 @@ export async function POST(request: Request) {
           }
         }
 
-        const nextSeq = maxSeq + 1;
+          nextSeq = maxSeq + 1;
+        }
         const cifNumber = generateCustomerId('1084', nextSeq);
 
         const cleanTaluk = String(taluk || '').replace(/[<>]/g, '').trim().slice(0, 100);
@@ -660,11 +707,14 @@ export async function POST(request: Request) {
 
       // Generate 16-digit CBS Core Banking Account Number with embedded Mod-11
       const sol = branchCode || '2020';
-      const { data: latestBranchAccs } = await supabase
-        .from('accounts')
-        .select('account_number')
-        .order('created_at', { ascending: false })
-        .limit(20);
+      const { data: rpcAccSeq, error: rpcAccErr } = await supabase.rpc('next_cbs_account_serial');
+      let nextAccSerial = !rpcAccErr && typeof rpcAccSeq === 'number' && rpcAccSeq > 0 ? rpcAccSeq : 0;
+      if (!nextAccSerial) {
+        const { data: latestBranchAccs } = await supabase
+          .from('accounts')
+          .select('account_number')
+          .order('created_at', { ascending: false })
+          .limit(20);
 
       let maxAccSerial = 1010;
       for (const a of latestBranchAccs || []) {
@@ -680,7 +730,8 @@ export async function POST(request: Request) {
           }
         }
       }
-      const nextAccSerial = maxAccSerial + 1;
+        nextAccSerial = maxAccSerial + 1;
+      }
       const cbsAccountNo = generateCBSAccountNumber('1084', sol, '701', nextAccSerial, true);
 
       const safePrincipal = Number(principal);

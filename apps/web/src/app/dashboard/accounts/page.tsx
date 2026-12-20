@@ -69,6 +69,9 @@ export default function AccountsPage() {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
+  const [statusCounts, setStatusCounts] = useState<{ all: number; active: number; pendingApproval: number; closed: number } | null>(null);
+  const cursorStackRef = React.useRef<string[]>([]);
+  const nextCursorRef = React.useRef<string | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
 
   const fetchAccounts = async (targetPage = page) => {
@@ -78,6 +81,8 @@ export default function AccountsPage() {
     try {
       setIsLoading(true);
       const qs = new URLSearchParams({ page: String(targetPage), pageSize: '15' });
+      const activeCursor = targetPage > 1 ? cursorStackRef.current[targetPage - 2] : null;
+      if (activeCursor) qs.set('cursor', activeCursor);
       if (statusFilter && statusFilter !== 'ALL') qs.set('status', statusFilter);
       if (searchTerm.trim()) qs.set('search', searchTerm.trim());
       const res = await fetch(`/api/accounts?${qs.toString()}`, { signal: ctrl.signal });
@@ -90,6 +95,8 @@ export default function AccountsPage() {
         }
         setAccounts(data.accounts);
         setPagination(data.pagination || null);
+        nextCursorRef.current = data.nextCursor || null;
+        if (data.statusCounts) setStatusCounts(data.statusCounts);
       }
     } catch (err: any) {
       if (err?.name !== 'AbortError') console.error('Failed to fetch CBS accounts:', err);
@@ -253,15 +260,8 @@ export default function AccountsPage() {
     }
   }[lang];
 
-  // Filtering
-  const filteredAccounts = accounts.filter((acc) => {
-    const matchesSearch =
-      acc.borrowerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      acc.accountNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      acc.taluk.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'ALL' || acc.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  // Server already filters by statusFilter & searchTerm across 100k-1M+ rows
+  const filteredAccounts = accounts;
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -512,24 +512,24 @@ export default function AccountsPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay">
           <p className="text-[11px] font-bold text-forest-900/85 uppercase">Total Accounts</p>
-          <p className="text-2xl font-bold text-forest-900 mt-1">{accounts.length}</p>
+          <p className="text-2xl font-bold text-forest-900 mt-1">{(statusCounts ? statusCounts.all : accounts.length).toLocaleString('en-IN')}</p>
         </div>
         <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
           <p className="text-[11px] font-bold text-emerald-800 uppercase">{t.active}</p>
           <p className="text-2xl font-bold text-emerald-700 mt-1">
-            {accounts.filter((a) => a.status === 'ACTIVE').length}
+            {(statusCounts ? statusCounts.active : accounts.filter((a) => a.status === 'ACTIVE').length).toLocaleString('en-IN')}
           </p>
         </div>
         <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200">
           <p className="text-[11px] font-bold text-amber-800 uppercase">{t.pending}</p>
           <p className="text-2xl font-bold text-amber-700 mt-1">
-            {accounts.filter((a) => a.status === 'PENDING_APPROVAL').length}
+            {(statusCounts ? statusCounts.pendingApproval : accounts.filter((a) => a.status === 'PENDING_APPROVAL').length).toLocaleString('en-IN')}
           </p>
         </div>
         <div className="bg-sandstone-200/50 p-4 rounded-2xl border border-clay">
           <p className="text-[11px] font-bold text-forest-900/85 uppercase">{t.closed}</p>
           <p className="text-2xl font-bold text-forest-800 mt-1">
-            {accounts.filter((a) => a.status === 'CLOSED').length}
+            {(statusCounts ? statusCounts.closed : accounts.filter((a) => a.status === 'CLOSED').length).toLocaleString('en-IN')}
           </p>
         </div>
       </div>
@@ -543,6 +543,8 @@ export default function AccountsPage() {
             placeholder={t.searchPlaceholder}
             value={searchTerm}
             onChange={(e) => {
+              cursorStackRef.current = [];
+              nextCursorRef.current = null;
               setSearchTerm(e.target.value);
               setPage(1);
             }}
@@ -555,6 +557,8 @@ export default function AccountsPage() {
             <button
               key={st}
               onClick={() => {
+                cursorStackRef.current = [];
+                nextCursorRef.current = null;
                 setStatusFilter(st);
                 setPage(1);
               }}
@@ -747,7 +751,14 @@ export default function AccountsPage() {
         </div>
         <PaginationControls
           pagination={pagination}
-          onPageChange={(next) => setPage(next)}
+          onPageChange={(next) => {
+            if (next > page && nextCursorRef.current) {
+              cursorStackRef.current = [...cursorStackRef.current.slice(0, page - 1), nextCursorRef.current];
+            } else if (next < page) {
+              cursorStackRef.current = cursorStackRef.current.slice(0, Math.max(0, next - 1));
+            }
+            setPage(next);
+          }}
           isLoading={isLoading}
           itemLabel="accounts"
         />

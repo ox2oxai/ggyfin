@@ -14,7 +14,7 @@ export async function auditRoutes(fastify: FastifyInstance) {
     {
       preHandler: [
         fastify.authenticate,
-        requireRole(UserRole.SYSTEM_ADMIN, UserRole.SUPER_ADMIN_IT, UserRole.AUTHORIZER)
+        requireRole(UserRole.SYSTEM_ADMIN, UserRole.SUPER_ADMIN_IT)
       ]
     },
     async (request, reply) => {

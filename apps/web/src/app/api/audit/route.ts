@@ -22,7 +22,7 @@ function extractClientIp(request: Request): string {
 
 export async function GET(request: Request) {
   try {
-    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN', 'BRANCH_MANAGER', 'AUTHORIZER']);
+    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { page, pageSize, from, to, searchLike } = parsePaginationParams(request, 25, 100);

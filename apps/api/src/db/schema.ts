@@ -172,7 +172,8 @@ export const accounts = pgTable('accounts', {
   idx_accounts_branch_status: index('idx_accounts_branch_status').on(table.branchCode, table.status),
   idx_accounts_type_status: index('idx_accounts_type_status').on(table.accountType, table.status),
   idx_accounts_opening_date: index('idx_accounts_opening_date').on(table.openingDate),
-  idx_accounts_status_created: index('idx_accounts_status_created').on(table.status, table.createdAt)
+  idx_accounts_status_created: index('idx_accounts_status_created').on(table.status, table.createdAt),
+  idx_accounts_created_at: index('idx_accounts_created_at').on(table.createdAt)
 }));
 
 // 5. Loan Specific Details

@@ -249,7 +249,7 @@ const ALL_TABS: NavTab[] = [
     group: 'Intelligence & Admin',
     keywords: 'audit logs forensic security events governance trail',
     icon: Lock,
-    roles: [UserRole.SYSTEM_ADMIN, UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SUPER_ADMIN_IT]
+    roles: [UserRole.SYSTEM_ADMIN, UserRole.SUPER_ADMIN_IT]
   },
   {
     href: '/dashboard/settings',
