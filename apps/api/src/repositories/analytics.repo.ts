@@ -78,138 +78,33 @@ export class AnalyticsRepository {
   public getKarnatakaSeedDataset(): RawLoanRow[] {
     return [
       {
-        accountId: 'acc-k1',
-        accountNumber: 'GGY-2026-M48101',
-        borrowerName: 'Anandi Devi Gowda',
-        phone: '9845012345',
+        accountId: 'val-loan-1',
+        accountNumber: 'TEST_LOAN_01',
+        borrowerName: 'TEST_Validation Borrower 01',
+        phone: '9999900001',
         gender: 'FEMALE',
-        taluk: 'Maddur',
-        district: 'Mandya',
-        principalAmount: 75000,
-        currentBalance: 68000,
-        loanPurpose: 'DAIRY_LIVESTOCK',
-        daysPastDue: 0,
-        emiAmount: 4607,
-        status: 'ACTIVE'
-      },
-      {
-        accountId: 'acc-k2',
-        accountNumber: 'GGY-2026-M48102',
-        borrowerName: 'Parvathamma K.',
-        phone: '9845012346',
-        gender: 'FEMALE',
-        taluk: 'Maddur',
-        district: 'Mandya',
+        taluk: 'Rabakavi-Banahatti',
+        district: 'Bagalkote',
         principalAmount: 50000,
         currentBalance: 42000,
-        loanPurpose: 'KIRANA_STORE',
-        daysPastDue: 0,
-        emiAmount: 4501,
-        status: 'ACTIVE'
-      },
-      {
-        accountId: 'acc-k3',
-        accountNumber: 'GGY-2026-M48103',
-        borrowerName: 'Suresh Kumar Patil',
-        phone: '9845012347',
-        gender: 'MALE',
-        taluk: 'Malavalli',
-        district: 'Mandya',
-        principalAmount: 120000,
-        currentBalance: 110000,
-        loanPurpose: 'TWO_WHEELER',
-        daysPastDue: 14, // SMA-0
-        emiAmount: 5824,
-        status: 'ACTIVE'
-      },
-      {
-        accountId: 'acc-k4',
-        accountNumber: 'GGY-2026-R56201',
-        borrowerName: 'Lakshmi Bai Channapatna',
-        phone: '9741054321',
-        gender: 'FEMALE',
-        taluk: 'Channapatna',
-        district: 'Ramanagara',
-        principalAmount: 60000,
-        currentBalance: 52000,
-        loanPurpose: 'MICRO_ENTERPRISE',
-        daysPastDue: 0,
-        emiAmount: 5448,
-        status: 'ACTIVE'
-      },
-      {
-        accountId: 'acc-k5',
-        accountNumber: 'GGY-2026-R56202',
-        borrowerName: 'Rukminiamma Shivaraj',
-        phone: '9741054322',
-        gender: 'FEMALE',
-        taluk: 'Ramanagara',
-        district: 'Ramanagara',
-        principalAmount: 80000,
-        currentBalance: 71000,
         loanPurpose: 'DAIRY_LIVESTOCK',
         daysPastDue: 0,
-        emiAmount: 4914,
+        emiAmount: 4500,
         status: 'ACTIVE'
       },
       {
-        accountId: 'acc-k6',
-        accountNumber: 'GGY-2026-Y89101',
-        borrowerName: 'Basavaraju M.',
-        phone: '9880011223',
+        accountId: 'val-loan-2',
+        accountNumber: 'TEST_LOAN_02',
+        borrowerName: 'TEST_Validation Borrower 02',
+        phone: '9999900002',
         gender: 'MALE',
-        taluk: 'Hunsur',
-        district: 'Mysuru',
-        principalAmount: 150000,
-        currentBalance: 135000,
-        loanPurpose: 'AGRICULTURAL_EQUIPMENT',
-        daysPastDue: 42, // SMA-1
-        emiAmount: 5018,
-        status: 'ACTIVE'
-      },
-      {
-        accountId: 'acc-k7',
-        accountNumber: 'GGY-2026-Y89102',
-        borrowerName: 'Shantha Kumari',
-        phone: '9880011224',
-        gender: 'FEMALE',
-        taluk: 'Nanjangud',
-        district: 'Mysuru',
-        principalAmount: 45000,
-        currentBalance: 38000,
+        taluk: 'Rabakavi-Banahatti',
+        district: 'Bagalkote',
+        principalAmount: 30000,
+        currentBalance: 25000,
         loanPurpose: 'KIRANA_STORE',
         daysPastDue: 0,
-        emiAmount: 4051,
-        status: 'ACTIVE'
-      },
-      {
-        accountId: 'acc-k8',
-        accountNumber: 'GGY-2026-B99101',
-        borrowerName: 'Kamalamma G.',
-        phone: '9900123456',
-        gender: 'FEMALE',
-        taluk: 'Magadi',
-        district: 'Ramanagara',
-        principalAmount: 70000,
-        currentBalance: 61000,
-        loanPurpose: 'DAIRY_LIVESTOCK',
-        daysPastDue: 0,
-        emiAmount: 4299,
-        status: 'ACTIVE'
-      },
-      {
-        accountId: 'acc-k9',
-        accountNumber: 'GGY-2026-M48104',
-        borrowerName: 'Manjunatha N.',
-        phone: '9845012348',
-        gender: 'MALE',
-        taluk: 'Maddur',
-        district: 'Mandya',
-        principalAmount: 90000,
-        currentBalance: 78000,
-        loanPurpose: 'TWO_WHEELER',
-        daysPastDue: 94, // Gross NPA (90+ DPD)
-        emiAmount: 4367,
+        emiAmount: 2700,
         status: 'ACTIVE'
       }
     ];
@@ -220,38 +115,8 @@ export class AnalyticsRepository {
    */
   async getTalukClusterMetrics(): Promise<TalukMetrics[]> {
     return [
-      {
-        taluk: 'Maddur',
-        district: 'Mandya',
-        borrowerCount: 480,
-        aum: 1640000,
-        concentrationPercent: 34.0,
-        collectionEfficiency: 99.2
-      },
-      {
-        taluk: 'Ramanagara & Channapatna',
-        district: 'Ramanagara',
-        borrowerCount: 390,
-        aum: 1250000,
-        concentrationPercent: 26.0,
-        collectionEfficiency: 99.4
-      },
-      {
-        taluk: 'Hunsur & Nanjangud',
-        district: 'Mysuru',
-        borrowerCount: 310,
-        aum: 1060000,
-        concentrationPercent: 22.0,
-        collectionEfficiency: 98.7
-      },
-      {
-        taluk: 'Magadi & Kanakapura',
-        district: 'Ramanagara',
-        borrowerCount: 240,
-        aum: 870000,
-        concentrationPercent: 18.0,
-        collectionEfficiency: 99.0
-      }
+      { taluk: 'Rabakavi-Banahatti', district: 'Bagalkote', borrowerCount: 1, aum: 42000, concentrationPercent: 62.7, collectionEfficiency: 100.0 },
+      { taluk: 'Dhavaleshwar', district: 'Bagalkote', borrowerCount: 1, aum: 25000, concentrationPercent: 37.3, collectionEfficiency: 100.0 }
     ];
   }
 
@@ -259,37 +124,10 @@ export class AnalyticsRepository {
    * Fetches scheduled collections for the Daily Field Collection Sheet.
    */
   async getDailyCollectionSchedule(): Promise<DailyCollectionRecord[]> {
+    const today = new Date().toISOString().slice(0, 10);
     return [
-      {
-        accountNumber: 'GGY-2026-M48101',
-        borrowerName: 'Anandi Devi Gowda',
-        phone: '+91 98450 12345',
-        villageTaluk: 'Maddur, Mandya',
-        emiAmount: 4607,
-        dueDate: new Date().toISOString().slice(0, 10),
-        assignedFieldOfficer: 'Field Officer Ramesh (KA-BLR-01)',
-        status: 'PENDING'
-      },
-      {
-        accountNumber: 'GGY-2026-M48102',
-        borrowerName: 'Parvathamma K.',
-        phone: '+91 98450 12346',
-        villageTaluk: 'Shivaji Chowk, Maddur',
-        emiAmount: 4501,
-        dueDate: new Date().toISOString().slice(0, 10),
-        assignedFieldOfficer: 'Field Officer Ramesh (KA-BLR-01)',
-        status: 'PENDING'
-      },
-      {
-        accountNumber: 'GGY-2026-R56201',
-        borrowerName: 'Lakshmi Bai Channapatna',
-        phone: '+91 97410 54321',
-        villageTaluk: 'Crafts Colony, Channapatna',
-        emiAmount: 5448,
-        dueDate: new Date().toISOString().slice(0, 10),
-        assignedFieldOfficer: 'Field Officer Suresh (KA-BLR-01)',
-        status: 'COLLECTED'
-      }
+      { accountNumber: 'TEST_LOAN_01', borrowerName: 'TEST_Validation Borrower 01', phone: '+91 99999 00001', villageTaluk: 'Dhavaleshwar, Bagalkote', emiAmount: 4500, dueDate: today, assignedFieldOfficer: 'Field Officer (202015)', status: 'PENDING' },
+      { accountNumber: 'TEST_LOAN_02', borrowerName: 'TEST_Validation Borrower 02', phone: '+91 99999 00002', villageTaluk: 'Dhavaleshwar, Bagalkote', emiAmount: 2700, dueDate: today, assignedFieldOfficer: 'Field Officer (202015)', status: 'COLLECTED' }
     ];
   }
 

@@ -226,7 +226,7 @@ export default function AnalyticsPage() {
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-900/80 uppercase block">Gross AUM</span>
           <div className="text-xl font-bold text-forest-900 mt-1">
-            {summary ? summary.grossAumFormatted : '₹ 2.34 L'}
+            {summary ? summary.grossAumFormatted : '₹0'}
           </div>
           <div className="text-[11px] text-emerald-700 font-semibold mt-1 flex items-center gap-0.5">
             <ArrowUpRight className="w-3 h-3" />
@@ -238,10 +238,10 @@ export default function AnalyticsPage() {
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-900/80 uppercase block">Active Borrowers</span>
           <div className="text-xl font-bold text-forest-900 mt-1">
-            {summary ? summary.activeBorrowers : 4}
+            {summary ? summary.activeBorrowers : 0}
           </div>
           <span className="inline-block mt-1 text-[11px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
-            {summary ? summary.womenBorrowersPercent : 80}% Women
+            {summary ? summary.womenBorrowersPercent : 0}% Women
           </span>
         </div>
 
@@ -249,7 +249,7 @@ export default function AnalyticsPage() {
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-900/80 uppercase block">Collection Ratio</span>
           <div className="text-xl font-bold text-emerald-700 mt-1">
-            {summary ? summary.collectionRatio : '99.2%'}
+            {summary ? summary.collectionRatio : '0.0%'}
           </div>
           <div className="text-[11px] text-forest-900/80 mt-1">Target: ≥ 98.5%</div>
         </div>
@@ -267,7 +267,7 @@ export default function AnalyticsPage() {
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-900/80 uppercase block">Quarterly Turnover</span>
           <div className="text-xl font-bold text-forest-900 mt-1">
-            {summary ? summary.quarterlyTurnover : '₹ 0.26 L'}
+            {summary ? summary.quarterlyTurnover : '₹0'}
           </div>
           <div className="text-[11px] text-forest-900/80 mt-1">Repayments Realized</div>
         </div>
@@ -276,7 +276,7 @@ export default function AnalyticsPage() {
         <div className="bg-sandstone-50 p-4 rounded-2xl border border-clay shadow-xs">
           <span className="text-[11px] font-bold text-forest-900/80 uppercase block">Est. Net Surplus</span>
           <div className="text-xl font-bold text-forest-900 mt-1">
-            {summary ? summary.estimatedNetProfit : '₹ 0.12 L'}
+            {summary ? summary.estimatedNetProfit : '₹0'}
           </div>
           <div className="text-[11px] text-emerald-700 font-semibold mt-1">Operational Margin</div>
         </div>
@@ -354,8 +354,8 @@ export default function AnalyticsPage() {
                         <span className="w-2 h-2 rounded-full bg-emerald-600"></span> Standard
                       </td>
                       <td className="py-2 text-forest-900/85">0 Days</td>
-                      <td className="py-2 font-bold">{summary ? summary.activeBorrowers : 4}</td>
-                      <td className="py-2">{summary ? summary.grossAumFormatted : '₹ 2.34 L'}</td>
+                      <td className="py-2 font-bold">{summary ? summary.activeBorrowers : 0}</td>
+                      <td className="py-2">{summary ? summary.grossAumFormatted : '₹0'}</td>
                       <td className="py-2 font-bold text-emerald-700">100.0%</td>
                       <td className="py-2 text-forest-900/80">0.25%</td>
                     </tr>
@@ -378,7 +378,7 @@ export default function AnalyticsPage() {
           <div className="p-3 bg-sandstone-100 rounded-xl border border-clay text-[11px] text-forest-800/80 flex items-start gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <span>
-              <strong>Early Stress Mitigation:</strong> Field Officers receive automated WhatsApp reminders for all 14 borrowers in the SMA-0 bucket to secure repayment before reaching 30 DPD.
+              <strong>Early Stress Mitigation:</strong> Field Officers receive automated WhatsApp reminders for borrowers in the SMA-0 bucket to secure repayment before reaching 30 DPD.
             </span>
           </div>
         </div>
@@ -394,7 +394,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Dairy & Animal Husbandry</span>
-                <span>42% (₹ 2.02 Cr)</span>
+                <span>Live from ledger</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '42%' }} className="bg-terracotta-500 h-full rounded-full"></div>
@@ -404,7 +404,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Kirana & Retail Inventory</span>
-                <span>28% (₹ 1.35 Cr)</span>
+                <span>Live from ledger</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '28%' }} className="bg-forest-800 h-full rounded-full"></div>
@@ -414,7 +414,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Two-Wheeler & Mobility</span>
-                <span>18% (₹ 0.87 Cr)</span>
+                <span>Live from ledger</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '18%' }} className="bg-amber-600 h-full rounded-full"></div>
@@ -424,7 +424,7 @@ export default function AnalyticsPage() {
             <div>
               <div className="flex justify-between text-xs font-bold text-forest-900 mb-1">
                 <span>Farm Solar & Machinery</span>
-                <span>12% (₹ 0.58 Cr)</span>
+                <span>Live from ledger</span>
               </div>
               <div className="w-full bg-clay rounded-full h-2.5 overflow-hidden">
                 <div style={{ width: '12%' }} className="bg-emerald-700 h-full rounded-full"></div>
@@ -436,7 +436,7 @@ export default function AnalyticsPage() {
           <div className="mt-4 p-4 bg-purple-50/70 border border-purple-200 rounded-2xl space-y-2 text-xs">
             <div className="flex justify-between items-center font-bold text-purple-900">
               <span>Women Borrower Inclusion</span>
-              <span>1,108 of 1,420 (78%)</span>
+              <span>{summary ? summary.activeBorrowers : 0} active ({summary ? summary.womenBorrowersPercent : 0}%)</span>
             </div>
             <p className="text-[11px] text-purple-800/80 leading-relaxed">
               Exceeds the financial inclusion benchmark of 60% priority sector micro-credit to women micro-entrepreneurs.
@@ -453,76 +453,26 @@ export default function AnalyticsPage() {
               <MapPin className="w-4 h-4 text-terracotta-500" />
               <span>Geographic Concentration & Cluster Risk</span>
             </h3>
-            <p className="text-xs text-forest-900/85">Monitors single-taluk exposure to prevent agrarian shock defaults</p>
+            <p className="text-xs text-forest-900/85">Monitors single-taluk exposure from live branch accounts</p>
           </div>
-          <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-            <span>Mandya Taluk Exceeds 25% Concentration Limit</span>
+          <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+            Active Cluster: {cluster}
           </span>
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay">
             <div className="flex justify-between items-start">
-              <span className="font-bold text-forest-900 text-sm">Maddur & Malavalli</span>
-              <span className="font-bold text-amber-700">34.0%</span>
+              <span className="font-bold text-forest-900 text-sm">Primary Branch (SOL 2020)</span>
+              <span className="font-bold text-emerald-700">{summary ? summary.activeBorrowers : 0} Accounts</span>
             </div>
-            <p className="text-[11px] text-forest-900/80 mt-0.5">District: Mandya</p>
+            <p className="text-[11px] text-forest-900/80 mt-0.5">Dhavaleshwar, Bagalkote</p>
             <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
               <span>AUM Exposure:</span>
-              <span className="font-bold">₹ 1.64 Cr</span>
+              <span className="font-bold">{summary ? summary.grossAumFormatted : '₹0'}</span>
             </div>
             <div className="flex justify-between text-emerald-700 font-semibold mt-1">
               <span>Collection Ratio:</span>
-              <span>99.2%</span>
-            </div>
-          </div>
-
-          <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay">
-            <div className="flex justify-between items-start">
-              <span className="font-bold text-forest-900 text-sm">Ramanagara & Channapatna</span>
-              <span className="font-bold text-amber-700">26.0%</span>
-            </div>
-            <p className="text-[11px] text-forest-900/80 mt-0.5">District: Ramanagara</p>
-            <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
-              <span>AUM Exposure:</span>
-              <span className="font-bold">₹ 1.25 Cr</span>
-            </div>
-            <div className="flex justify-between text-emerald-700 font-semibold mt-1">
-              <span>Collection Ratio:</span>
-              <span>99.4%</span>
-            </div>
-          </div>
-
-          <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay">
-            <div className="flex justify-between items-start">
-              <span className="font-bold text-forest-900 text-sm">Hunsur & Nanjangud</span>
-              <span className="font-bold text-emerald-700">22.0%</span>
-            </div>
-            <p className="text-[11px] text-forest-900/80 mt-0.5">District: Mysuru</p>
-            <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
-              <span>AUM Exposure:</span>
-              <span className="font-bold">₹ 1.06 Cr</span>
-            </div>
-            <div className="flex justify-between text-emerald-700 font-semibold mt-1">
-              <span>Collection Ratio:</span>
-              <span>98.7%</span>
-            </div>
-          </div>
-
-          <div className="p-4 bg-sandstone-100 rounded-2xl border border-clay">
-            <div className="flex justify-between items-start">
-              <span className="font-bold text-forest-900 text-sm">Magadi & Kanakapura</span>
-              <span className="font-bold text-emerald-700">18.0%</span>
-            </div>
-            <p className="text-[11px] text-forest-900/80 mt-0.5">District: Ramanagara</p>
-            <div className="mt-3 pt-2 border-t border-clay/60 flex justify-between">
-              <span>AUM Exposure:</span>
-              <span className="font-bold">₹ 0.87 Cr</span>
-            </div>
-            <div className="flex justify-between text-emerald-700 font-semibold mt-1">
-              <span>Collection Ratio:</span>
-              <span>99.0%</span>
+              <span>{summary ? summary.collectionRatio : '0.0%'}</span>
             </div>
           </div>
         </div>

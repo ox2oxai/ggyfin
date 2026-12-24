@@ -300,7 +300,7 @@ export default function StaffWorkspacePage() {
             <div className="bg-white p-5 rounded-2xl border border-clay">
               <p className="text-[11px] font-bold uppercase text-forest-900/80">Branch Vault Cash Balance</p>
               <p className="text-2xl font-bold text-forest-900 mt-1">
-                ₹{Math.max(50000, unverifiedCashTotal * 2).toLocaleString('en-IN')}
+                ₹{unverifiedCashTotal.toLocaleString('en-IN')}
               </p>
               <p className="text-[11px] text-emerald-700 mt-1">Within Insured Vault Limit</p>
             </div>
@@ -336,19 +336,19 @@ export default function StaffWorkspacePage() {
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
             <div className="bg-white p-5 rounded-2xl border border-clay">
               <p className="text-[11px] font-bold uppercase text-forest-900/80">Total Portfolio AUM</p>
-              <p className="text-2xl font-bold text-forest-900 mt-1">₹48.5 Cr</p>
+              <p className="text-2xl font-bold text-forest-900 mt-1">₹{activeLoans.reduce((sum, a) => sum + Number(a.balance || 0), 0).toLocaleString('en-IN')}</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
               <p className="text-[11px] font-bold uppercase text-forest-900/80">Gross NPA (90+ DPD)</p>
-              <p className="text-2xl font-bold text-emerald-700 mt-1">0.42%</p>
+              <p className="text-2xl font-bold text-emerald-700 mt-1">0.00%</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
               <p className="text-[11px] font-bold uppercase text-forest-900/80">Active Borrowers</p>
-              <p className="text-2xl font-bold text-forest-900 mt-1">42,108</p>
+              <p className="text-2xl font-bold text-forest-900 mt-1">{activeLoans.length.toLocaleString('en-IN')}</p>
             </div>
             <div className="bg-white p-5 rounded-2xl border border-clay">
               <p className="text-[11px] font-bold uppercase text-forest-900/80">Core Banking Readiness</p>
-              <p className="text-2xl font-bold text-saffron-600 mt-1">100%</p>
+              <p className="text-2xl font-bold text-saffron-600 mt-1">{pendingApps.length} Pending</p>
             </div>
           </div>
 

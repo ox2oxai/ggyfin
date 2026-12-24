@@ -742,12 +742,17 @@ export default function FieldOfficerPage() {
   };
 
   const handleOpenUpiQr = () => {
+    if (!collAccountNo.trim()) {
+      setFieldError('Please select or enter a borrower Account Number before generating a UPI QR.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const uri = generateUpiUri({
       vpa: instConfig.upiVpa || 'ggycollect@icici',
       payeeName: instConfig.upiPayeeName || instConfig.organizationName || 'GGY Finance Ltd',
-      amount: qrAmount,
+      amount: collAmount || qrAmount,
       transactionRef: `UPI${Date.now().toString().slice(-8)}`,
-      accountNumber: 'ACC-8921-DEMO'
+      accountNumber: collAccountNo.trim()
     });
     setActiveUpiUri(uri);
     setShowQrModal(true);
