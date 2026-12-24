@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import type { PaginationMeta } from '@nbfc/shared';
 import { PaginationControls } from '../../../components/PaginationControls';
+import { useFormDraft } from '../../../lib/use-form-draft';
+import { DraftBanner } from '../../../components/DraftBanner';
 import { useLanguage } from '../../../components/language-context';
 import { recordAuditLog } from '../../../lib/audit';
 import {
@@ -56,11 +58,15 @@ export default function TransactionsPage() {
   const [liveAccounts, setLiveAccounts] = useState<Array<{ accountNumber: string; borrowerName: string; customerId: string; balance: number }>>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  const [hasUrlAcc, setHasUrlAcc] = useState(() => typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('account')));
+  const [isSubmittingTxn, setIsSubmittingTxn] = useState(false);
+  const [verifyingTxnId, setVerifyingTxnId] = useState<string | null>(null);
 
   React.useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     const acc = sp.get('account');
     if (acc) {
+      setHasUrlAcc(true);
       setSearchTerm(acc);
       setUpiForm((prev) => ({ ...prev, accountNumber: acc }));
       setCashForm((prev) => ({ ...prev, accountNumber: acc }));
@@ -199,6 +205,21 @@ export default function TransactionsPage() {
     receiptNumber: 'RCPT-KA-45210'
   });
 
+  const { hasRestoredDraft: hasUpiDraft, lastSavedAt: upiSavedAt, clearDraft: clearUpiDraft } = useFormDraft({
+    formKey: 'txn_upi',
+    value: upiForm,
+    skipRestore: hasUrlAcc,
+    enabled: Boolean(upiForm.accountNumber || upiForm.borrowerName),
+    onRestore: (d: any) => setUpiForm((prev) => ({ ...prev, ...d }))
+  });
+  const { hasRestoredDraft: hasCashDraft, lastSavedAt: cashSavedAt, clearDraft: clearCashDraft } = useFormDraft({
+    formKey: 'txn_cash',
+    value: cashForm,
+    skipRestore: hasUrlAcc,
+    enabled: Boolean(cashForm.accountNumber || cashForm.borrowerName),
+    onRestore: (d: any) => setCashForm((prev) => ({ ...prev, ...d }))
+  });
+
   // Sync session field officer
   React.useEffect(() => {
     try {
@@ -290,6 +311,7 @@ export default function TransactionsPage() {
 
   const handleSimulateUpi = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingTxn) return;
     if (!upiForm.accountNumber || !upiForm.borrowerName) {
       setToastMsg('Please specify a valid borrower account and name.');
       setTimeout(() => setToastMsg(''), 4000);
@@ -303,6 +325,7 @@ export default function TransactionsPage() {
       return;
     }
 
+    setIsSubmittingTxn(true);
     try {
       const res = await fetch('/api/transactions', {
         method: 'POST',
@@ -327,6 +350,7 @@ export default function TransactionsPage() {
         });
         setActiveTab('LEDGER');
         setToastMsg(`₹${upiAmount.toLocaleString('en-IN')} successfully credited via UPI UTR ${upiForm.utr}!`);
+        clearUpiDraft();
         setUpiForm({
           ...upiForm,
           utr: '2026111498' + Math.floor(1000 + Math.random() * 9000)
@@ -338,11 +362,14 @@ export default function TransactionsPage() {
     } catch (err) {
       console.error(err);
       setToastMsg('Network error processing UPI payment');
+    } finally {
+      setIsSubmittingTxn(false);
     }
   };
 
   const handleRecordCash = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingTxn) return;
     if (!cashForm.accountNumber || !cashForm.borrowerName) {
       setToastMsg('Please specify a valid borrower account and name.');
       setTimeout(() => setToastMsg(''), 4000);
@@ -356,6 +383,7 @@ export default function TransactionsPage() {
       return;
     }
 
+    setIsSubmittingTxn(true);
     try {
       const res = await fetch('/api/transactions', {
         method: 'POST',
@@ -382,6 +410,7 @@ export default function TransactionsPage() {
         });
         setActiveTab('LEDGER');
         setToastMsg(`Cash entry of ₹${cashAmount.toLocaleString('en-IN')} recorded for ${cashForm.borrowerName} (Pending Counter Verification)!`);
+        clearCashDraft();
         setCashForm({
           ...cashForm,
           receiptNumber: 'RCPT-KA-' + Math.floor(10000 + Math.random() * 90000)
@@ -393,10 +422,14 @@ export default function TransactionsPage() {
     } catch (err) {
       console.error(err);
       setToastMsg('Network error recording cash entry');
+    } finally {
+      setIsSubmittingTxn(false);
     }
   };
 
   const handleVerifyCash = async (item: LedgerEntry) => {
+    if (verifyingTxnId) return;
+    setVerifyingTxnId(item.id);
     let activeChecker = '202012';
     try {
       const rawSession = localStorage.getItem('nbfc_staff_session');
@@ -673,8 +706,9 @@ export default function TransactionsPage() {
                             <div className="flex flex-col items-center gap-1">
                               <span className="text-[11px] text-amber-700 font-bold">Unverified</span>
                               <button
+                                disabled={verifyingTxnId === item.id}
                                 onClick={() => handleVerifyCash(item)}
-                                className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[11px] font-bold shadow-xs transition-all"
+                                className="disabled:opacity-50 px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[11px] font-bold shadow-xs transition-all"
                               >
                                 {t.verifyCashBtn}
                               </button>
@@ -709,6 +743,7 @@ export default function TransactionsPage() {
           </div>
 
           <form onSubmit={handleSimulateUpi} className="space-y-3.5 text-xs">
+            <DraftBanner hasRestoredDraft={hasUpiDraft} lastSavedAt={upiSavedAt} onClear={() => { setUpiForm((prev) => ({ ...prev, accountNumber: '', borrowerName: '', customerId: '', amount: 4607 })); clearUpiDraft(); }} />
             <div>
               <label className="block font-bold text-forest-900 mb-1">Target Loan Account</label>
               {liveAccounts.length > 0 ? (
@@ -795,7 +830,8 @@ export default function TransactionsPage() {
 
             <button
               type="submit"
-              className="w-full py-3 bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
+              disabled={isSubmittingTxn}
+              className="w-full py-3 bg-forest-800 disabled:opacity-50 hover:bg-forest-900 text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
             >
               <Send className="w-4 h-4 text-terracotta-400" />
               <span>{t.fireUpiWebhook}</span>
@@ -905,6 +941,7 @@ export default function TransactionsPage() {
               <Send className="w-4 h-4 text-terracotta-400" />
               <span>{t.submitCashEntry}</span>
             </button>
+            <button type="button" onClick={() => { setCashForm((prev) => ({ ...prev, accountNumber: '', borrowerName: '', customerId: '', amount: 4607 })); clearCashDraft(); }} className="w-full py-2 border border-clay bg-white hover:bg-sandstone-100 text-forest-900 font-bold rounded-xl text-xs">Clear Cash Form</button>
           </form>
         </div>
       )}

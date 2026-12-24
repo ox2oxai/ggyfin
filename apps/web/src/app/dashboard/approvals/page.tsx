@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { recordAuditLog } from '../../../lib/audit';
+import { useFormDraft } from '../../../lib/use-form-draft';
+import { DraftBanner } from '../../../components/DraftBanner';
 import {
   ShieldCheck,
   FileCheck2,
@@ -106,6 +108,12 @@ export default function ApprovalsPage() {
   }, []);
 
   const activeApp = applications.find((a) => a.id === selectedAppId);
+  const { hasRestoredDraft: hasRemarksDraft, lastSavedAt: remarksSavedAt, clearDraft: clearRemarksDraft } = useFormDraft({
+    formKey: `approval_remarks_${selectedAppId || 'none'}`,
+    value: remarks,
+    enabled: Boolean(selectedAppId && remarks.trim()),
+    onRestore: (r: string) => { if (typeof r === 'string' && r.trim()) setRemarks(r); }
+  });
 
   const isSelfApproval = Boolean(
     activeApp &&
@@ -141,6 +149,7 @@ export default function ApprovalsPage() {
           target: accountNo,
           details: `Four-Eyes approval sanctioned by Authorizer (${currentChecker}) for ${activeApp.customerName} (₹${activeApp.principalAmount.toLocaleString('en-IN')}) - CBS Account Issued: ${accountNo}`
         });
+        clearRemarksDraft();
         setDecisionNotice({ type: 'APPROVED', accountNo });
         await fetchPending();
       } else {
@@ -182,6 +191,7 @@ export default function ApprovalsPage() {
           target: activeApp.cifNumber,
           details: `Application rejected by Authorizer (${currentChecker}) for ${activeApp.customerName} (${activeApp.loanPurpose})`
         });
+        clearRemarksDraft();
         setDecisionNotice({ type: 'REJECTED' });
         await fetchPending();
       } else {
@@ -329,9 +339,14 @@ export default function ApprovalsPage() {
             {/* Checker Decision Box */}
             {activeApp && (
               <div className="pt-4 border-t border-clay/60 space-y-3">
-                <h4 className="font-bold text-xs uppercase tracking-wider text-forest-900">
-                  Authorizer Adjudication & Remarks
-                </h4>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-forest-900">Authorizer Adjudication &amp; Remarks</h4>
+                  <div className="flex items-center gap-1.5">
+                    <button type="button" onClick={() => setRemarks('KYC documents audited. Livelihood verification completed. Approved under dual-control Four-Eyes governance.')} className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold cursor-pointer">Insert Standard Approval Note</button>
+                    {remarks && <button type="button" onClick={() => { setRemarks(''); clearRemarksDraft(); }} className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold cursor-pointer">Clear</button>}
+                  </div>
+                </div>
+                <DraftBanner hasRestoredDraft={hasRemarksDraft} lastSavedAt={remarksSavedAt} onClear={() => { setRemarks(''); clearRemarksDraft(); }} clearLabel="Clear Remarks" />
 
                 {/* Maker-Checker Alert */}
                 {isSelfApproval && (

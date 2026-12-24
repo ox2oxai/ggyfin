@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import type { PaginationMeta } from '@nbfc/shared';
 import { PaginationControls } from '../../../components/PaginationControls';
+import { useFormDraft } from '../../../lib/use-form-draft';
+import { DraftBanner } from '../../../components/DraftBanner';
 import { useLanguage } from '../../../components/language-context';
 import {
   generateCustomerId,
@@ -149,7 +151,37 @@ export default function AccountsPage() {
   });
   const [placeSuggestions, setPlaceSuggestions] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [createError, setCreateError] = useState('');
+
+  const defaultNewBorrower = {
+    name: '', aadhaarMasked: '', phone: '', taluk: '', product: 'Dairy Development Micro-Loan', principal: 50000, interestRate: 14.5, tenureMonths: 12, dpdpConsent: true
+  };
+  const { hasRestoredDraft: hasNewAccDraft, lastSavedAt: newAccSavedAt, clearDraft: clearNewAccDraft } = useFormDraft({
+    formKey: 'accounts_new_borrower',
+    value: newBorrower,
+    enabled: Boolean(newBorrower.name || newBorrower.phone || newBorrower.taluk || newBorrower.aadhaarMasked),
+    onRestore: (d: any) => setNewBorrower((prev) => ({ ...prev, ...d }))
+  });
+
+  // Auto-populate existing customer KYC when valid 10-digit mobile is entered
+  React.useEffect(() => {
+    const clean = (newBorrower.phone || '').replace(/\D/g, '');
+    if (!showCreateModal || !/^[6-9]\d{9}$/.test(clean) || newBorrower.name.trim().length > 0) return;
+    const ctrl = new AbortController();
+    fetch(`/api/accounts/lookup?phone=${clean}`, { cache: 'no-store', signal: ctrl.signal })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!ctrl.signal.aborted && d.success && d.found && d.customer) {
+          setNewBorrower((prev) => ({
+            ...prev,
+            name: prev.name || d.customer.full_name || '',
+            taluk: prev.taluk || d.customer.village_taluk || d.customer.address_line || ''
+          }));
+        }
+      }).catch(() => {});
+    return () => ctrl.abort();
+  }, [newBorrower.phone, showCreateModal]);
 
   React.useEffect(() => {
     if (!showCreateModal) return;
@@ -334,6 +366,7 @@ export default function AccountsPage() {
         setPage(1);
         setShowCreateModal(false);
         setSuccessToast(`Application for ${newBorrower.name} submitted into Checker Approval Queue! Assigned CBS A/C: ${data.account?.accountNumber || 'Generated'}`);
+        clearNewAccDraft();
         setNewBorrower({
           name: '',
           aadhaarMasked: '',
@@ -358,7 +391,8 @@ export default function AccountsPage() {
   };
 
   const handleSuspendConfirm = async () => {
-    if (!selectedAccount) return;
+    if (!selectedAccount || isUpdatingStatus) return;
+    setIsUpdatingStatus(true);
     try {
       const res = await fetch('/api/accounts', {
         method: 'POST',
@@ -385,11 +419,13 @@ export default function AccountsPage() {
       } else { alert(data.message || 'Failed to suspend account.'); }
     } catch (err) {
       console.error(err); alert('Network error suspending account.');
-    }
+    } finally { setIsUpdatingStatus(false); }
   };
 
   const handleReactivate = async (acc: AccountRecord) => {
+    if (isUpdatingStatus) return;
     if (!window.confirm(`Reactivate suspended account ${acc.accountNumber} (${acc.borrowerName})?`)) return;
+    setIsUpdatingStatus(true);
     try {
       const res = await fetch('/api/accounts', {
         method: 'POST',
@@ -414,7 +450,7 @@ export default function AccountsPage() {
       } else { alert(data.message || 'Failed to reactivate account.'); }
     } catch (err) {
       console.error(err); alert('Network error reactivating account.');
-    }
+    } finally { setIsUpdatingStatus(false); }
   };
 
   const handleCloseAttempt = (acc: AccountRecord) => {
@@ -431,7 +467,8 @@ export default function AccountsPage() {
   };
 
   const handleConfirmClose = async () => {
-    if (!selectedAccount || selectedAccount.balance > 0) return;
+    if (!selectedAccount || selectedAccount.balance > 0 || isUpdatingStatus) return;
+    setIsUpdatingStatus(true);
     try {
       const res = await fetch('/api/accounts', {
         method: 'POST',
@@ -456,7 +493,7 @@ export default function AccountsPage() {
       }
     } catch (err) {
       console.error(err);
-    }
+    } finally { setIsUpdatingStatus(false); }
   };
 
   return (
@@ -901,12 +938,14 @@ export default function AccountsPage() {
                 </div>
               </div>
 
+              <DraftBanner hasRestoredDraft={hasNewAccDraft} lastSavedAt={newAccSavedAt} onClear={() => { setNewBorrower(defaultNewBorrower); clearNewAccDraft(); }} />
               <div className="p-3 bg-sandstone-100 rounded-xl border border-clay flex items-start gap-2 text-[11px] text-forest-800">
                 <Shield className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <span>{t.consentNotice}</span>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => { setNewBorrower(defaultNewBorrower); clearNewAccDraft(); }} className="px-3.5 py-2 border border-clay text-forest-800 rounded-xl hover:bg-sandstone-100">Clear Form</button>
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}

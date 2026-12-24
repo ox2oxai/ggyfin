@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Printer, Search, FileText, BookOpen, CheckCircle2, Layers } from 'lucide-react';
+import { Printer, Search, FileText, BookOpen, CheckCircle2, Layers, X } from 'lucide-react';
+import { useFormDraft } from '../../../lib/use-form-draft';
 import { InvestmentReceiptPrint } from '../../../components/print/InvestmentReceiptPrint';
 import { PassbookPrint, PassbookEntryRow } from '../../../components/print/PassbookPrint';
 
@@ -47,6 +48,8 @@ export default function PrintCenterPage() {
   const [fromLine, setFromLine] = useState<number>(1);
   const [toLine, setToLine] = useState<number>(50);
   const [startDate, setStartDate] = useState<string>('');
+  const printPrefs = useMemo(() => ({ prePrintedOverlay, showCover, hideHeadersForContinuation }), [prePrintedOverlay, showCover, hideHeadersForContinuation]);
+  useFormDraft({ formKey: 'print_prefs', value: printPrefs, onRestore: (d: any) => { if (typeof d.prePrintedOverlay === 'boolean') setPrePrintedOverlay(d.prePrintedOverlay); if (typeof d.showCover === 'boolean') setShowCover(d.showCover); if (typeof d.hideHeadersForContinuation === 'boolean') setHideHeadersForContinuation(d.hideHeadersForContinuation); } });
   const [endDate, setEndDate] = useState<string>('');
 
   async function fetchPrintData(opts?: { q?: string; accountId?: string }) {
@@ -308,8 +311,9 @@ export default function PrintCenterPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by Account No, Member Name, CIF, Mobile, FD Receipt # or RD Cert #..."
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 pl-9 pr-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-slate-50 pl-9 pr-8 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
             />
+            {searchQuery && <button type="button" aria-label="Clear search" onClick={() => { setSearchQuery(''); fetchPrintData({ q: '' }); }} className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700"><X className="h-4 w-4" /></button>}
           </div>
           <button
             type="submit"

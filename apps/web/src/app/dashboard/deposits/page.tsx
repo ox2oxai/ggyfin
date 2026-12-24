@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { calculateFdMaturity, calculateRdMaturity, type PaginationMeta } from '@nbfc/shared';
 import { PaginationControls } from '../../../components/PaginationControls';
+import { useFormDraft } from '../../../lib/use-form-draft';
+import { DraftBanner } from '../../../components/DraftBanner';
 import {
   PiggyBank,
   Calculator,
@@ -33,6 +35,15 @@ export default function DepositsPage() {
     depositDate: new Date().toISOString().slice(0, 10),
     isSeniorCitizen: false
   });
+
+  const defaultNewDeposit = { kind: 'FD' as 'FD' | 'RD', accountId: '', amount: 50000, roiPercent: 8.5, tenureMonths: 12, depositDate: new Date().toISOString().slice(0, 10), isSeniorCitizen: false };
+  const { hasRestoredDraft: hasDepDraft, lastSavedAt: depSavedAt, clearDraft: clearDepDraft } = useFormDraft({
+    formKey: 'deposits_new',
+    value: newDeposit,
+    enabled: Boolean(newDeposit.accountId || newDeposit.amount !== 50000),
+    onRestore: (d: any) => setNewDeposit((prev) => ({ ...prev, ...d }))
+  });
+  const modalMaturityPreview = newDeposit.kind === 'FD' ? calculateFdMaturity(Number(newDeposit.amount || 0), Number(newDeposit.roiPercent || 0) + (newDeposit.isSeniorCitizen ? 0.5 : 0), Number(newDeposit.tenureMonths || 12), 'QUARTERLY').totalPayable : calculateRdMaturity(Number(newDeposit.amount || 0), Number(newDeposit.roiPercent || 0), Number(newDeposit.tenureMonths || 12)).maturityValue;
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
@@ -132,6 +143,7 @@ export default function DepositsPage() {
       const d = await res.json();
       if (!res.ok || !d.success) { setCreateError(d.message || 'Failed to create deposit.'); return; }
       setToast(d.message);
+      clearDepDraft();
       setShowCreateModal(false);
       setTab(newDeposit.kind);
       await loadDeposits();
@@ -352,6 +364,7 @@ export default function DepositsPage() {
               <h3 className="text-base font-bold text-forest-900">Open Fixed / Recurring Deposit</h3>
               <button type="button" onClick={() => setShowCreateModal(false)} aria-label="Close modal"><X className="h-5 w-5" /></button>
             </div>
+            <DraftBanner hasRestoredDraft={hasDepDraft} lastSavedAt={depSavedAt} onClear={() => { setNewDeposit(defaultNewDeposit); clearDepDraft(); }} />
             {createError && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{createError}</div>}
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setNewDeposit({ ...newDeposit, kind: 'FD' })} className={`rounded-xl py-2 text-xs font-bold ${newDeposit.kind === 'FD' ? 'bg-forest-800 text-white' : 'border border-clay bg-sandstone-50'}`}>Fixed Deposit (FD)</button>
@@ -361,7 +374,8 @@ export default function DepositsPage() {
             <div className="grid grid-cols-2 gap-3"><div><label className="block text-xs font-bold mb-1">{newDeposit.kind === 'FD' ? 'Principal (₹)' : 'Monthly Inst. (₹)'}</label><input type="number" min={100} required value={newDeposit.amount} onChange={(e) => setNewDeposit({ ...newDeposit, amount: Number(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs font-mono" /></div><div><label className="block text-xs font-bold mb-1">Start Date</label><input type="date" required value={newDeposit.depositDate} onChange={(e) => setNewDeposit({ ...newDeposit, depositDate: e.target.value })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs" /></div></div>
             <div className="grid grid-cols-2 gap-3"><div><label className="block text-xs font-bold mb-1">ROI (% p.a.)</label><input type="number" step="0.1" min={1} max={24} required value={newDeposit.roiPercent} onChange={(e) => setNewDeposit({ ...newDeposit, roiPercent: Number(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs font-mono" /></div><div><label className="block text-xs font-bold mb-1">Tenure (Months)</label><input type="number" min={3} max={120} required value={newDeposit.tenureMonths} onChange={(e) => setNewDeposit({ ...newDeposit, tenureMonths: Number(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs font-mono" /></div></div>
             {newDeposit.kind === 'FD' && (<label className="flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={newDeposit.isSeniorCitizen} onChange={(e) => setNewDeposit({ ...newDeposit, isSeniorCitizen: e.target.checked })} />Senior Citizen (+0.5% p.a. bonus)</label>)}
-            <div className="flex justify-end gap-2"><button type="button" onClick={() => setShowCreateModal(false)} className="rounded-xl border border-clay px-4 py-2 text-xs font-bold">Cancel</button><button type="submit" disabled={creating} className="rounded-xl bg-forest-800 px-5 py-2 text-xs font-bold text-white disabled:opacity-50">{creating ? 'Saving...' : 'Create Deposit'}</button></div>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 flex justify-between"><span>Estimated Maturity Value:</span><span className="font-mono">₹{Number(modalMaturityPreview || 0).toLocaleString('en-IN')}</span></div>
+            <div className="flex justify-end gap-2"><button type="button" onClick={() => { setNewDeposit(defaultNewDeposit); clearDepDraft(); }} className="rounded-xl border border-clay px-3.5 py-2 text-xs font-bold">Clear</button><button type="button" onClick={() => setShowCreateModal(false)} className="rounded-xl border border-clay px-4 py-2 text-xs font-bold">Cancel</button><button type="submit" disabled={creating} className="rounded-xl bg-forest-800 px-5 py-2 text-xs font-bold text-white disabled:opacity-50">{creating ? 'Saving...' : 'Create Deposit'}</button></div>
           </form>
         </div>
       )}

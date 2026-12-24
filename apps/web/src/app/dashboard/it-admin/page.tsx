@@ -277,6 +277,7 @@ export default function SuperAdminItDashboard() {
   const [branchesList, setBranchesList] = useState<BranchRecord[]>(DEFAULT_BRANCHES);
   const [editingBranch, setEditingBranch] = useState<BranchRecord | null>(null);
   const [locatingBranch, setLocatingBranch] = useState(false);
+  const [busyBranchCode, setBusyBranchCode] = useState<string | null>(null);
   const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
 
   const [actionSuccessMsg, setActionSuccessMsg] = useState('');
@@ -967,7 +968,8 @@ export default function SuperAdminItDashboard() {
   };
 
   const handleToggleBranchVisibility = async (branch: BranchRecord) => {
-    if (branch.branchCode === '2020') return;
+    if (branch.branchCode === '2020' || busyBranchCode) return;
+    setBusyBranchCode(branch.branchCode);
     try {
       const nextActive = branch.isActive === false;
       const updatedList = branchesList.map((b) => (b.branchCode === branch.branchCode ? { ...b, isActive: nextActive } : b));
@@ -985,13 +987,14 @@ export default function SuperAdminItDashboard() {
       notifySuccess(`Branch SOL ${branch.branchCode} is now ${nextActive ? 'Operational' : 'Hidden'}.`);
     } catch {
       notifyError('Failed to update branch visibility.');
-    }
+    } finally { setBusyBranchCode(null); }
   };
 
   const handleDeleteBranch = async (branch: BranchRecord) => {
-    if (branch.branchCode === '2020') return;
+    if (branch.branchCode === '2020' || busyBranchCode) return;
     if (!window.confirm(`Delete branch SOL ${branch.branchCode} (${branch.name})? You can re-add it later if needed, or use Hide to keep its details.`)) return;
-    const res = await deleteBranch(branch.branchCode);
+    setBusyBranchCode(branch.branchCode);
+    const res = await deleteBranch(branch.branchCode).finally(() => setBusyBranchCode(null));
     if (!res.success) {
       notifyError(res.message || 'Failed to delete branch.');
       return;

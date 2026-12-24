@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { PaginationMeta } from '@nbfc/shared';
 import { PaginationControls } from '../../../components/PaginationControls';
+import { useFormDraft } from '../../../lib/use-form-draft';
 import {
   CalendarDays,
   CheckCircle2,
@@ -89,6 +90,7 @@ export default function PigmyPage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   const [customAmounts, setCustomAmounts] = useState<Record<string, number>>({});
+  useFormDraft({ formKey: 'pigmy_custom_amounts', value: customAmounts, enabled: Object.keys(customAmounts).length > 0, onRestore: (d: any) => { if (d && typeof d === 'object') setCustomAmounts(d); } });
   const [pigmyPage, setPigmyPage] = useState(1);
   const [pigmyPagination, setPigmyPagination] = useState<PaginationMeta | null>(null);
 
@@ -537,7 +539,9 @@ export default function PigmyPage() {
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh Queue</span>
             </button>
-          )}
+          )}{/* Clear Filters */}
+          {(placeFilter !== 'ALL' || searchTerm || statementFilter !== 'ALL') && (
+            <button type="button" onClick={() => { setPlaceFilter('ALL'); setSearchTerm(''); setStatementFilter('ALL'); setPigmyPage(1); }} className="rounded-xl border border-clay bg-white px-3 py-2 text-xs font-bold text-forest-900 hover:bg-sandstone-100 cursor-pointer">Clear Filters</button>)}
         </div>
 
         {isBackfillDate && (

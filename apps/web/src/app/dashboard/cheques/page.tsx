@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import type { PaginationMeta } from '@nbfc/shared';
 import { PaginationControls } from '../../../components/PaginationControls';
+import { useFormDraft } from '../../../lib/use-form-draft';
+import { DraftBanner } from '../../../components/DraftBanner';
 import {
   ChequePurposeValues,
   ChequeTypeValues,
@@ -58,6 +60,18 @@ export default function ChequesPage() {
     startLeafNo: '00001',
     endLeafNo: '00100'
   });
+
+  const defaultChequeForm = { chequeBookId: '', chequeNumber: '', accountRef: '', payeeName: '', issuedDate: new Date().toISOString().slice(0, 10), amount: 25000, purpose: 'LOAN_DISBURSEMENT' as (typeof ChequePurposeValues)[number], chequeType: 'ACCOUNT_PAYEE' as (typeof ChequeTypeValues)[number], notes: '' };
+  const defaultBookForm = { bankName: 'State Bank of India', bankAccountNumber: '', ifscCode: '', startLeafNo: '00001', endLeafNo: '00100' };
+  const { hasRestoredDraft: hasChequeDraft, lastSavedAt: chequeSavedAt, clearDraft: clearChequeDraft } = useFormDraft({ formKey: 'cheques_issue', value: chequeForm, enabled: Boolean(chequeForm.chequeNumber || chequeForm.payeeName || chequeForm.accountRef), onRestore: (d: any) => setChequeForm((prev) => ({ ...prev, ...d })) });
+  const { hasRestoredDraft: hasBookDraft, lastSavedAt: bookSavedAt, clearDraft: clearBookDraft } = useFormDraft({ formKey: 'cheques_book', value: bookForm, enabled: Boolean(bookForm.bankAccountNumber || bookForm.ifscCode), onRestore: (d: any) => setBookForm((prev) => ({ ...prev, ...d })) });
+
+  // Auto-populate next available leaf when selecting a cheque book
+  useEffect(() => {
+    if (!chequeForm.chequeBookId || chequeForm.chequeNumber) return;
+    const bk = chequeBooks.find((b) => b.id === chequeForm.chequeBookId);
+    if (bk?.start_leaf_no) setChequeForm((prev) => ({ ...prev, chequeNumber: String(bk.start_leaf_no) }));
+  }, [chequeForm.chequeBookId, chequeBooks]);
 
   const getActiveStaffId = () => {
     try {
@@ -142,6 +156,7 @@ export default function ChequesPage() {
         return;
       }
       setToast(data.message);
+      clearChequeDraft();
       setShowIssueModal(false);
       await fetchRegister();
     } catch (err: any) {
@@ -169,6 +184,7 @@ export default function ChequesPage() {
         return;
       }
       setToast(data.message);
+      clearBookDraft();
       setShowBookModal(false);
       await fetchRegister();
     } catch {
@@ -363,6 +379,7 @@ export default function ChequesPage() {
               <h3 className="text-base font-bold text-forest-900">Issue New Cheque</h3>
               <button type="button" onClick={() => { setShowIssueModal(false); setModalError(''); }}><X className="h-5 w-5" /></button>
             </div>
+            <DraftBanner hasRestoredDraft={hasChequeDraft} lastSavedAt={chequeSavedAt} onClear={() => { setChequeForm(defaultChequeForm); clearChequeDraft(); }} />
             {modalError && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{modalError}</div>}
             {chequeBooks.length > 0 && (
               <div>
@@ -474,9 +491,11 @@ export default function ChequesPage() {
           <form onSubmit={handleCreateBook} className="w-full max-w-md space-y-4 rounded-3xl border border-clay bg-white p-6 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-forest-900">Register Bank Cheque Book</h3>
+              <button type="button" onClick={() => { setBookForm(defaultBookForm); clearBookDraft(); }} className="rounded-xl border border-clay px-3.5 py-2 text-xs font-bold">Clear</button>
               <button type="button" onClick={() => setShowBookModal(false)}><X className="h-5 w-5" /></button>
             </div>
-{modalError && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{modalError}</div>}
+<DraftBanner hasRestoredDraft={hasBookDraft} lastSavedAt={bookSavedAt} onClear={() => { setBookForm(defaultBookForm); clearBookDraft(); }} />
+            {modalError && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{modalError}</div>}
             <input type="text" required placeholder="Bank Name" value={bookForm.bankName} onChange={(e) => setBookForm({ ...bookForm, bankName: e.target.value })} className="w-full rounded-xl border border-clay px-3 py-2 text-sm" />
             <input type="text" required placeholder="Bank Account Number" value={bookForm.bankAccountNumber} onChange={(e) => setBookForm({ ...bookForm, bankAccountNumber: e.target.value })} className="w-full rounded-xl border border-clay px-3 py-2 text-sm" />
             <input type="text" required placeholder="IFSC Code (e.g. SBIN0001234)" value={bookForm.ifscCode} onChange={(e) => setBookForm({ ...bookForm, ifscCode: e.target.value.toUpperCase() })} className="w-full rounded-xl border border-clay px-3 py-2 text-sm uppercase" />

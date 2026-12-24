@@ -1,4 +1,6 @@
 'use client';
+import { useFormDraft } from '../../../lib/use-form-draft';
+import { DraftBanner } from '../../../components/DraftBanner';
 
 import React, { useState, useRef } from 'react';
 import {
@@ -76,7 +78,7 @@ export default function FieldOfficerPage() {
   const [gender, setGender] = useState<Gender>(Gender.FEMALE);
   const [addressLine, setAddressLine] = useState('');
   const [pincode, setPincode] = useState('');
-  const [state, setState] = useState('');
+  const [state, setState] = useState('Karnataka');
   const [aadhaarLast4, setAadhaarLast4] = useState('');
   const [loanPurpose, setLoanPurpose] = useState<LoanPurpose>(LoanPurpose.DAIRY_LIVESTOCK);
   const [principalAmount, setPrincipalAmount] = useState<number>(60000);
@@ -113,7 +115,7 @@ export default function FieldOfficerPage() {
     const tab = (sp.get('tab') || '').toUpperCase();
     if (tab === 'COLLECTIONS' || tab === 'TRACKER' || tab === 'ONBOARDING') setActiveSubTab(tab as any);
     const acc = sp.get('account');
-    if (acc) setCollAccountNo(acc);
+    if (acc) { setHasUrlAccount(true); setCollAccountNo(acc); }
   }, []);
 
   // Connectivity & Offline Sync State
@@ -131,8 +133,52 @@ export default function FieldOfficerPage() {
   const [collUtr, setCollUtr] = useState<string>('');
   const [collNotes, setCollNotes] = useState<string>('');
   const [collSubmitting, setCollSubmitting] = useState<boolean>(false);
+  const [hasUrlAccount, setHasUrlAccount] = useState(() => typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('account')));
   const [activeReceipt, setActiveReceipt] = useState<QueuedCollectionReceipt | null>(null);
   const [copiedReceiptText, setCopiedReceiptText] = useState<boolean>(false);
+
+  const onboardingDraftValue = React.useMemo(() => ({
+    fullName, phone, dob, gender, addressLine, pincode, state, aadhaarLast4, loanPurpose, principalAmount, tenureMonths, consentGranted
+  }), [fullName, phone, dob, gender, addressLine, pincode, state, aadhaarLast4, loanPurpose, principalAmount, tenureMonths, consentGranted]);
+  const onboardingDirty = Boolean(fullName || phone || dob || addressLine || pincode || aadhaarLast4);
+  const { hasRestoredDraft: hasOnboardingDraft, lastSavedAt: onboardingSavedAt, clearDraft: clearOnboardingDraft } = useFormDraft({
+    formKey: 'field_onboarding',
+    value: onboardingDraftValue,
+    enabled: onboardingDirty,
+    onRestore: (d: any) => {
+      if (d.fullName) setFullName(d.fullName);
+      if (d.phone) setPhone(d.phone);
+      if (d.dob) setDob(d.dob);
+      if (d.gender) setGender(d.gender);
+      if (d.addressLine) setAddressLine(d.addressLine);
+      if (d.pincode) setPincode(d.pincode);
+      if (d.state) setState(d.state);
+      if (d.aadhaarLast4) setAadhaarLast4(d.aadhaarLast4);
+      if (d.loanPurpose) setLoanPurpose(d.loanPurpose);
+      if (d.principalAmount) setPrincipalAmount(d.principalAmount);
+      if (d.tenureMonths) setTenureMonths(d.tenureMonths);
+      if (typeof d.consentGranted === 'boolean') setConsentGranted(d.consentGranted);
+    }
+  });
+
+  const collectionDraftValue = React.useMemo(() => ({
+    collAccountNo, collBorrowerName, collAmount, collMode, collUtr, collNotes
+  }), [collAccountNo, collBorrowerName, collAmount, collMode, collUtr, collNotes]);
+  const collectionDirty = Boolean(collAccountNo || collBorrowerName || collUtr || collNotes);
+  const { hasRestoredDraft: hasCollectionDraft, lastSavedAt: collectionSavedAt, clearDraft: clearCollectionDraft } = useFormDraft({
+    formKey: 'field_collection',
+    value: collectionDraftValue,
+    skipRestore: hasUrlAccount,
+    enabled: collectionDirty,
+    onRestore: (d: any) => {
+      if (d.collAccountNo) setCollAccountNo(d.collAccountNo);
+      if (d.collBorrowerName) setCollBorrowerName(d.collBorrowerName);
+      if (d.collAmount) setCollAmount(d.collAmount);
+      if (d.collMode) setCollMode(d.collMode);
+      if (d.collUtr) setCollUtr(d.collUtr);
+      if (d.collNotes) setCollNotes(d.collNotes);
+    }
+  });
 
   // Live Applications State
   const [liveApplications, setLiveApplications] = useState<any[]>([]);
@@ -369,7 +415,7 @@ export default function FieldOfficerPage() {
     setGender(Gender.FEMALE);
     setAddressLine('');
     setPincode('');
-    setState('');
+    setState('Karnataka');
     setAadhaarLast4('');
     setConsentGranted(false);
     setSelfieDataUrl('');
@@ -380,6 +426,7 @@ export default function FieldOfficerPage() {
     setIdProofError(null);
     setMatchedCif(null);
     setAgeQuick('');
+    clearOnboardingDraft();
   };
 
   const handleCheckFieldCif = async () => {
@@ -500,7 +547,7 @@ export default function FieldOfficerPage() {
         return;
       }
       resetOnboardingForm();
-      setSubmitSuccess(true);
+      clearOnboardingDraft(); setSubmitSuccess(true);
       setIsSubmitting(false);
       setOfflineQueue(getOfflineQueue());
       setFieldNotice({
@@ -539,7 +586,7 @@ export default function FieldOfficerPage() {
         // For 5xx or server-side transient failures, enqueue offline with explicit error attached
         const queued = enqueueLoanApplication(payload, errorMsg);
         resetOnboardingForm();
-        setSubmitSuccess(true);
+        clearOnboardingDraft(); setSubmitSuccess(true);
         setIsSubmitting(false);
         setOfflineQueue(getOfflineQueue());
         setFieldNotice({
@@ -551,7 +598,7 @@ export default function FieldOfficerPage() {
 
       resetOnboardingForm();
       setIsSubmitting(false);
-      setSubmitSuccess(true);
+      clearOnboardingDraft(); setSubmitSuccess(true);
       fetchOfficerApplications();
     } catch (err: any) {
       console.warn('Network error during application submission, saving offline:', err);
@@ -559,7 +606,7 @@ export default function FieldOfficerPage() {
       const queued = enqueueLoanApplication(payload, networkErrMsg);
       resetOnboardingForm();
       setIsSubmitting(false);
-      setSubmitSuccess(true);
+      clearOnboardingDraft(); setSubmitSuccess(true);
       setOfflineQueue(getOfflineQueue());
       setFieldNotice({
         type: 'info',
@@ -606,7 +653,7 @@ export default function FieldOfficerPage() {
     // If offline, enqueue directly
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const receipt = enqueueCollectionReceipt(payload);
-      setActiveReceipt(receipt);
+      clearCollectionDraft(); setActiveReceipt(receipt);
       setCollSubmitting(false);
       setOfflineQueue(getOfflineQueue());
       setCollAmount(4607);
@@ -649,7 +696,7 @@ export default function FieldOfficerPage() {
 
         // For server 5xx or transient issue, enqueue offline with explicit error
         const receipt = enqueueCollectionReceipt(payload, errorMsg);
-        setActiveReceipt(receipt);
+        clearCollectionDraft(); setActiveReceipt(receipt);
         setCollSubmitting(false);
         setOfflineQueue(getOfflineQueue());
         setCollAmount(4607);
@@ -674,7 +721,7 @@ export default function FieldOfficerPage() {
         }
       };
 
-      setActiveReceipt(receipt);
+      clearCollectionDraft(); setActiveReceipt(receipt);
       setCollSubmitting(false);
       setCollAmount(4607);
       setCollUtr('');
@@ -684,7 +731,7 @@ export default function FieldOfficerPage() {
       console.warn('Network error on collection, enqueuing offline:', err);
       const networkErrMsg = err?.message || 'Network disconnected';
       const receipt = enqueueCollectionReceipt(payload, networkErrMsg);
-      setActiveReceipt(receipt);
+      clearCollectionDraft(); setActiveReceipt(receipt);
       setCollSubmitting(false);
       setOfflineQueue(getOfflineQueue());
       setCollAmount(4607);
@@ -932,6 +979,7 @@ export default function FieldOfficerPage() {
             </div>
 
             <form onSubmit={handleSubmitCollection} className="space-y-4">
+              <DraftBanner hasRestoredDraft={hasCollectionDraft} lastSavedAt={collectionSavedAt} onClear={() => { setCollAccountNo(''); setCollBorrowerName(''); setCollAmount(4607); setCollUtr(''); setCollNotes(''); clearCollectionDraft(); }} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 {/* Account Number */}
                 <div className="sm:col-span-2">
@@ -957,6 +1005,7 @@ export default function FieldOfficerPage() {
                           onClick={() => {
                             setCollAccountNo(acc.accountNumber);
                             setCollBorrowerName(acc.borrowerName || acc.customerName || 'Rural Borrower');
+                            if (acc.emiAmount) setCollAmount(Number(acc.emiAmount));
                           }}
                           className="text-[11px] bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 px-2 py-0.5 rounded-md font-mono border border-clay transition-all cursor-pointer"
                         >
@@ -1175,6 +1224,7 @@ export default function FieldOfficerPage() {
 
       {/* Main Onboarding Form */}
       <form onSubmit={handleSubmitApplication} className="bg-sandstone-50 rounded-3xl p-6 sm:p-8 border border-clay shadow-xs space-y-6">
+        <DraftBanner hasRestoredDraft={hasOnboardingDraft} lastSavedAt={onboardingSavedAt} onClear={() => { resetOnboardingForm(); setFieldNotice({ type: 'info', message: 'Onboarding form cleared.' }); }} />
         {fieldNotice && (
           <div
             className={`p-3.5 rounded-2xl border text-xs flex items-start justify-between gap-3 ${
@@ -1603,10 +1653,12 @@ export default function FieldOfficerPage() {
           </label>
         </div>
 
+        <div className="flex flex-col sm:flex-row gap-3">
+          <button type="button" onClick={() => { resetOnboardingForm(); setFieldNotice({ type: 'info', message: 'Form cleared.' }); }} className="sm:w-40 py-3.5 border border-clay bg-white hover:bg-sandstone-100 text-forest-900 font-bold rounded-2xl text-xs cursor-pointer">Clear Form</button>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full py-3.5 bg-forest-800 hover:bg-forest-900 text-sandstone-50 font-bold rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 text-sm disabled:opacity-50"
+          className="flex-1 py-3.5 bg-forest-800 hover:bg-forest-900 text-sandstone-50 font-bold rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 text-sm disabled:opacity-50"
         >
           {isSubmitting ? (
             <>
@@ -1620,6 +1672,7 @@ export default function FieldOfficerPage() {
             </>
           )}
         </button>
+        </div>
       </form>
       </>
       )}
