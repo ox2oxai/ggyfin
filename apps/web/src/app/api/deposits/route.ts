@@ -39,6 +39,13 @@ BEGIN
   LOOP
     EXECUTE format('ALTER TABLE public.%I DROP CONSTRAINT IF EXISTS %I', r.relname, r.conname);
   END LOOP;
+  IF to_regclass('public.db_audit_events') IS NOT NULL AND pg_get_serial_sequence('public.db_audit_events', 'id') IS NOT NULL THEN
+    PERFORM setval(
+      pg_get_serial_sequence('public.db_audit_events', 'id'),
+      GREATEST(COALESCE((SELECT MAX(id) FROM public.db_audit_events), 1), 1),
+      true
+    );
+  END IF;
 END $$;
 `;
 
@@ -88,12 +95,12 @@ export async function GET(request: Request) {
     const [{ data: fds, count: fdCount, error: fdErr }, { data: rds, count: rdCount, error: rdErr }] = await Promise.all([
       supabase
         .from('fixed_deposits')
-        .select(`*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`, { count: 'exact' })
+        .select(`*, accounts!account_id ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`, { count: 'exact' })
         .order('deposit_date', { ascending: false })
         .range(from, to),
       supabase
         .from('recurring_deposits')
-        .select(`*, accounts ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`, { count: 'exact' })
+        .select(`*, accounts!account_id ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`, { count: 'exact' })
         .order('opening_date', { ascending: false })
         .range(from, to)
     ]);
@@ -183,7 +190,7 @@ export async function POST(request: Request) {
       if (error) {
         if (error.code === '23505') {
           return NextResponse.json(
-            { success: false, message: 'A Fixed Deposit already exists for this member account (or duplicate receipt). Run migration 0006 in Supabase to allow multiple FDs per account.' },
+            { success: false, message: `Duplicate constraint on Fixed Deposit (${error.message || error.details || '23505'}).` },
             { status: 409 }
           );
         }
@@ -317,7 +324,7 @@ export async function POST(request: Request) {
       if (error) {
         if (error.code === '23505') {
           return NextResponse.json(
-            { success: false, message: 'A Recurring Deposit already exists for this member account (or duplicate certificate). Run migration 0006 in Supabase to allow multiple RDs per account.' },
+            { success: false, message: `Duplicate constraint on Recurring Deposit (${error.message || error.details || '23505'}).` },
             { status: 409 }
           );
         }
