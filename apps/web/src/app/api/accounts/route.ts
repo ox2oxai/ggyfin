@@ -5,13 +5,13 @@ import { parsePaginationParams, buildPaginationMeta } from '../../../lib/paginat
 import {
   AccountOpeningSchema,
   AadhaarMaskRegex,
-  generateCBSAccountNumber,
+  generateCBSAccountNumber, calculateEMI, parseCBSAccountSerial, parseCustomerCifSerial,
   generateCustomerId,
   normalizeTitleCase,
   NotificationEventType
 } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
-import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { writeServerAuditLog, sanitizeDbError, fetchAllRows } from '../../../lib/api-utils';
 import { isValidKycDataUrl } from '../../../lib/kyc-capture';
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +44,50 @@ async function getAccountStatusCounts(supabase: ReturnType<typeof getSupabaseAdm
   cachedStatusCounts = { value, expiresAt: Date.now() + STATUS_COUNTS_TTL_MS };
   return value;
 }
+
+async function getCbsSeedConfig(supabase: any): Promise<{ bankCode: string; seedAccountSerial: number; seedCifSerial: number }> {
+  try {
+    const { data } = await supabase
+      .from('audit_logs')
+      .select('payload_after')
+      .eq('action', 'CBS_NUMBERING_SEED_UPDATED')
+      .order('created_at', { ascending: false })
+      .limit(1);
+    const p = (data?.[0]?.payload_after && typeof data[0].payload_after === 'object' ? data[0].payload_after : {}) as any;
+    return {
+      bankCode: typeof p.cbsBankCode === 'string' && /^\d{4}$/.test(p.cbsBankCode) ? p.cbsBankCode : '1084',
+      seedAccountSerial: Number.isFinite(Number(p.cbsSeedAccountSerial)) && Number(p.cbsSeedAccountSerial) >= 1 ? Math.floor(Number(p.cbsSeedAccountSerial)) : 1001,
+      seedCifSerial: Number.isFinite(Number(p.cbsSeedCifSerial)) && Number(p.cbsSeedCifSerial) >= 1 ? Math.floor(Number(p.cbsSeedCifSerial)) : 100001
+    };
+  } catch {
+    return { bankCode: '1084', seedAccountSerial: 1001, seedCifSerial: 100001 };
+  }
+}
+
+async function getNextCbsAccountSerial(supabase: any, seedAccountSerial: number): Promise<number> {
+  const { data: rpcSeq, error: rpcErr } = await supabase.rpc('next_cbs_account_serial');
+  let maxSerial = seedAccountSerial - 1;
+  const { data: recent } = await supabase.from('accounts').select('account_number').order('created_at', { ascending: false }).limit(200);
+  for (const r of recent || []) {
+    const parsed = parseCBSAccountSerial(r.account_number);
+    if (parsed !== null && parsed > maxSerial) maxSerial = parsed;
+  }
+  const rpcVal = !rpcErr && typeof rpcSeq === 'number' && rpcSeq > 0 ? rpcSeq : 0;
+  return Math.max(seedAccountSerial, maxSerial + 1, rpcVal);
+}
+
+async function getNextCbsCifSerial(supabase: any, seedCifSerial: number): Promise<number> {
+  const { data: rpcSeq, error: rpcErr } = await supabase.rpc('next_cbs_cif_serial');
+  let maxSerial = seedCifSerial - 1;
+  const { data: recent } = await supabase.from('customers').select('cif_number').order('created_at', { ascending: false }).limit(200);
+  for (const r of recent || []) {
+    const parsed = parseCustomerCifSerial(r.cif_number);
+    if (parsed !== null && parsed > maxSerial) maxSerial = parsed;
+  }
+  const rpcVal = !rpcErr && typeof rpcSeq === 'number' && rpcSeq > 0 ? rpcSeq : 0;
+  return Math.max(seedCifSerial, maxSerial + 1, rpcVal);
+}
+
 export async function GET(request: Request) {
   try {
     const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
@@ -293,10 +337,11 @@ export async function POST(request: Request) {
         customerId = existingCust.id;
         cifNumber = existingCust.cif_number;
       } else {
+        const cbsSeed = await getCbsSeedConfig(supabase);
+        const baseCifSeq = await getNextCbsCifSerial(supabase, cbsSeed.seedCifSerial);
         let custErr: any = null;
-        for (let attempt = 0; attempt < 5; attempt++) {
-          const seq = Math.floor(100000 + Math.random() * 899999);
-          cifNumber = generateCustomerId('1084', seq);
+        for (let attempt = 0; attempt < 10; attempt++) {
+          cifNumber = generateCustomerId(cbsSeed.bankCode, baseCifSeq + attempt);
           const { data: newCust, error } = await supabase
             .from('customers')
             .insert({
@@ -364,12 +409,13 @@ export async function POST(request: Request) {
         }
       }
 
+      const accSeedCfg = await getCbsSeedConfig(supabase);
+      const baseAccSeq = await getNextCbsAccountSerial(supabase, accSeedCfg.seedAccountSerial);
       let newAcc: any = null;
       let accountNumber = '';
       let accErr: any = null;
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const accSeq = Math.floor(100000 + Math.random() * 899999);
-        accountNumber = generateCBSAccountNumber('1084', data.branchCode, '501', accSeq, false);
+      for (let attempt = 0; attempt < 10; attempt++) {
+        accountNumber = generateCBSAccountNumber(accSeedCfg.bankCode, data.branchCode, data.schemeCode || '501', baseAccSeq + attempt, false);
         const { data: insertedAcc, error } = await supabase
           .from('accounts')
           .insert({
@@ -535,46 +581,10 @@ export async function POST(request: Request) {
         targetCust = existingCust;
       } else {
         isNewCustomer = true;
-        // Calculate next monotonic sequence for CIF and CBS Account Number
-        const { data: rpcCifSeq, error: rpcCifErr } = await supabase.rpc('next_cbs_cif_serial');
-        let nextSeq = !rpcCifErr && typeof rpcCifSeq === 'number' && rpcCifSeq > 0 ? rpcCifSeq : 0;
-        if (!nextSeq) {
-          const [{ data: latestCusts }, { data: latestAccs }] = await Promise.all([
-            supabase.from('customers').select('cif_number').order('created_at', { ascending: false }).limit(25),
-            supabase.from('accounts').select('account_number').order('created_at', { ascending: false }).limit(25)
-          ]);
-
-        let maxSeq = 1010;
-        for (const c of latestCusts || []) {
-          if (c.cif_number) {
-            const digits = c.cif_number.match(/\d+/g);
-            if (digits) {
-              for (const d of digits) {
-                const val = parseInt(d, 10);
-                if (val >= 1000 && val < 999999) {
-                  if (val > maxSeq) maxSeq = val;
-                }
-              }
-            }
-          }
-        }
-        for (const a of latestAccs || []) {
-          if (a.account_number) {
-            const digits = a.account_number.match(/\d+/g);
-            if (digits) {
-              for (const d of digits) {
-                const val = parseInt(d, 10);
-                if (val >= 1000 && val < 99999) {
-                  if (val > maxSeq) maxSeq = val;
-                }
-              }
-            }
-          }
-        }
-
-          nextSeq = maxSeq + 1;
-        }
-        const cifNumber = generateCustomerId('1084', nextSeq);
+        // Calculate next monotonic CIF from configured CBS Seed
+        const cifSeedCfg = await getCbsSeedConfig(supabase);
+        const nextSeq = await getNextCbsCifSerial(supabase, cifSeedCfg.seedCifSerial);
+        const cifNumber = generateCustomerId(cifSeedCfg.bankCode, nextSeq);
 
         const cleanTaluk = String(taluk || '').replace(/[<>]/g, '').trim().slice(0, 100);
         const cleanGender = ['MALE', 'FEMALE', 'OTHER'].includes(String(gender || '').toUpperCase())
@@ -718,35 +728,10 @@ export async function POST(request: Request) {
         }
       }
 
-      // Generate 16-digit CBS Core Banking Account Number with embedded Mod-11
+      // Generate pure 16-digit CBS Core Banking Account Number from configured seed
       const sol = branchCode || '2020';
-      const { data: rpcAccSeq, error: rpcAccErr } = await supabase.rpc('next_cbs_account_serial');
-      let nextAccSerial = !rpcAccErr && typeof rpcAccSeq === 'number' && rpcAccSeq > 0 ? rpcAccSeq : 0;
-      if (!nextAccSerial) {
-        const { data: latestBranchAccs } = await supabase
-          .from('accounts')
-          .select('account_number')
-          .order('created_at', { ascending: false })
-          .limit(20);
-
-      let maxAccSerial = 1010;
-      for (const a of latestBranchAccs || []) {
-        if (a.account_number) {
-          const digits = a.account_number.match(/\d+/g);
-          if (digits) {
-            for (const d of digits) {
-              const val = parseInt(d, 10);
-              if (val >= 1000 && val < 99999) {
-                if (val > maxAccSerial) maxAccSerial = val;
-              }
-            }
-          }
-        }
-      }
-        nextAccSerial = maxAccSerial + 1;
-      }
-      const cbsAccountNo = generateCBSAccountNumber('1084', sol, '701', nextAccSerial, true);
-
+      const cbsSeed = await getCbsSeedConfig(supabase);
+      const nextAccSerial = await getNextCbsAccountSerial(supabase, cbsSeed.seedAccountSerial);
       const safePrincipal = Number(principal);
       const safeInterest = Number.isFinite(Number(interestRate)) && Number(interestRate) >= 0 ? Number(interestRate) : 12.0;
       const safeTenure = Number.isFinite(Number(tenureMonths)) && Number(tenureMonths) > 0 ? Math.floor(Number(tenureMonths)) : 12;
@@ -754,14 +739,23 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'Principal sanction must be between ₹10,000 and ₹2,00,000.' }, { status: 400 });
       }
 
-      const { data: newAcc, error: accErr } = await supabase.from('accounts').insert({
-        account_number: cbsAccountNo,
-        customer_id: targetCust.id,
-        account_type: 'LOAN',
-        status: 'PENDING_APPROVAL',
-        current_balance: String(safePrincipal),
-        currency: 'INR'
-      }).select().single();
+      let cbsAccountNo = '';
+      let newAcc: any = null;
+      let accErr: any = null;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        cbsAccountNo = generateCBSAccountNumber(cbsSeed.bankCode, sol, '701', nextAccSerial + attempt, false);
+        const { data: insAcc, error: insErr } = await supabase.from('accounts').insert({
+          account_number: cbsAccountNo,
+          customer_id: targetCust.id,
+          account_type: 'LOAN',
+          status: 'PENDING_APPROVAL',
+          current_balance: String(safePrincipal),
+          currency: 'INR'
+        }).select().single();
+        if (!insErr && insAcc) { newAcc = insAcc; accErr = null; break; }
+        accErr = insErr;
+        if (insErr?.code !== '23505') break;
+      }
 
       if (accErr || !newAcc) {
         if (isNewCustomer) {
@@ -771,7 +765,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: accErr?.message || 'CBS account creation failed' }, { status: 500 });
       }
 
-      const emi = Math.round((safePrincipal * (1 + safeInterest / 100)) / safeTenure);
+      const emi = calculateEMI(safePrincipal, safeInterest, safeTenure);
       const { error: loanErr } = await supabase.from('loan_details').insert({
         account_id: newAcc.id,
         loan_purpose: product || 'Kirana & Retail Working Capital',
@@ -1099,6 +1093,50 @@ export async function POST(request: Request) {
         success: true,
         message: 'Application deleted successfully'
       });
+    }
+
+
+    if (action === 'NORMALIZE_LEGACY_ACCOUNTS') {
+      if (!['SUPER_ADMIN_IT', 'SYSTEM_ADMIN'].includes(auth.session.role)) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Only System Admin or Super IT Admin can normalize account numbers.' }, { status: 403 });
+      }
+      const cbsSeed = await getCbsSeedConfig(supabase);
+      let nextAccSeq = await getNextCbsAccountSerial(supabase, cbsSeed.seedAccountSerial);
+      let nextCifSeq = await getNextCbsCifSerial(supabase, cbsSeed.seedCifSerial);
+
+      const { data: allCusts } = await fetchAllRows((rFrom, rTo) => supabase.from('customers').select('id, cif_number').order('created_at', { ascending: true }).order('id', { ascending: true }).range(rFrom, rTo));
+      let normalizedCifs = 0;
+      for (const c of allCusts || []) {
+        const cifStr = String(c.cif_number || '');
+        if (!cifStr.startsWith('TEST_') && !/^\d{10}$/.test(cifStr)) {
+          const newCif = generateCustomerId(cbsSeed.bankCode, nextCifSeq++);
+          const { error: uErr } = await supabase.from('customers').update({ cif_number: newCif }).eq('id', c.id);
+          if (!uErr) normalizedCifs++;
+        }
+      }
+
+      const { data: allAccs } = await fetchAllRows((rFrom, rTo) => supabase.from('accounts').select('id, account_number, legacy_account_number, branch_code, scheme_code').order('created_at', { ascending: true }).order('id', { ascending: true }).range(rFrom, rTo));
+      let normalizedAccounts = 0;
+      for (const a of allAccs || []) {
+        const accStr = String(a.account_number || '');
+        if (!accStr.startsWith('TEST_') && !/^\d{16}$/.test(accStr)) {
+          const sol = String(a.branch_code || '2020').replace(/\D/g, '').padStart(4, '0').slice(0, 4);
+          const sch = String(a.scheme_code || '701').replace(/\D/g, '').padStart(3, '0').slice(0, 3);
+          const newAccNo = generateCBSAccountNumber(cbsSeed.bankCode, sol, sch, nextAccSeq++, false);
+          const { error: uErr } = await supabase.from('accounts').update({ account_number: newAccNo, legacy_account_number: a.legacy_account_number || accStr }).eq('id', a.id);
+          if (!uErr) normalizedAccounts++;
+        }
+      }
+
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'LEGACY_ACCOUNT_NUMBERS_NORMALIZED',
+        entityType: 'ACCOUNT',
+        entityId: 'CBS_NORMALIZE',
+        payloadAfter: { normalizedAccounts, normalizedCifs, bankCode: cbsSeed.bankCode },
+        details: `Normalized ${normalizedAccounts} account(s) and ${normalizedCifs} CIF(s) to standard 16-digit/10-digit CBS format`
+      });
+      return NextResponse.json({ success: true, normalizedAccounts, normalizedCifs, message: `Normalized ${normalizedAccounts} account(s) & ${normalizedCifs} CIF(s) to 16-digit/10-digit CBS format.` });
     }
 
     return NextResponse.json({ success: false, message: 'Unknown action' }, { status: 400 });

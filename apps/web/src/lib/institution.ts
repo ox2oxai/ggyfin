@@ -17,6 +17,10 @@ export interface InstitutionConfig {
   qrImageUrl?: string;
   enablePublicQr?: boolean;
   collectionInstructions?: string;
+  // Core Banking Account & CIF Numbering Seed Configuration
+  cbsBankCode?: string;
+  cbsSeedAccountSerial?: number;
+  cbsSeedCifSerial?: number;
 }
 
 export interface CreditScheme {
@@ -66,7 +70,10 @@ export const DEFAULT_INSTITUTION_CONFIG: InstitutionConfig = {
   upiAccountNumber: '1084-0101-702-0039-4',
   qrImageUrl: '',
   enablePublicQr: true,
-  collectionInstructions: 'Scan using BHIM UPI, Google Pay, PhonePe, or Paytm. Specify your Loan Account Number in remarks for instant automated ledger credit.'
+  collectionInstructions: 'Scan using BHIM UPI, Google Pay, PhonePe, or Paytm. Specify your Loan Account Number in remarks for instant automated ledger credit.',
+  cbsBankCode: '1084',
+  cbsSeedAccountSerial: 1001,
+  cbsSeedCifSerial: 100001
 };
 
 export const DEFAULT_CREDIT_SCHEMES: CreditScheme[] = [

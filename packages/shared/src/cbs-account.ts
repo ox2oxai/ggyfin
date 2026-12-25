@@ -75,7 +75,7 @@ export function generateCBSAccountNumber(
   solId: string = '0101',
   schemeCode: string = '701',
   serial: number = 1,
-  formatted: boolean = true
+  formatted: boolean = false
 ): string {
   const bCode = bankCode.replace(/\D/g, '').padEnd(4, '0').slice(0, 4);
   const sId = solId.replace(/\D/g, '').padEnd(4, '0').slice(0, 4);
@@ -95,6 +95,21 @@ export function generateCBSAccountNumber(
 /**
  * Validates a 16-digit CBS account number against its embedded check digit.
  */
+
+export function parseCBSAccountSerial(accountNumber: string): number | null {
+  const clean = String(accountNumber || '').replace(/\D/g, '');
+  if (clean.length !== 16) return null;
+  const serial = parseInt(clean.slice(11, 15), 10);
+  return Number.isFinite(serial) && serial >= 0 ? serial : null;
+}
+
+export function parseCustomerCifSerial(cifNumber: string): number | null {
+  const clean = String(cifNumber || '').replace(/\D/g, '');
+  if (clean.length !== 10) return null;
+  const serial = parseInt(clean.slice(4, 10), 10);
+  return Number.isFinite(serial) && serial >= 0 ? serial : null;
+}
+
 export function verifyCBSAccountNumber(accountNumber: string): boolean {
   const clean = accountNumber.replace(/\D/g, '');
   if (clean.length !== 16) return false;

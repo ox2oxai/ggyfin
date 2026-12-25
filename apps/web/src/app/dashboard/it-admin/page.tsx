@@ -1978,6 +1978,49 @@ export default function SuperAdminItDashboard() {
                 </div>
               </div>
 
+              {/* Core Banking Account & CIF Numbering Seed */}
+              <div className="p-5 sm:p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900">Core Banking Account &amp; CIF Numbering Seed (16-Digit Finacle Standard)</h4>
+                    <p className="text-[11px] text-slate-600 mt-0.5">Configure the pure-numeric 16-digit CBS account seed and 10-digit CIF seed. New accounts issue monotonically from this seed.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!window.confirm('Convert all legacy hyphenated account numbers (e.g. GGY-2026-...) and CIFs to standard pure-numeric 16-digit/10-digit CBS format? Old numbers are preserved in Legacy A/C No.')) return;
+                      try {
+                        const res = await fetch('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'NORMALIZE_LEGACY_ACCOUNTS' }) });
+                        const d = await res.json();
+                        if (!res.ok || !d.success) { notifyError(d.message || "Normalization failed"); return; }
+                        notifySuccess(d.message);
+                      } catch { notifyError("Network error normalizing legacy accounts."); }
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer shrink-0"
+                  >
+                    Normalize Legacy Accounts to 16-Digit CBS
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <label className="block text-slate-800 mb-1 font-bold">4-Digit Bank Code</label>
+                    <input type="text" maxLength={4} value={instConfig.cbsBankCode || "1084"} onChange={(e) => setInstConfig({ ...instConfig, cbsBankCode: e.target.value.replace(/\D/g, "").slice(0, 4) })} className="w-full p-2.5 bg-white border border-slate-200 rounded-xl font-mono" />
+                  </div>
+                  <div>
+                    <label className="block text-slate-800 mb-1 font-bold">Seed Account Serial (1–9999)</label>
+                    <input type="number" min={1} max={9999} value={instConfig.cbsSeedAccountSerial ?? 1001} onChange={(e) => setInstConfig({ ...instConfig, cbsSeedAccountSerial: Math.max(1, Math.min(9999, Number(e.target.value) || 1)) })} className="w-full p-2.5 bg-white border border-slate-200 rounded-xl font-mono" />
+                  </div>
+                  <div>
+                    <label className="block text-slate-800 mb-1 font-bold">Seed CIF Serial (1–999999)</label>
+                    <input type="number" min={1} max={999999} value={instConfig.cbsSeedCifSerial ?? 100001} onChange={(e) => setInstConfig({ ...instConfig, cbsSeedCifSerial: Math.max(1, Math.min(999999, Number(e.target.value) || 1)) })} className="w-full p-2.5 bg-white border border-slate-200 rounded-xl font-mono" />
+                  </div>
+                </div>
+                <div className="rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-[11px] font-mono text-slate-700 flex flex-wrap gap-4">
+                  <span>Sample CBS A/C (SOL 2020 / Scheme 701): <strong>{(instConfig.cbsBankCode || "1084").padStart(4, "0")}2020701{String(instConfig.cbsSeedAccountSerial ?? 1001).padStart(4, "0").slice(-4)}X</strong></span>
+                  <span>Sample 10-Digit CIF: <strong>{(instConfig.cbsBankCode || "1084").padStart(4, "0")}{String(instConfig.cbsSeedCifSerial ?? 100001).padStart(6, "0").slice(-6)}</strong></span>
+                </div>
+              </div>
+
               {/* NPCI UPI & Doorstep Collection QR Publishing Hub */}
               <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-emerald-50/70 via-slate-50 to-amber-50/40 border border-emerald-200/80 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-emerald-200/60">

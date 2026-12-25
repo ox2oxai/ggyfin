@@ -4,6 +4,8 @@ import {
   generateCustomerId,
   generateCBSAccountNumber,
   verifyCBSAccountNumber,
+  parseCBSAccountSerial,
+  parseCustomerCifSerial,
   calculateMod11CheckDigit,
   CBS_DEFAULT_BRANCHES,
   CBS_DEFAULT_SCHEMES
@@ -137,3 +139,12 @@ describe('Core Banking System (CBS) Account & Customer ID Engine', () => {
     assert.equal(CBS_DEFAULT_SCHEMES.find(s => s.schemeCode === '702')?.name, 'Dairy Development Term Loan');
   });
 });
+
+  it('defaults to pure 16-digit numeric CBS account number and parses serials', () => {
+    const pure = generateCBSAccountNumber('1084', '2020', '701', 1001);
+    assert.equal(pure.length, 16);
+    assert.match(pure, /^108420207011001\d$/);
+    assert.equal(verifyCBSAccountNumber(pure), true);
+    assert.equal(parseCBSAccountSerial(pure), 1001);
+    assert.equal(parseCustomerCifSerial('1084100001'), 100001);
+  });
