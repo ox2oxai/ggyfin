@@ -1985,6 +1985,7 @@ export default function SuperAdminItDashboard() {
                     <h4 className="text-xs sm:text-sm font-bold text-slate-900">Core Banking Account &amp; CIF Numbering Seed (16-Digit Finacle Standard)</h4>
                     <p className="text-[11px] text-slate-600 mt-0.5">Configure the pure-numeric 16-digit CBS account seed and 10-digit CIF seed. New accounts issue monotonically from this seed.</p>
                   </div>
+                  <div className="flex flex-wrap gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={async () => {
@@ -2000,6 +2001,22 @@ export default function SuperAdminItDashboard() {
                   >
                     Normalize Legacy Accounts to 16-Digit CBS
                   </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!window.confirm('PERMANENTLY DELETE all legacy/mock accounts (GGY-2026-*, DRAFT-*, TEST_*) and their transactions? Only pure 16-digit CBS accounts will remain.')) return;
+                      try {
+                        const res = await fetch('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'CLEAR_LEGACY_MOCK_DATA' }) });
+                        const d = await res.json();
+                        if (!res.ok || !d.success) { notifyError(d.message || "Failed to clear legacy mock data"); return; }
+                        notifySuccess(d.message);
+                      } catch { notifyError("Network error clearing legacy mock data."); }
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold cursor-pointer shrink-0"
+                  >
+                    Clear Legacy Mock Data
+                  </button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                   <div>

@@ -1104,7 +1104,8 @@ export async function POST(request: Request) {
       let nextAccSeq = await getNextCbsAccountSerial(supabase, cbsSeed.seedAccountSerial);
       let nextCifSeq = await getNextCbsCifSerial(supabase, cbsSeed.seedCifSerial);
 
-      const { data: allCusts } = await fetchAllRows((rFrom, rTo) => supabase.from('customers').select('id, cif_number').order('created_at', { ascending: true }).order('id', { ascending: true }).range(rFrom, rTo));
+      const { data: allCusts, error: cReadErr } = await fetchAllRows((rFrom, rTo) => supabase.from('customers').select('id, cif_number').order('created_at', { ascending: true }).order('id', { ascending: true }).range(rFrom, rTo));
+      if (cReadErr) return NextResponse.json({ success: false, message: sanitizeDbError(cReadErr, 'Failed to read customers') }, { status: 500 });
       let normalizedCifs = 0;
       for (const c of allCusts || []) {
         const cifStr = String(c.cif_number || '');
@@ -1115,15 +1116,14 @@ export async function POST(request: Request) {
         }
       }
 
-      const { data: allAccs } = await fetchAllRows((rFrom, rTo) => supabase.from('accounts').select('id, account_number, legacy_account_number, branch_code, scheme_code').order('created_at', { ascending: true }).order('id', { ascending: true }).range(rFrom, rTo));
+      const { data: allAccs, error: aReadErr } = await fetchAllRows((rFrom, rTo) => supabase.from('accounts').select('id, account_number').order('created_at', { ascending: true }).order('id', { ascending: true }).range(rFrom, rTo));
+      if (aReadErr) return NextResponse.json({ success: false, message: sanitizeDbError(aReadErr, 'Failed to read accounts') }, { status: 500 });
       let normalizedAccounts = 0;
       for (const a of allAccs || []) {
         const accStr = String(a.account_number || '');
         if (!accStr.startsWith('TEST_') && !/^\d{16}$/.test(accStr)) {
-          const sol = String(a.branch_code || '2020').replace(/\D/g, '').padStart(4, '0').slice(0, 4);
-          const sch = String(a.scheme_code || '701').replace(/\D/g, '').padStart(3, '0').slice(0, 3);
-          const newAccNo = generateCBSAccountNumber(cbsSeed.bankCode, sol, sch, nextAccSeq++, false);
-          const { error: uErr } = await supabase.from('accounts').update({ account_number: newAccNo, legacy_account_number: a.legacy_account_number || accStr }).eq('id', a.id);
+          const newAccNo = generateCBSAccountNumber(cbsSeed.bankCode, '2020', '701', nextAccSeq++, false);
+          const { error: uErr } = await supabase.from('accounts').update({ account_number: newAccNo }).eq('id', a.id);
           if (!uErr) normalizedAccounts++;
         }
       }
@@ -1137,6 +1137,44 @@ export async function POST(request: Request) {
         details: `Normalized ${normalizedAccounts} account(s) and ${normalizedCifs} CIF(s) to standard 16-digit/10-digit CBS format`
       });
       return NextResponse.json({ success: true, normalizedAccounts, normalizedCifs, message: `Normalized ${normalizedAccounts} account(s) & ${normalizedCifs} CIF(s) to 16-digit/10-digit CBS format.` });
+    }
+
+    if (action === 'CLEAR_LEGACY_MOCK_DATA') {
+      if (!['SUPER_ADMIN_IT', 'SYSTEM_ADMIN'].includes(auth.session.role)) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Only System Admin or Super IT Admin can clear legacy mock data.' }, { status: 403 });
+      }
+      const { data: legacyAccs, error: accReadErr } = await fetchAllRows((rFrom, rTo) => supabase.from('accounts').select('id, account_number, customer_id').order('id', { ascending: true }).range(rFrom, rTo));
+      if (accReadErr) return NextResponse.json({ success: false, message: sanitizeDbError(accReadErr, 'Failed to scan accounts') }, { status: 500 });
+
+      const targetAccIds = (legacyAccs || []).filter((a: any) => !/^\d{16}$/.test(String(a.account_number || ''))).map((a: any) => a.id);
+      if (targetAccIds.length > 0) {
+        await supabase.from('transactions').delete().in('account_id', targetAccIds);
+        await supabase.from('loan_details').delete().in('account_id', targetAccIds);
+        await supabase.from('account_nominees').delete().in('account_id', targetAccIds);
+        await supabase.from('fixed_deposits').delete().in('account_id', targetAccIds);
+        await supabase.from('recurring_deposits').delete().in('account_id', targetAccIds);
+        await supabase.from('pigmy_accounts').delete().in('account_id', targetAccIds);
+        await supabase.from('accounts').delete().in('id', targetAccIds);
+      }
+
+      const { data: legacyCusts } = await fetchAllRows((rFrom, rTo) => supabase.from('customers').select('id, cif_number').order('id', { ascending: true }).range(rFrom, rTo));
+      const targetCustIds = (legacyCusts || []).filter((c: any) => !/^\d{10}$/.test(String(c.cif_number || ''))).map((c: any) => c.id);
+      let deletedCusts = 0;
+      if (targetCustIds.length > 0) {
+        await supabase.from('kyc_documents').delete().in('customer_id', targetCustIds);
+        const { error: cDelErr } = await supabase.from('customers').delete().in('id', targetCustIds);
+        if (!cDelErr) deletedCusts = targetCustIds.length;
+      }
+
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'LEGACY_MOCK_DATA_CLEARED',
+        entityType: 'ACCOUNT',
+        entityId: 'CBS_CLEAR_LEGACY',
+        payloadAfter: { deletedAccounts: targetAccIds.length, deletedCustomers: deletedCusts },
+        details: `Cleared ${targetAccIds.length} legacy/mock account(s) and ${deletedCusts} customer(s)`
+      });
+      return NextResponse.json({ success: true, deletedAccounts: targetAccIds.length, deletedCustomers: deletedCusts, message: `Cleared ${targetAccIds.length} legacy/mock account(s) and ${deletedCusts} customer(s).` });
     }
 
     return NextResponse.json({ success: false, message: 'Unknown action' }, { status: 400 });
