@@ -77,8 +77,11 @@ async function main() {
       );
     `);
 
-    const { rows: existingTable } = await client.query(`SELECT to_regclass('public.users') AS users_tbl`);
+    const { rows: existingTable } = await client.query(
+      `SELECT to_regclass('public.users') AS users_tbl, to_regclass('public.db_audit_events') AS audit_tbl`
+    );
     const hasExistingSchema = Boolean(existingTable[0]?.users_tbl);
+    const hasUnifiedSchema = Boolean(existingTable[0]?.audit_tbl);
 
     if (hasExistingSchema) {
       for (const baselineFile of BASELINE_DRIZZLE_FILES) {
@@ -86,6 +89,17 @@ async function main() {
           await client.query(
             `INSERT INTO _ggy_sql_migrations (filename) VALUES ($1) ON CONFLICT (filename) DO NOTHING`,
             [baselineFile]
+          );
+        }
+      }
+    }
+
+    if (hasUnifiedSchema) {
+      for (const unifiedFile of ['0001_scale_100k_1m_accounts.sql', '0004_unified_banking_schema.sql']) {
+        if (sqlFiles.includes(unifiedFile)) {
+          await client.query(
+            `INSERT INTO _ggy_sql_migrations (filename) VALUES ($1) ON CONFLICT (filename) DO NOTHING`,
+            [unifiedFile]
           );
         }
       }
