@@ -84,7 +84,10 @@ export default function DepositsPage() {
     setLoading(true);
     try {
       const targetPage = tab === 'FD' ? targetFdPage : targetRdPage;
-      const res = await fetch(`/api/deposits?page=${targetPage}&pageSize=15`, { signal: ctrl.signal });
+      const res = await fetch(`/api/deposits?page=${targetPage}&pageSize=15`, {
+        signal: ctrl.signal,
+        cache: 'no-store'
+      });
       const data = await res.json();
       if (ctrl.signal.aborted) return;
       if (res.ok && data.success) {

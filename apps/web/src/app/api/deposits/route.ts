@@ -105,12 +105,12 @@ export async function GET(request: Request) {
     const [{ data: fds, count: fdCount, error: fdErr }, { data: rds, count: rdCount, error: rdErr }] = await Promise.all([
       supabase
         .from('fixed_deposits')
-        .select(`*, accounts!account_id ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`, { count: 'exact' })
+        .select('*', { count: 'exact' })
         .order('deposit_date', { ascending: false })
         .range(from, to),
       supabase
         .from('recurring_deposits')
-        .select(`*, accounts!account_id ( account_number, legacy_account_number, customers ( full_name, cif_number, phone ) )`, { count: 'exact' })
+        .select('*', { count: 'exact' })
         .order('opening_date', { ascending: false })
         .range(from, to)
     ]);
@@ -122,13 +122,43 @@ export async function GET(request: Request) {
       );
     }
 
+    const accountIds = Array.from(
+      new Set([...(fds || []), ...(rds || [])].map((d: any) => d.account_id).filter(Boolean))
+    );
+    const accountMap = new Map<string, any>();
+    if (accountIds.length > 0) {
+      const { data: accRows } = await supabase
+        .from('accounts')
+        .select('id, account_number, legacy_account_number, customer_id')
+        .in('id', accountIds);
+      const custIds = Array.from(new Set((accRows || []).map((a: any) => a.customer_id).filter(Boolean)));
+      const custMap = new Map<string, any>();
+      if (custIds.length > 0) {
+        const { data: custRows } = await supabase
+          .from('customers')
+          .select('id, full_name, cif_number, phone')
+          .in('id', custIds);
+        for (const c of custRows || []) custMap.set(c.id, c);
+      }
+      for (const a of accRows || []) {
+        accountMap.set(a.id, {
+          account_number: a.account_number,
+          legacy_account_number: a.legacy_account_number,
+          customers: custMap.get(a.customer_id) || null
+        });
+      }
+    }
+
+    const hydratedFds = (fds || []).map((d: any) => ({ ...d, accounts: accountMap.get(d.account_id) || null }));
+    const hydratedRds = (rds || []).map((d: any) => ({ ...d, accounts: accountMap.get(d.account_id) || null }));
+
     return NextResponse.json(
       {
         success: true,
-        fixedDeposits: fds || [],
-        recurringDeposits: rds || [],
-        fdPagination: buildPaginationMeta(page, pageSize, fdCount ?? (fds || []).length),
-        rdPagination: buildPaginationMeta(page, pageSize, rdCount ?? (rds || []).length)
+        fixedDeposits: hydratedFds,
+        recurringDeposits: hydratedRds,
+        fdPagination: buildPaginationMeta(page, pageSize, fdCount ?? hydratedFds.length),
+        rdPagination: buildPaginationMeta(page, pageSize, rdCount ?? hydratedRds.length)
       },
       { headers: NO_CACHE }
     );
