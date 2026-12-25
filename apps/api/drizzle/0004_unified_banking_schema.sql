@@ -67,10 +67,6 @@ ALTER TABLE accounts
   ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
 DO $$ BEGIN
-  ALTER TABLE accounts ADD CONSTRAINT accounts_legacy_account_number_unique UNIQUE (legacy_account_number);
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-
-DO $$ BEGIN
   ALTER TABLE accounts ADD CONSTRAINT chk_accounts_four_eyes CHECK (maker_user_id IS NULL OR approved_by_user_id IS NULL OR maker_user_id IS DISTINCT FROM approved_by_user_id);
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
@@ -107,7 +103,7 @@ ALTER TABLE loan_details
 
 DO $$ BEGIN
   ALTER TABLE loan_details ADD CONSTRAINT loan_details_noc_number_unique UNIQUE (noc_number);
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+EXCEPTION WHEN duplicate_object OR duplicate_table THEN NULL; END $$;
 
 -- 5. New Tables
 CREATE TABLE IF NOT EXISTS account_nominees (
