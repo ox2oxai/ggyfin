@@ -101,19 +101,20 @@ async function main() {
       const sql = fs.readFileSync(fullPath, 'utf8').trim();
       if (!sql) continue;
 
-      console.log(`[apply-migrations] Applying ${file}...`);
-      await client.query('BEGIN');
+      const useTransaction = !/\b(ALTER\s+TYPE|CONCURRENTLY)\b/i.test(sql);
+      console.log(`[apply-migrations] Applying ${file}${useTransaction ? '' : ' (non-transactional)'}...`);
+      if (useTransaction) await client.query('BEGIN');
       try {
         await client.query(sql);
         await client.query(
           `INSERT INTO _ggy_sql_migrations (filename) VALUES ($1) ON CONFLICT (filename) DO NOTHING`,
           [file]
         );
-        await client.query('COMMIT');
+        if (useTransaction) await client.query('COMMIT');
         appliedCount++;
         console.log(`[apply-migrations] Applied ${file}`);
       } catch (err) {
-        await client.query('ROLLBACK');
+        if (useTransaction) await client.query('ROLLBACK').catch(() => {});
         console.error(`[apply-migrations] Failed on ${file}:`, err);
         throw err;
       }
