@@ -53,7 +53,12 @@ export default function PrintCenterPage() {
   useFormDraft({ formKey: 'print_prefs', value: printPrefs, onRestore: (d: any) => { if (typeof d.prePrintedOverlay === 'boolean') setPrePrintedOverlay(d.prePrintedOverlay); if (typeof d.showCover === 'boolean') setShowCover(d.showCover); if (typeof d.hideHeadersForContinuation === 'boolean') setHideHeadersForContinuation(d.hideHeadersForContinuation); } });
   const [endDate, setEndDate] = useState<string>('');
 
+  const printAbortRef = React.useRef<AbortController | null>(null);
+
   async function fetchPrintData(opts?: { q?: string; accountId?: string }) {
+    printAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    printAbortRef.current = ctrl;
     setLoading(true);
     setError(null);
     try {
@@ -62,8 +67,9 @@ export default function PrintCenterPage() {
       else if (opts?.q !== undefined) params.set('q', opts.q);
       else if (searchQuery.trim()) params.set('q', searchQuery.trim());
 
-      const res = await fetch(`/api/print?${params.toString()}`, { cache: 'no-store' });
+      const res = await fetch(`/api/print?${params.toString()}`, { cache: 'no-store', signal: ctrl.signal });
       const data = await res.json();
+      if (ctrl.signal.aborted) return;
       if (!res.ok || !data.success) {
         throw new Error(data.message || 'Failed to load print records');
       }
@@ -95,9 +101,9 @@ export default function PrintCenterPage() {
         setSelectedInstrumentKey('');
       }
     } catch (err: any) {
-      setError(err.message || 'Unable to load print data');
+      if (err?.name !== 'AbortError') setError(err.message || 'Unable to load print data');
     } finally {
-      setLoading(false);
+      if (!ctrl.signal.aborted) setLoading(false);
     }
   }
 
@@ -352,14 +358,16 @@ export default function PrintCenterPage() {
 
         {/* Mode-Specific Controls */}
         {selectedAccount && mode === 'RECEIPT' && (
-          <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-slate-200 pt-4 text-xs">
-            <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-slate-500" />
-              <span className="font-semibold text-slate-700">Deposit Instrument:</span>
+          <div className="mt-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-4 border-t border-slate-200 pt-4 text-xs min-w-0">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2 min-w-0 w-full sm:w-auto">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Layers className="h-4 w-4 text-slate-500" />
+                <span className="font-semibold text-slate-700">Deposit Instrument:</span>
+              </div>
               <select
                 value={selectedInstrumentKey}
                 onChange={(e) => setSelectedInstrumentKey(e.target.value)}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                className="w-full sm:w-auto min-w-0 max-w-full rounded-md border border-slate-300 bg-white px-2.5 py-2 sm:py-1.5 text-xs font-medium text-slate-800"
               >
                 {instrumentOptions.map((opt) => (
                   <option key={opt.key} value={opt.key}>

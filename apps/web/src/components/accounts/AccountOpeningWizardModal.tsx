@@ -79,6 +79,7 @@ const getInitialWizardForm = () => ({
 export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }: Props) {
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = React.useRef(false);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [existingCif, setExistingCif] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -260,6 +261,8 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
   };
 
   const handleSubmit = async () => {
+    if (submitLockRef.current || submitting) return;
+    submitLockRef.current = true;
     setErrorMsg('');
 
     let maskedAadhaar = form.maskedAadhaar.trim();
@@ -267,6 +270,7 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
       maskedAadhaar = `XXXX-XXXX-${maskedAadhaar.slice(-4)}`;
     }
     if (maskedAadhaar && !AadhaarMaskRegex.test(maskedAadhaar)) {
+      submitLockRef.current = false;
       setErrorMsg('Aadhaar must be formatted as XXXX-XXXX-1234 (or 12 digits which will be auto-masked).');
       return;
     }
@@ -274,6 +278,7 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
     const payload = buildPayload();
     const check = AccountOpeningSchema.safeParse(payload);
     if (!check.success) {
+      submitLockRef.current = false;
       const issue = check.error.issues[0];
       setErrorMsg(`${issue.path.join('.')}: ${issue.message}`);
       return;
@@ -327,61 +332,88 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
       );
     } finally {
       clearTimeout(timer);
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-2 sm:p-4 backdrop-blur-sm">
+      <div className="max-h-[94vh] w-full max-w-3xl overflow-y-auto overflow-x-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-6 py-4">
-          <div>
+        <div className="flex items-start justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3 sm:px-6 sm:py-4">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold text-slate-900">Standard Account Opening Wizard (Maker)</h2>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">Standard Account Opening Wizard (Maker)</h2>
               {draftRestored && (
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                   Draft Auto-Saved
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-600">RBI KYC, CIF Deduplication, Mandatory Nominee &amp; Four-Eyes Submission</p>
+            <p className="mt-0.5 text-[11px] sm:text-xs text-slate-600">RBI KYC, CIF Deduplication, Mandatory Nominee &amp; Four-Eyes Submission</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={handleClearDraft}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
             >
               Clear Draft
             </button>
-            <button onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200">
+            <button onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200" aria-label="Close">
               <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        {/* Stepper */}
-        <div className="flex overflow-x-auto sm:grid sm:grid-cols-5 gap-2 sm:gap-1 border-b border-slate-200 bg-white px-4 sm:px-6 py-3">
-          {STEPS.map((label, idx) => (
-            <button
-              key={label}
-              type="button"
-              onClick={() => setStep(idx)}
-              className={`rounded-lg px-2 py-1.5 text-left text-xs font-semibold transition ${
-                idx === step
-                  ? 'bg-amber-600 text-white'
-                  : idx < step
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-slate-100 text-slate-500'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        {/* Stepper: Mobile-first compact bar + Desktop 5-col grid */}
+        <div className="border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+          <div className="sm:hidden space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+              <span>Step {step + 1} of {STEPS.length}</span>
+              <span className="text-amber-700 truncate max-w-[65%]">{STEPS[step].replace(/^\d+\.\s*/, '')}</span>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {STEPS.map((label, idx) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setStep(idx)}
+                  className={`min-h-[36px] rounded-lg text-xs font-bold transition ${
+                    idx === step
+                      ? 'bg-amber-600 text-white shadow-xs'
+                      : idx < step
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {idx + 1}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="hidden sm:grid sm:grid-cols-5 gap-1">
+            {STEPS.map((label, idx) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setStep(idx)}
+                className={`rounded-lg px-2 py-1.5 text-left text-xs font-semibold transition ${
+                  idx === step
+                    ? 'bg-amber-600 text-white'
+                    : idx < step
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-slate-100 text-slate-500'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="space-y-4 p-6">
+        <div className="space-y-4 p-4 sm:p-6">
           {errorMsg && (
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -399,11 +431,12 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
           {/* STEP 0: Identity & Address */}
           {step === 0 && (
             <div className="space-y-4">
-              <div className="flex items-end gap-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3">
-                <div className="flex-1">
+              <div className="flex flex-col sm:flex-row sm:items-end gap-2 rounded-xl border border-amber-200 bg-amber-50/50 p-3">
+                <div className="flex-1 min-w-0">
                   <label className="block text-xs font-semibold text-slate-700">Mobile Number (10-digit Lookup / Deduplication)*</label>
                   <input
                     type="text"
+                    inputMode="numeric"
                     value={form.mobileNumber}
                     onChange={(e) => setForm({ ...form, mobileNumber: sanitizePhoneInput(e.target.value) })}
                     placeholder="9845012345"
@@ -414,7 +447,7 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
                   type="button"
                   onClick={handleCifLookup}
                   disabled={lookupLoading}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+                  className="inline-flex w-full sm:w-auto justify-center items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2.5 sm:py-2 text-sm font-semibold text-white hover:bg-slate-800 shrink-0"
                 >
                   <Search className="h-4 w-4" />
                   {lookupLoading ? 'Checking...' : 'Check CIF'}

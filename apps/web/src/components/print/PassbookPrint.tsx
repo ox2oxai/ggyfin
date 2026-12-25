@@ -77,17 +77,17 @@ export function PassbookPrint({
       {/* Modern Passbook Cover / Front Page Header */}
       {showCover && (
         <div className="border-b-2 border-slate-900">
-          <div className="bg-slate-900 px-6 py-4 text-white flex items-center justify-between">
-            <div>
+          <div className="bg-slate-900 px-4 sm:px-6 py-4 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="min-w-0">
               <div className="text-[11px] font-semibold tracking-[0.2em] text-emerald-300 uppercase">
                 Member Statement &amp; Passbook
               </div>
-              <h2 className="text-xl font-bold tracking-tight mt-0.5">{organizationName || 'GGY FINANCE'}</h2>
-              <p className="text-xs text-slate-300">
+              <h2 className="text-lg sm:text-xl font-bold tracking-tight mt-0.5">{organizationName || 'GGY FINANCE'}</h2>
+              <p className="text-xs text-slate-300 break-words">
                 Branch: {branchName} (SOL: {branchCode}) — {branchAddress}
               </p>
             </div>
-            <div className="text-right">
+            <div className="text-left sm:text-right shrink-0">
               <div className="inline-block rounded border border-emerald-400/50 bg-emerald-500/15 px-3 py-1 text-xs font-bold tracking-wider text-emerald-200 uppercase">
                 {accountType}
               </div>
@@ -147,8 +147,12 @@ export function PassbookPrint({
       )}
 
       {/* Line-Numbered Ledger Table */}
-      <div className="p-4 sm:p-6">
-        <table className="w-full border-collapse text-xs">
+      <div className="p-3 sm:p-6">
+        <p className="mb-2 text-[11px] font-medium text-slate-500 sm:hidden print:hidden">
+          Swipe horizontally to view all ledger columns →
+        </p>
+        <div className="overflow-x-auto -mx-1 px-1">
+        <table className="w-full min-w-[600px] border-collapse text-xs">
           <thead>
             <tr
               className={`border-y-2 border-slate-800 bg-slate-100 text-left text-[11px] font-bold uppercase tracking-wider text-slate-700 ${
@@ -195,6 +199,7 @@ export function PassbookPrint({
             )}
           </tbody>
         </table>
+        </div>
 
         {/* Footer */}
         <div

@@ -112,6 +112,7 @@ export default function PigmyPage() {
   const initialMountRef = useRef(true);
   const loadPigmyRef = useRef<() => void>(() => {});
   const syncingRef = useRef(false);
+  const collectingLockRef = useRef(false);
 
   const loadPigmy = async (targetPage = pigmyPage) => {
     abortRef.current?.abort();
@@ -249,7 +250,7 @@ export default function PigmyPage() {
     amount: number;
     mode: 'CASH' | 'UPI';
   }): Promise<boolean> => {
-    if (collectingId) return false;
+    if (collectingLockRef.current || collectingId) return false;
     if (!Number.isFinite(opts.amount) || opts.amount <= 0) {
       setErrorMsg('Please enter a positive collection amount.');
       return false;
@@ -259,6 +260,7 @@ export default function PigmyPage() {
       return false;
     }
 
+    collectingLockRef.current = true;
     setErrorMsg('');
     setCollectingId(opts.pigmyAccountId);
     const offlineClientId = `PGM_OFF_${Date.now()}_${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
@@ -319,6 +321,7 @@ export default function PigmyPage() {
       return true;
     } finally {
       clearTimeout(timer);
+      collectingLockRef.current = false;
       setCollectingId(null);
     }
   };

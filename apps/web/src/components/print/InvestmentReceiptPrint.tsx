@@ -89,16 +89,16 @@ export function InvestmentReceiptPrint({
       <div className={`border-[3px] ${borderColor} p-1`}>
         <div className={`border ${borderColor} p-4 sm:p-6`}>
           {/* Top Header */}
-          <div className={`flex items-start justify-between gap-4 border-b-2 ${borderColor} pb-3`}>
-            <div className={`flex items-center gap-3 ${staticClass}`}>
-              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-[#8B1E24] bg-[#8B1E24]/5 text-center">
+          <div className={`flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4 border-b-2 ${borderColor} pb-3`}>
+            <div className={`flex items-center gap-3 min-w-0 ${staticClass}`}>
+              <div className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-full border-2 border-[#8B1E24] bg-[#8B1E24]/5 text-center">
                 <span className="text-xs font-extrabold tracking-tight text-[#8B1E24]">GGY</span>
               </div>
-              <div>
-                <h2 className="text-xl sm:text-2xl font-extrabold tracking-wide text-[#8B1E24] uppercase">
+              <div className="min-w-0">
+                <h2 className="text-lg sm:text-2xl font-extrabold tracking-wide text-[#8B1E24] uppercase break-words">
                   {organizationName || 'GGY FINANCE'}
                 </h2>
-                <p className="text-xs font-semibold tracking-widest text-[#5C1A1E] uppercase">
+                <p className="text-xs font-semibold tracking-wider sm:tracking-widest text-[#5C1A1E] uppercase break-words">
                   {branchSubtitle || 'DHAVALESHWAR - 587312'}
                 </p>
                 <p className="mt-0.5 text-[11px] font-sans text-[#5C1A1E]/80">
@@ -107,7 +107,7 @@ export function InvestmentReceiptPrint({
               </div>
             </div>
 
-            <div className="text-right">
+            <div className="text-left sm:text-right shrink-0">
               <div
                 className={`inline-block rounded-sm px-3 py-1 text-xs font-sans font-bold tracking-widest uppercase ${
                   prePrintedOverlay ? 'opacity-0' : 'bg-[#8B1E24] text-white'

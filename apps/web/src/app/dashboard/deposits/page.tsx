@@ -361,8 +361,8 @@ export default function DepositsPage() {
           </table>
         )}
 {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={handleCreateDeposit} className="w-full max-w-md space-y-4 rounded-3xl border border-clay bg-white p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+          <form onSubmit={handleCreateDeposit} className="max-h-[92vh] overflow-y-auto overflow-x-hidden w-full max-w-md space-y-4 rounded-3xl border border-clay bg-white p-4 sm:p-6 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-forest-900">Open Fixed / Recurring Deposit</h3>
               <button type="button" onClick={() => setShowCreateModal(false)} aria-label="Close modal"><X className="h-5 w-5" /></button>

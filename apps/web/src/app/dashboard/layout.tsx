@@ -777,7 +777,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   );
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-white flex flex-col overflow-x-hidden">
       {/* Top Utility Bar: Saffron-Orange Home-Matched Header */}
       <header className="bg-gradient-to-r from-orange-500 via-orange-600 to-amber-600 text-white border-b border-orange-700/40 sticky top-0 z-50 shadow-md">
         <div className="w-full px-3 sm:px-6 flex justify-between items-center h-16 gap-2">
@@ -814,7 +814,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             >
               <GGYBrandMark size="sm" />
               <span className="font-bold text-sm tracking-tight text-white hidden sm:inline">GGY Finance</span>
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-white/20 px-2 py-0.5 rounded-md border border-white/30 group-hover:bg-white/30">
+              <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold text-white bg-white/20 px-2 py-0.5 rounded-md border border-white/30 group-hover:bg-white/30">
                 <Home className="w-3 h-3 text-white" />
                 <span className="hidden md:inline">Home</span>
               </span>
