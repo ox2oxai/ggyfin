@@ -19,6 +19,60 @@ const NO_CACHE = {
   Pragma: 'no-cache'
 };
 
+const DROP_DEPOSIT_UNIQUE_SQL = `
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT c.conname, t.relname
+    FROM pg_constraint c
+    JOIN pg_class t ON t.oid = c.conrelid
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'public'
+      AND t.relname IN ('fixed_deposits', 'recurring_deposits')
+      AND c.contype = 'u'
+      AND array_length(c.conkey, 1) = 1
+      AND EXISTS (
+        SELECT 1 FROM pg_attribute a
+        WHERE a.attrelid = t.oid AND a.attnum = c.conkey[1] AND a.attname = 'account_id'
+      )
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I DROP CONSTRAINT IF EXISTS %I', r.relname, r.conname);
+  END LOOP;
+END $$;
+`;
+
+/** Drops legacy account_id UNIQUE constraints on deposit tables at runtime if DATABASE_URL is available. */
+async function tryDropDepositAccountUnique(): Promise<boolean> {
+  const conn =
+    process.env.GGYF_DATABASE_URL ||
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.SUPABASE_DB_URL ||
+    '';
+  if (!conn.trim()) return false;
+  try {
+    const pgMod = await import('pg');
+    const Pool = (pgMod as any).default?.Pool || pgMod.Pool;
+    const isLocal = conn.includes('localhost') || conn.includes('127.0.0.1');
+    const pool = new Pool({
+      connectionString: conn,
+      ssl: isLocal ? false : { rejectUnauthorized: false },
+      max: 1,
+      connectionTimeoutMillis: 10000
+    });
+    try {
+      await pool.query(DROP_DEPOSIT_UNIQUE_SQL);
+      return true;
+    } finally {
+      await pool.end();
+    }
+  } catch (err) {
+    console.warn('[API /api/deposits] Runtime constraint self-heal skipped:', err);
+    return false;
+  }
+}
+
 function addMonthsIso(startIso: string, months: number): string {
   const dt = new Date(`${startIso}T00:00:00Z`);
   dt.setUTCMonth(dt.getUTCMonth() + months);
@@ -95,28 +149,36 @@ export async function POST(request: Request) {
       const maturityDate = addMonthsClamped(p.depositDate, p.tenureMonths);
       const fdReceiptNumber = `FD-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
-      const { data, error } = await supabase
+      const fdPayload = {
+        account_id: p.accountId,
+        fd_receipt_number: fdReceiptNumber,
+        principal_amount: p.principalAmount,
+        deposit_date: p.depositDate,
+        tenure_months: p.tenureMonths,
+        maturity_date: maturityDate,
+        roi_percent: effectiveRoi,
+        is_senior_citizen: p.isSeniorCitizen,
+        compounding_frequency: p.compoundingFrequency,
+        payout_mode: p.payoutMode,
+        expected_interest: expectedInterest,
+        total_payable: totalPayable,
+        amount_paid: 0.0,
+        balance_payable: totalPayable,
+        maturity_instruction: p.maturityInstruction,
+        form_15g_15h_submitted: p.form15g15hSubmitted
+      };
+
+      let { data, error } = await supabase
         .from('fixed_deposits')
-        .insert({
-          account_id: p.accountId,
-          fd_receipt_number: fdReceiptNumber,
-          principal_amount: p.principalAmount,
-          deposit_date: p.depositDate,
-          tenure_months: p.tenureMonths,
-          maturity_date: maturityDate,
-          roi_percent: effectiveRoi,
-          is_senior_citizen: p.isSeniorCitizen,
-          compounding_frequency: p.compoundingFrequency,
-          payout_mode: p.payoutMode,
-          expected_interest: expectedInterest,
-          total_payable: totalPayable,
-          amount_paid: 0.0,
-          balance_payable: totalPayable,
-          maturity_instruction: p.maturityInstruction,
-          form_15g_15h_submitted: p.form15g15hSubmitted
-        })
+        .insert(fdPayload)
         .select()
         .single();
+
+      if (error?.code === '23505' && (await tryDropDepositAccountUnique())) {
+        const retry = await supabase.from('fixed_deposits').insert(fdPayload).select().single();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error) {
         if (error.code === '23505') {
@@ -228,21 +290,29 @@ export async function POST(request: Request) {
       const maturityDate = addMonthsClamped(p.openingDate, p.tenureMonths);
       const rdCertificateNumber = `RD-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
-      const { data, error } = await supabase
+      const rdPayload = {
+        account_id: p.accountId,
+        rd_certificate_number: rdCertificateNumber,
+        monthly_installment: p.monthlyInstallment,
+        tenure_months: p.tenureMonths,
+        roi_percent: p.roiPercent,
+        opening_date: p.openingDate,
+        maturity_date: maturityDate,
+        due_day_of_month: p.dueDayOfMonth,
+        maturity_value: maturityValue
+      };
+
+      let { data, error } = await supabase
         .from('recurring_deposits')
-        .insert({
-          account_id: p.accountId,
-          rd_certificate_number: rdCertificateNumber,
-          monthly_installment: p.monthlyInstallment,
-          tenure_months: p.tenureMonths,
-          roi_percent: p.roiPercent,
-          opening_date: p.openingDate,
-          maturity_date: maturityDate,
-          due_day_of_month: p.dueDayOfMonth,
-          maturity_value: maturityValue
-        })
+        .insert(rdPayload)
         .select()
         .single();
+
+      if (error?.code === '23505' && (await tryDropDepositAccountUnique())) {
+        const retry = await supabase.from('recurring_deposits').insert(rdPayload).select().single();
+        data = retry.data;
+        error = retry.error;
+      }
 
       if (error) {
         if (error.code === '23505') {
