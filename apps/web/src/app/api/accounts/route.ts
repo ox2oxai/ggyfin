@@ -11,6 +11,7 @@ import {
   NotificationEventType
 } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
+import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 import { isValidKycDataUrl } from '../../../lib/kyc-capture';
 
 export const dynamic = 'force-dynamic';
@@ -74,7 +75,11 @@ export async function GET(request: Request) {
           village_taluk,
           pincode,
           state,
-          created_by_user_id
+          created_by_user_id,
+          kyc_documents (
+            doc_type,
+            masked_identifier
+          )
         ),
         loan_details (
           loan_purpose,
@@ -159,7 +164,7 @@ export async function GET(request: Request) {
       const checkerName = checkerStaff?.full_name || checkerStaff?.username || null;
 
       const kycDocs = cust?.kyc_documents;
-      const primaryKyc = Array.isArray(kycDocs) ? kycDocs[0] : kycDocs;
+      const primaryKyc = Array.isArray(kycDocs) ? (kycDocs.find((k: any) => k?.doc_type === 'AADHAAR') || kycDocs[0]) : kycDocs;
       const maskedAadhaar = primaryKyc?.masked_identifier || 'XXXX-XXXX-8421';
 
       return {
@@ -219,6 +224,9 @@ export async function POST(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const action = body.action || 'CREATE_APPLICATION';
+    if (['DECIDE_APPROVAL', 'UPDATE_STATUS', 'DELETE_APPLICATION'].includes(action) && !['AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN'].includes(auth.session.role)) {
+      return NextResponse.json({ success: false, message: 'Forbidden: Only Authorizer, Branch Manager, or System Admin can adjudicate or mutate account lifecycle.' }, { status: 403 });
+    }
     const supabase = getSupabaseAdminClient();
 
     // -----------------------------------------------------------------
@@ -464,6 +472,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'Missing required applicant details' }, { status: 400 });
       }
 
+      const cleanNameInput = String(borrowerName).trim();
+      if (!/^[a-zA-Z\s.'-]{2,70}$/.test(cleanNameInput)) {
+        return NextResponse.json({ success: false, message: 'Borrower legal name must be 2-70 valid characters.' }, { status: 400 });
+      }
       const cleanPhoneInput = String(phone).trim();
       if (!/^[6-9]\d{9}$/.test(cleanPhoneInput)) {
         return NextResponse.json(
@@ -738,8 +750,8 @@ export async function POST(request: Request) {
       const safePrincipal = Number(principal);
       const safeInterest = Number.isFinite(Number(interestRate)) && Number(interestRate) >= 0 ? Number(interestRate) : 12.0;
       const safeTenure = Number.isFinite(Number(tenureMonths)) && Number(tenureMonths) > 0 ? Math.floor(Number(tenureMonths)) : 12;
-      if (!Number.isFinite(safePrincipal) || safePrincipal <= 0) {
-        return NextResponse.json({ success: false, message: 'Valid positive principal amount is required.' }, { status: 400 });
+      if (!Number.isFinite(safePrincipal) || safePrincipal < 10000 || safePrincipal > 200000) {
+        return NextResponse.json({ success: false, message: 'Principal sanction must be between ₹10,000 and ₹2,00,000.' }, { status: 400 });
       }
 
       const { data: newAcc, error: accErr } = await supabase.from('accounts').insert({
@@ -828,28 +840,9 @@ export async function POST(request: Request) {
         }, { status: 409 });
       }
 
-      // Resolve Checker User UUID
-      let checkerUuid: string | null = null;
-      let checkerStaffNumber: string = String(checkerId || '202012');
-      if (checkerId) {
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(checkerId);
-        if (isUuid) {
-          checkerUuid = checkerId;
-          const { data: u } = await supabase.from('users').select('staff_number').eq('id', checkerId).maybeSingle();
-          if (u?.staff_number) checkerStaffNumber = u.staff_number;
-        } else {
-          const { data: u } = await supabase
-            .from('users')
-            .select('id, staff_number')
-            .or(`staff_number.eq.${checkerId},username.ilike.${checkerId}`)
-            .limit(1)
-            .maybeSingle();
-          if (u) {
-            checkerUuid = u.id;
-            checkerStaffNumber = u.staff_number;
-          }
-        }
-      }
+      // Always derive Checker identity from verified server session (never client body)
+      const checkerUuid: string | null = auth.session.userId;
+      const checkerStaffNumber: string = auth.session.staffNumber || auth.session.username || 'CHECKER';
 
       // RBI Four-Eyes Principle Enforcement: Maker cannot act as Checker
       const custObj = Array.isArray(targetAcc.customers) ? targetAcc.customers[0] : targetAcc.customers;
@@ -911,8 +904,8 @@ export async function POST(request: Request) {
           .maybeSingle();
 
         if (!existingDisb) {
-          const disburseRef = `DISB-${Date.now().toString().slice(-8)}`;
-          await supabase.from('transactions').insert({
+          const disburseRef = `DISB-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+          const { error: disbErr } = await supabase.from('transactions').insert({
             account_id: accountId,
             txn_ref_number: disburseRef,
             txn_type: 'DEBIT',
@@ -921,6 +914,10 @@ export async function POST(request: Request) {
             balance_after: String(sanctionAmt),
             notes: `Loan sanctioned and disbursed by Authorizer (${checkerStaffNumber}). Ref: ${disburseRef}`
           });
+          if (disbErr) {
+            await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', approved_by_user_id: null, approved_at: null }).eq('id', accountId);
+            return NextResponse.json({ success: false, message: sanitizeDbError(disbErr, 'Disbursement ledger entry failed; sanction rolled back.') }, { status: 500 });
+          }
         }
 
         // Trigger Statutory TRAI DLT & WhatsApp Alert
@@ -955,6 +952,15 @@ export async function POST(request: Request) {
         }
       }
 
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: decision === 'APPROVED' ? 'LOAN_APPROVED' : 'LOAN_REJECTED',
+        entityType: 'ACCOUNT',
+        entityId: targetAcc.account_number,
+        payloadBefore: { status: 'PENDING_APPROVAL' },
+        payloadAfter: { status: nextStatus, remarks: remarks || null },
+        details: `Loan ${targetAcc.account_number} ${decision.toLowerCase()} by ${checkerStaffNumber}`
+      });
       return NextResponse.json({
         success: true,
         message: `Application ${decision.toLowerCase()} successfully`,
@@ -993,10 +999,12 @@ export async function POST(request: Request) {
         }
       }
 
-      const { data: updated, error: updErr } = await supabase
+      let statusUpdQuery = supabase
         .from('accounts')
         .update({ status })
-        .eq('id', accountId)
+        .eq('id', accountId);
+      if (status === 'CLOSED') statusUpdQuery = statusUpdQuery.eq('current_balance', '0');
+      const { data: updated, error: updErr } = await statusUpdQuery
         .select(`
           id,
           account_number,
@@ -1048,6 +1056,15 @@ export async function POST(request: Request) {
         console.warn('[Accounts API] Status notification dispatch error:', e);
       }
 
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: status === 'CLOSED' ? 'ACCOUNT_CLOSED' : status === 'SUSPENDED' ? 'ACCOUNT_SUSPENDED' : 'ACCOUNT_REACTIVATED',
+        entityType: 'ACCOUNT',
+        entityId: updated.account_number,
+        payloadBefore: { status: currentAcc.status, balance: Number(currentAcc.current_balance || 0) },
+        payloadAfter: { status, reason: reason || null },
+        details: `Account ${updated.account_number} status changed from ${currentAcc.status} to ${status}`
+      });
       return NextResponse.json({
         success: true,
         message: `Account status updated to ${status}`,
@@ -1071,6 +1088,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: delErr.message }, { status: 500 });
       }
 
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'APPLICATION_DELETED',
+        entityType: 'ACCOUNT',
+        entityId: String(accountId),
+        details: `Draft/application ${accountId} deleted by ${auth.session.staffNumber}`
+      });
       return NextResponse.json({
         success: true,
         message: 'Application deleted successfully'

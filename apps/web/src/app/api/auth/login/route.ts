@@ -8,17 +8,13 @@ import {
   signStaffToken
 } from '../../../../lib/server-auth';
 import bcrypt from 'bcryptjs';
+import { checkRateLimit, extractClientIp, NO_CACHE_HEADERS } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0'
-};
-
 export async function POST(request: Request) {
   try {
+    const clientIp = extractClientIp(request);
     const body = await request.json();
     const rawIdentifier = String(body.identifier || body.username || '').trim().toLowerCase();
     const identifier = rawIdentifier.replace(/[^a-z0-9@._+-]/g, '');
@@ -31,6 +27,10 @@ export async function POST(request: Request) {
       );
     }
 
+    const rl = checkRateLimit(`login:${clientIp}:${identifier}`, 10, 5 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json({ success: false, message: `Too many login attempts. Please wait ${rl.retryAfterSeconds}s and retry.` }, { status: 429, headers: NO_CACHE_HEADERS });
+    }
     const supabase = getSupabaseAdminClient();
 
     const safeLike = escapePostgrestLike(identifier);
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
           actorStaffNumber: user.staff_number,
           details: `Blocked login attempt by suspended staff account @${user.username}`
         },
-        ip_address: '127.0.0.1'
+        ip_address: clientIp
       }).then(({ error: auditErr }) => {
         if (auditErr) console.error('[API /api/auth/login] Audit insert error (SUSPENDED_LOGIN_BLOCKED):', auditErr);
       });
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
           actorStaffNumber: user.staff_number,
           details: `Failed authentication attempt for @${user.username}: Invalid password`
         },
-        ip_address: '127.0.0.1'
+        ip_address: clientIp
       }).then(({ error: auditErr }) => {
         if (auditErr) console.error('[API /api/auth/login] Audit insert error (FAILED_LOGIN_ATTEMPT):', auditErr);
       });
@@ -125,7 +125,7 @@ export async function POST(request: Request) {
         mustResetPassword: Boolean(user.must_reset_password),
         details: `Staff user @${user.username} (${user.full_name}) authenticated into ${user.role} workspace`
       },
-      ip_address: '127.0.0.1'
+      ip_address: clientIp
     }).then(({ error: loginAuditErr }) => {
       if (loginAuditErr) console.error('[API /api/auth/login] Audit insert error (USER_LOGIN):', loginAuditErr);
     });

@@ -546,8 +546,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       localStorage.setItem('nbfc_staff_session', JSON.stringify(updatedSession));
       setSession(updatedSession);
 
-      // Await disk write to complete
-      await saveStaffDirectory(updatedDir);
+      const profRes = await fetch('/api/auth/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: editEmail.trim(),
+          phone: editPhone.trim(),
+          ...(canEditName ? { fullName: finalFullName } : {})
+        })
+      });
+      const profData = await profRes.json();
+      if (!profRes.ok || !profData.success) {
+        setProfileError(profData.message || 'Failed to persist profile changes to server.');
+        return;
+      }
 
       // Append immutable audit log
       const rawAudit = localStorage.getItem('nbfc_audit_trail');

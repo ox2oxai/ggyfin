@@ -5,9 +5,10 @@ import {
   escapePostgrestLike,
   requireStaffSession,
   signStaffToken,
-  verifyPasswordResetToken
+  consumePasswordResetToken
 } from '../../../../lib/server-auth';
 import bcrypt from 'bcryptjs';
+import { extractClientIp } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const resetToken = typeof body.resetToken === 'string' ? body.resetToken.trim() : '';
-    const resetSession = resetToken ? verifyPasswordResetToken(resetToken) : null;
+    const resetSession = resetToken ? consumePasswordResetToken(resetToken) : null;
     const auth = resetSession ? { session: resetSession, errorResponse: undefined } : requireStaffSession(request);
     if (auth.errorResponse) return auth.errorResponse;
     const activeSession = auth.session;
@@ -172,7 +173,7 @@ export async function POST(request: Request) {
           ? `Confidential password rotated by staff member @${user.username}`
           : `Temporary password issued by @${activeSession.username} for @${user.username}`
       },
-      ip_address: '127.0.0.1'
+      ip_address: extractClientIp(request)
     });
     if (auditErr) {
       console.error('[API /api/auth/reset-password] Audit insert error:', auditErr);

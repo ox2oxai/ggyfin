@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { isTestRecord } from '@nbfc/shared';
+import { escapePostgrestLike } from '../../../lib/server-auth';
+import { writeServerAuditLog } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +13,7 @@ const NO_CACHE = {
 };
 
 function sanitizeSearchToken(raw: string): string {
-  return raw.replace(/[,%()]/g, ' ').trim();
+  return escapePostgrestLike(raw.replace(/[,()]/g, ' ').trim());
 }
 
 function extractClientIp(request: Request): string {
@@ -55,7 +57,7 @@ export async function GET(request: Request) {
 
     let matchedAccounts: any[] = [];
 
-    if (accountIdParam) {
+    if (accountIdParam && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountIdParam)) {
       const { data: acc } = await supabase
         .from('accounts')
         .select('*, customers (*)')
@@ -139,10 +141,11 @@ export async function GET(request: Request) {
     let fixedDeposits: any[] = [];
     let recurringDeposits: any[] = [];
     let pigmyAccount: any = null;
+    let nominee: any = null;
     let ledgerEntries: any[] = [];
 
     if (selectedAccount) {
-      const [{ data: fds }, { data: rds }, { data: pa }, { data: txns }] = await Promise.all([
+      const [{ data: fds }, { data: rds }, { data: pa }, { data: txns }, { data: nom }] = await Promise.all([
         supabase
           .from('fixed_deposits')
           .select('*')
@@ -163,12 +166,15 @@ export async function GET(request: Request) {
           .select('*')
           .eq('account_id', selectedAccount.id)
           .order('created_at', { ascending: true })
-          .limit(500)
+          .order('id', { ascending: true })
+          .limit(500),
+        supabase.from('account_nominees').select('*').eq('account_id', selectedAccount.id).maybeSingle()
       ]);
 
       fixedDeposits = fds || [];
       recurringDeposits = rds || [];
       pigmyAccount = pa || null;
+      nominee = nom || null;
 
       if (txns && txns.length > 0) {
         ledgerEntries = txns.map((t: any, idx: number) => {
@@ -253,6 +259,7 @@ export async function GET(request: Request) {
         fixedDeposits,
         recurringDeposits,
         pigmyAccount,
+        nominee,
         ledgerEntries
       },
       { headers: NO_CACHE }
@@ -280,20 +287,16 @@ export async function POST(request: Request) {
     const supabase = getSupabaseAdminClient();
     const action = printType === 'RECEIPT' ? 'PHYSICAL_RECEIPT_PRINTED' : 'PASSBOOK_PRINTED';
 
-    await supabase.from('audit_logs').insert({
+    const auditRes = await writeServerAuditLog(supabase, auth.session, request, {
       category: 'OPERATIONAL_BANKING_EVENT',
       action,
-      entity_type: printType === 'RECEIPT' ? 'DEPOSIT_RECEIPT' : 'PASSBOOK',
-      entity_id: entityId,
-      user_id: auth.session.userId,
-      ip_address: extractClientIp(request),
-      payload_after: {
-        accountNumber,
-        printMode: body.printMode || 'FULL',
-        lineRange: body.lineRange || null,
-        printedAt: new Date().toISOString()
-      }
+      entityType: printType === 'RECEIPT' ? 'DEPOSIT_RECEIPT' : 'PASSBOOK',
+      entityId,
+      payloadAfter: { accountNumber, printMode: body.printMode || 'FULL', lineRange: body.lineRange || null },
+      details: `${action} for ${entityId} (${accountNumber})`
     });
+    if (!auditRes.ok) return NextResponse.json({ success: false, message: 'Failed to persist print audit log' }, { status: 500, headers: NO_CACHE });
+    
 
     return NextResponse.json({ success: true, message: `${action} logged` }, { headers: NO_CACHE });
   } catch (err: any) {

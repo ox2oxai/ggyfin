@@ -3,6 +3,7 @@ import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import bcrypt from 'bcryptjs';
+import { sanitizeDbError, writeServerAuditLog } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -107,14 +108,16 @@ export async function POST(request: Request) {
       const recordsToUpsert = [];
       for (const item of rawList) {
         if (!item || !item.username || !item.role) continue;
+        if (item.role === 'SUPER_ADMIN_IT' && auth.session.role !== 'SUPER_ADMIN_IT') {
+          return NextResponse.json({ success: false, message: 'Only SUPER_ADMIN_IT can provision or modify IT Super Admin accounts.' }, { status: 403, headers: NO_CACHE_HEADERS });
+        }
         const uname = String(item.username).trim().toLowerCase();
-        let pwdHash = item.passwordHash;
-        if (!pwdHash) {
-          if (item.password) {
-            pwdHash = await bcrypt.hash(item.password, 10);
-          } else {
-            pwdHash = existingMap.get(uname) || (await getDefaultHash());
-          }
+        let pwdHash: string;
+        const isNewUser = !existingMap.has(uname);
+        if (item.password) {
+          pwdHash = await bcrypt.hash(item.password, 10);
+        } else {
+          pwdHash = existingMap.get(uname) || (await getDefaultHash());
         }
 
         recordsToUpsert.push({
@@ -127,7 +130,7 @@ export async function POST(request: Request) {
           role: item.role,
           branch_code: item.branchCode || '2020',
           is_active: item.isActive !== false,
-          ...(typeof item.mustResetPassword === 'boolean' ? { must_reset_password: item.mustResetPassword } : {}),
+          ...(typeof item.mustResetPassword === 'boolean' ? { must_reset_password: item.mustResetPassword } : isNewUser && !item.password ? { must_reset_password: true } : {}),
           updated_at: new Date().toISOString()
         });
       }
@@ -146,7 +149,7 @@ export async function POST(request: Request) {
 
       if (error) {
         console.error('[API /api/staff] Batch upsert error:', error);
-        return NextResponse.json({ success: false, message: error.message }, { status: 500, headers: NO_CACHE_HEADERS });
+        return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Staff operation failed') }, { status: 500, headers: NO_CACHE_HEADERS });
       }
 
       const directory = (data || []).map((u) => ({
@@ -163,6 +166,14 @@ export async function POST(request: Request) {
         createdAt: u.created_at
       }));
 
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'STAFF_DIRECTORY_UPDATED',
+        entityType: 'STAFF_USER',
+        entityId: 'BATCH_' + directory.length,
+        details: `Staff directory batch updated (${directory.length} record(s))`,
+        payloadAfter: { count: directory.length }
+      });
       return NextResponse.json(
         { success: true, message: 'Staff directory saved to Supabase', directory },
         { headers: NO_CACHE_HEADERS }
@@ -178,15 +189,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const uname = String(staff.username).trim().toLowerCase();
-    let pwdHash = staff.passwordHash;
-    if (!pwdHash) {
-      if (staff.password) {
-        pwdHash = await bcrypt.hash(staff.password, 10);
-      } else {
-        pwdHash = existingMap.get(uname) || (await getDefaultHash());
-      }
+    if (staff.role === 'SUPER_ADMIN_IT' && auth.session.role !== 'SUPER_ADMIN_IT') {
+      return NextResponse.json({ success: false, message: 'Only SUPER_ADMIN_IT can provision or modify IT Super Admin accounts.' }, { status: 403, headers: NO_CACHE_HEADERS });
     }
+    const uname = String(staff.username).trim().toLowerCase();
+    const isNewSingle = !existingMap.has(uname);
+    const pwdHash = staff.password ? await bcrypt.hash(staff.password, 10) : (existingMap.get(uname) || (await getDefaultHash()));
 
     const { data, error } = await supabase
       .from('users')
@@ -200,13 +208,14 @@ export async function POST(request: Request) {
         role: staff.role,
         branch_code: staff.branchCode || '2020',
         is_active: staff.isActive !== false,
+        ...(isNewSingle && !staff.password ? { must_reset_password: true } : {}),
         updated_at: new Date().toISOString()
       }, { onConflict: 'username' })
       .select('id, staff_number, username, full_name, email, phone, role, branch_code, is_active, created_at');
 
     if (error) {
       return NextResponse.json(
-        { success: false, message: error.message },
+        { success: false, message: sanitizeDbError(error, 'Staff operation failed') },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
@@ -224,6 +233,14 @@ export async function POST(request: Request) {
       createdAt: data[0].created_at
     } : null;
 
+    await writeServerAuditLog(supabase, auth.session, request, {
+      category: 'INTENDED_ADMIN_UPDATE',
+      action: 'STAFF_USER_SAVED',
+      entityType: 'STAFF_USER',
+      entityId: savedStaff?.staffNumber || uname,
+      details: `Staff user @${uname} (${staff.role}) saved`,
+      payloadAfter: { username: uname, role: staff.role, isActive: staff.isActive !== false }
+    });
     return NextResponse.json(
       { success: true, message: 'Staff member saved to Supabase', staff: savedStaff },
       { headers: NO_CACHE_HEADERS }

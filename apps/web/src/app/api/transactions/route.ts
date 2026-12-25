@@ -4,14 +4,10 @@ import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { NotificationEventType } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
+import { NO_CACHE_HEADERS, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0'
-};
 
 export async function GET(request: Request) {
   try {
@@ -108,46 +104,39 @@ export async function POST(request: Request) {
     // ACTION: VERIFY_CASH (Branch Manager Dual-Control Verification)
     // -------------------------------------------------------------
     if (action === 'VERIFY_CASH') {
-      const { transactionId, accountNumber, checkerId } = body;
-      if (!transactionId && !accountNumber) {
-        return NextResponse.json({ success: false, message: 'Missing transactionId or accountNumber' }, { status: 400 });
+      if (!['BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN'].includes(auth.session.role)) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Only Branch Manager or Authorizer can verify field cash receipts.' }, { status: 403, headers: NO_CACHE_HEADERS });
       }
-
-      // Fetch transaction
+      const { transactionId, accountNumber } = body;
+      if (!transactionId && !accountNumber && !body.receiptNumber) {
+        return NextResponse.json({ success: false, message: 'Missing transactionId or receiptNumber' }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
       let query = supabase.from('transactions').select('*');
       if (transactionId) query = query.eq('id', transactionId);
       else query = query.eq('txn_ref_number', body.receiptNumber);
-
       const { data: txn, error: tErr } = await query.maybeSingle();
       if (tErr || !txn) {
-        return NextResponse.json({ success: false, message: 'Transaction record not found' }, { status: 404 });
+        return NextResponse.json({ success: false, message: 'Transaction record not found' }, { status: 404, headers: NO_CACHE_HEADERS });
       }
-
-      // Update notes removing pending flag
-      const updatedNotes = (txn.notes || '').replace('[PENDING VERIFICATION] ', '').replace('[PENDING VERIFICATION]', '') + ` [VERIFIED by ${checkerId || 'Manager'}]`;
-      await supabase.from('transactions').update({
-        notes: updatedNotes
-      }).eq('id', txn.id);
-
-      // Record in audit log
-      await supabase.from('audit_logs').insert({
-        action: 'CASH_VERIFIED_DEPOSITED',
-        entity_type: 'CASH_RECEIPT',
-        entity_id: txn.txn_ref_number,
+      if (!String(txn.notes || '').includes('[PENDING VERIFICATION]')) {
+        return NextResponse.json({ success: false, message: 'Cash receipt is already verified and settled.' }, { status: 409, headers: NO_CACHE_HEADERS });
+      }
+      const checkerLabel = auth.session.staffNumber || auth.session.username || 'Manager';
+      const updatedNotes = String(txn.notes || '').replace('[PENDING VERIFICATION] ', '').replace('[PENDING VERIFICATION]', '') + ` [VERIFIED by ${checkerLabel}]`;
+      const { data: updTxn, error: updTxnErr } = await supabase.from('transactions').update({ notes: updatedNotes }).eq('id', txn.id).like('notes', '%[PENDING VERIFICATION]%').select().maybeSingle();
+      if (updTxnErr || !updTxn) {
+        return NextResponse.json({ success: false, message: 'Concurrent verification detected or update failed.' }, { status: 409, headers: NO_CACHE_HEADERS });
+      }
+      await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
-        payload_after: {
-          checkerId: checkerId || '202012',
-          transactionId: txn.id,
-          amount: txn.amount,
-          details: `Field cash receipt verified and deposited into SOL branch cash drawer`
-        },
-        ip_address: '127.0.0.1'
+        action: 'CASH_VERIFIED_DEPOSITED',
+        entityType: 'CASH_RECEIPT',
+        entityId: txn.txn_ref_number,
+        payloadBefore: { notes: txn.notes },
+        payloadAfter: { checkerId: checkerLabel, transactionId: txn.id, amount: txn.amount },
+        details: `Field cash receipt ${txn.txn_ref_number} verified by ${checkerLabel}`
       });
-
-      return NextResponse.json({
-        success: true,
-        message: 'Cash receipt verified and settled successfully in core ledger'
-      }, { headers: NO_CACHE_HEADERS });
+      return NextResponse.json({ success: true, message: 'Cash receipt verified and settled successfully in core ledger' }, { headers: NO_CACHE_HEADERS });
     }
 
     // -------------------------------------------------------------
@@ -162,7 +151,13 @@ export async function POST(request: Request) {
     const paymentMode = (mode || 'UPI').toUpperCase();
     const validModes = ['UPI', 'CASH', 'NEFT_IMPS', 'BANK_TRANSFER'];
     const assignedMode = validModes.includes(paymentMode) ? paymentMode : 'UPI';
-    const txnRef = (utrNumber ? String(utrNumber).trim() : '') || `TXN-${Date.now().toString().slice(-8)}`;
+    if (assignedMode === 'CASH' && payAmt > 200000) {
+      return NextResponse.json({ success: false, message: 'Statutory Violation: Cash receipts cannot exceed ₹2,00,000 under Section 269ST.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    if (assignedMode === 'UPI' && payAmt > 100000) {
+      return NextResponse.json({ success: false, message: 'UPI repayment cannot exceed ₹1,00,000 per transaction.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const txnRef = (utrNumber ? String(utrNumber).trim() : '') || `TXN-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
     // 1. Idempotency Check: Guard against duplicate webhook retries / double submissions
     const { data: existingTxn } = await supabase
@@ -189,7 +184,10 @@ export async function POST(request: Request) {
       .single();
 
     if (accErr || !acc) {
-      return NextResponse.json({ success: false, message: 'Account not found' }, { status: 404 });
+      return NextResponse.json({ success: false, message: 'Account not found' }, { status: 404, headers: NO_CACHE_HEADERS });
+    }
+    if (acc.status !== 'ACTIVE') {
+      return NextResponse.json({ success: false, message: `Account is ${acc.status} and cannot accept repayments.` }, { status: 409, headers: NO_CACHE_HEADERS });
     }
 
     // 3. Optimistic Concurrency Control: Execute atomic balance update loop to eliminate lost updates
@@ -204,7 +202,10 @@ export async function POST(request: Request) {
       if (!freshAcc) break;
 
       const freshBal = Number(freshAcc.current_balance);
-      computedBal = Math.max(0, freshBal - payAmt);
+      if (payAmt > freshBal + 0.01) {
+        return NextResponse.json({ success: false, message: `Repayment ₹${payAmt.toLocaleString('en-IN')} exceeds outstanding balance ₹${freshBal.toLocaleString('en-IN')}.` }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
+      computedBal = Math.max(0, Number((freshBal - payAmt).toFixed(2)));
 
       const { data: upResult, error: upErr } = await supabase
         .from('accounts')
@@ -247,26 +248,20 @@ export async function POST(request: Request) {
     }).select().single();
 
     if (txnErr) {
-      return NextResponse.json({ success: false, message: txnErr.message }, { status: 500 });
+      // Compensating rollback so balance deduction never survives a failed ledger insert
+      await supabase.from('accounts').update({ current_balance: acc.current_balance, status: acc.status }).eq('id', acc.id).eq('current_balance', String(computedBal));
+      return NextResponse.json({ success: false, message: sanitizeDbError(txnErr, 'Ledger insert failed; balance rolled back.') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
     // 6. Record in immutable audit log (non-blocking)
-    void supabase.from('audit_logs').insert({
-      action: isCashPending ? 'CASH_RECEIPT_STAGED' : 'REPAYMENT_COLLECTED',
-      entity_type: 'TRANSACTION',
-      entity_id: txnRef,
+    await writeServerAuditLog(supabase, auth.session, request, {
       category: 'OPERATIONAL_BANKING_EVENT',
-      payload_after: {
-        accountNumber,
-        amount: payAmt,
-        mode: assignedMode,
-        balanceAfter: computedBal,
-        makerId: makerId || 'system',
-        status: isCashPending ? 'PENDING_VERIFICATION' : 'SETTLED'
-      },
-      ip_address: '127.0.0.1'
-    }).then(({ error }) => {
-      if (error) console.error('[API /api/transactions] Audit log error:', error.message);
+      action: isCashPending ? 'CASH_RECEIPT_STAGED' : 'REPAYMENT_COLLECTED',
+      entityType: 'TRANSACTION',
+      entityId: txnRef,
+      payloadBefore: { balance: Number(acc.current_balance) },
+      payloadAfter: { accountNumber, amount: payAmt, mode: assignedMode, balanceAfter: computedBal, status: isCashPending ? 'PENDING_VERIFICATION' : 'SETTLED' },
+      details: `Repayment ₹${payAmt.toLocaleString('en-IN')} (${assignedMode}) recorded for ${accountNumber}`
     });
 
     // 7. Dispatch Statutory Multi-Channel Repayment Notification

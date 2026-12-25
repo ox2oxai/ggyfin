@@ -1,17 +1,17 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { escapePostgrestLike } from '../../../../lib/server-auth';
+import { checkRateLimit, extractClientIp, NO_CACHE_HEADERS } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0'
-};
-
 export async function POST(request: Request) {
   try {
+    const clientIp = extractClientIp(request);
+    const rl = checkRateLimit(`forgot:${clientIp}`, 5, 10 * 60 * 1000);
+    if (!rl.allowed) {
+      return NextResponse.json({ success: false, message: `Too many reset requests. Please wait ${rl.retryAfterSeconds}s.` }, { status: 429, headers: NO_CACHE_HEADERS });
+    }
     const body = await request.json();
     const rawIdentifier = String(body.identifier || '').trim().toLowerCase();
     const identifier = rawIdentifier.replace(/[^a-z0-9@._+-]/g, '');
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
           reason: reason || 'Staff requested IT-assisted password reset from /login',
           details: `Password reset requested for @${user.username} (${user.staff_number || 'N/A'})`
         },
-        ip_address: '127.0.0.1'
+        ip_address: clientIp
       });
       if (auditErr) {
         console.error('[API /api/auth/forgot-password] Audit insert error:', auditErr);

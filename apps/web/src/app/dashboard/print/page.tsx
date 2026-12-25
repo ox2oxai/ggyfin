@@ -35,6 +35,7 @@ export default function PrintCenterPage() {
   const [fixedDeposits, setFixedDeposits] = useState<any[]>([]);
   const [recurringDeposits, setRecurringDeposits] = useState<any[]>([]);
   const [pigmyAccount, setPigmyAccount] = useState<any>(null);
+  const [nominee, setNominee] = useState<any>(null);
   const [ledgerEntries, setLedgerEntries] = useState<PassbookEntryRow[]>([]);
 
   // Receipt options
@@ -74,6 +75,7 @@ export default function PrintCenterPage() {
       setFixedDeposits(data.fixedDeposits || []);
       setRecurringDeposits(data.recurringDeposits || []);
       setPigmyAccount(data.pigmyAccount || null);
+      setNominee(data.nominee || null);
 
       const entries: PassbookEntryRow[] = data.ledgerEntries || [];
       setLedgerEntries(entries);
@@ -173,7 +175,7 @@ export default function PrintCenterPage() {
         receiptNumber: `PGM-${selectedAccount?.account_number?.slice(-6) || '000000'}`,
         depositType: 'DAILY PIGMY DEPOSIT',
         depositDate: pigmyAccount.opening_date || selectedAccount?.opening_date || new Date().toISOString().slice(0, 10),
-        principalAmount: Number(selectedAccount?.current_balance || pigmyAccount.daily_target_amount || 0),
+        principalAmount: Number(selectedAccount?.current_balance || pigmyAccount.expected_daily_amount || 0),
         tenureMonths: Number(pigmyAccount.tenure_months || 12),
         roiPercent: Number(pigmyAccount.roi_percent || 6),
         maturityDate: pigmyAccount.maturity_date || '',
@@ -511,7 +513,7 @@ export default function PrintCenterPage() {
             memberName={customer.full_name || 'Member'}
             memberAddress={memberAddress}
             memberPhone={customer.phone || ''}
-            nomineeName={fixedDeposits[0]?.nominee_name || recurringDeposits[0]?.nominee_name}
+            nomineeName={nominee?.nominee_name || fixedDeposits[0]?.nominee_name || recurringDeposits[0]?.nominee_name}
             currentBalance={Number(selectedAccount.current_balance || 0)}
             entries={filteredPassbookEntries}
             showCover={showCover}

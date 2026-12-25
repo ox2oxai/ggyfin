@@ -645,7 +645,7 @@ export default function FieldOfficerPage() {
       borrowerName: collBorrowerName.trim() || 'Rural Borrower',
       amount: collAmount,
       mode: collMode,
-      utr: collMode === 'UPI' ? collUtr.trim() : undefined,
+      utr: collMode === 'UPI' ? collUtr.trim() : `CASH-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
       officerStaffNumber: activeOfficer,
       notes: collNotes.trim()
     };

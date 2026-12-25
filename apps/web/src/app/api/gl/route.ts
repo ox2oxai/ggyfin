@@ -3,6 +3,7 @@ import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { roundInr } from '@nbfc/shared';
+import { fetchAllRows, writeServerAuditLog, sanitizeDbError, NO_CACHE_HEADERS } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { page, pageSize, from, to } = parsePaginationParams(request);
-    const [{ data: accounts, error: aErr }, { data: entries, count: entryCount, error: eErr }, { data: allLedgerSums, error: sErr }] =
+    const [{ data: accounts, error: aErr }, { data: entries, count: entryCount, error: eErr }, sumsResult] =
       await Promise.all([
         supabase.from('gl_accounts').select('*').order('gl_code', { ascending: true }),
         supabase
@@ -31,9 +32,11 @@ export async function GET(request: Request) {
           .select('*, gl_accounts(gl_code, gl_name)', { count: 'exact' })
           .order('posted_at', { ascending: false })
           .range(from, to),
-        supabase.from('gl_journal_entries').select('entry_type, amount')
+        fetchAllRows((rFrom, rTo) => supabase.from('gl_journal_entries').select('entry_type, amount').order('id', { ascending: true }).range(rFrom, rTo))
       ]);
 
+    const allLedgerSums = sumsResult.data;
+    const sErr = sumsResult.error;
     if (aErr || eErr || sErr) {
       return NextResponse.json(
         { success: false, message: aErr?.message || eErr?.message || sErr?.message },
@@ -75,7 +78,7 @@ export async function POST(request: Request) {
 
     if (action === 'SEED_DEFAULT_COA') {
       const { error } = await supabase.from('gl_accounts').upsert(DEFAULT_COA, { onConflict: 'gl_code' });
-      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'GL operation failed') }, { status: 500 });
       return NextResponse.json({ success: true, message: 'Default NBFC Chart of Accounts seeded.' });
     }
 
@@ -118,37 +121,34 @@ export async function POST(request: Request) {
       }));
 
       const { data, error } = await supabase.from('gl_journal_entries').insert(rows).select();
-      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'GL operation failed') }, { status: 500 });
 
-      // Update GL account balances per accounting normal-balance convention
       for (const leg of legs) {
         const amt = Number(leg.amount);
+        let applied = false;
         for (let attempt = 0; attempt < 5; attempt++) {
-          const { data: glAcc } = await supabase
-            .from('gl_accounts')
-            .select('gl_category, current_balance')
-            .eq('id', leg.glAccountId)
-            .single();
+          const { data: glAcc } = await supabase.from('gl_accounts').select('gl_category, current_balance').eq('id', leg.glAccountId).single();
           if (!glAcc) break;
           const isDebitNormal = glAcc.gl_category === 'ASSET' || glAcc.gl_category === 'EXPENSE';
-          const delta = isDebitNormal
-            ? leg.entryType === 'DEBIT'
-              ? amt
-              : -amt
-            : leg.entryType === 'CREDIT'
-              ? amt
-              : -amt;
+          const delta = isDebitNormal ? (leg.entryType === 'DEBIT' ? amt : -amt) : (leg.entryType === 'CREDIT' ? amt : -amt);
           const nextBal = roundInr(Number(glAcc.current_balance || 0) + delta);
-          const { data: updatedGl } = await supabase
-            .from('gl_accounts')
-            .update({ current_balance: nextBal })
-            .eq('id', leg.glAccountId)
-            .eq('current_balance', glAcc.current_balance)
-            .select('id')
-            .maybeSingle();
-          if (updatedGl) break;
+          const { data: updatedGl } = await supabase.from('gl_accounts').update({ current_balance: nextBal }).eq('id', leg.glAccountId).eq('current_balance', glAcc.current_balance).select('id').maybeSingle();
+          if (updatedGl) { applied = true; break; }
+        }
+        if (!applied) {
+          const insertedIds = (data || []).map((r: any) => r.id).filter(Boolean);
+          if (insertedIds.length > 0) await supabase.from('gl_journal_entries').delete().in('id', insertedIds);
+          return NextResponse.json({ success: false, message: 'Concurrent GL account balance update conflict; journal entry rolled back.' }, { status: 409, headers: NO_CACHE_HEADERS });
         }
       }
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: 'GL_JOURNAL_POSTED',
+        entityType: 'GL_JOURNAL',
+        entityId: data?.[0]?.id || 'JOURNAL',
+        payloadAfter: { legCount: legs.length, totalAmount: debits },
+        details: `Balanced GL journal posted (₹${debits.toLocaleString('en-IN')}, ${legs.length} legs)`
+      });
 
       return NextResponse.json({ success: true, entries: data, message: `Balanced journal posted (₹${debits.toLocaleString('en-IN')}).` });
     }

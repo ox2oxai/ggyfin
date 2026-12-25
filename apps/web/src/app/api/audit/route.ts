@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
+import { parseIstDateBounds, sanitizeDbError } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,13 +39,7 @@ export async function GET(request: Request) {
       );
     }
 
-    const startIso = startDateRaw ? new Date(startDateRaw).toISOString() : null;
-    let endIso: string | null = null;
-    if (endDateRaw) {
-      const parsedEnd = new Date(endDateRaw);
-      const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(endDateRaw);
-      endIso = (isDateOnly ? new Date(parsedEnd.getTime() + (24 * 60 * 60 * 1000 - 1)) : parsedEnd).toISOString();
-    }
+    const { startIso, endIso } = parseIstDateBounds(startDateRaw, endDateRaw);
 
     let query = supabase
       .from('audit_logs')
@@ -70,6 +65,7 @@ export async function GET(request: Request) {
       if (cat) q = q.eq('category', cat);
       if (startIso) q = q.gte('created_at', startIso);
       if (endIso) q = q.lte('created_at', endIso);
+      if (searchLike) q = q.or(`action.ilike.%${searchLike}%,entity_id.ilike.%${searchLike}%,entity_type.ilike.%${searchLike}%`);
       return q;
     };
 
@@ -90,7 +86,7 @@ export async function GET(request: Request) {
     if (error) {
       console.error('[API /api/audit] Supabase query error:', error.message);
       return NextResponse.json(
-        { success: false, message: `Audit store query failed: ${error.message}` },
+        { success: false, message: sanitizeDbError(error, 'Audit store query failed') },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
@@ -184,7 +180,7 @@ export async function POST(request: Request) {
       user_agent: request.headers.get('user-agent') || event.userAgent || 'GGYF-Web-Portal',
       payload_before: event.payload_before ?? null,
       payload_after: payloadAfter,
-      category: event.category || 'OPERATIONAL_BANKING_EVENT'
+      category: (['SUPER_ADMIN_IT', 'SYSTEM_ADMIN'].includes(auth.session.role) && event.category) ? event.category : 'OPERATIONAL_BANKING_EVENT'
     };
 
     const { data, error } = await supabase.from('audit_logs').insert(insertPayload).select();

@@ -15,6 +15,7 @@ import {
 import { parsePaginationParams, buildPaginationMeta } from './pagination';
 import { getWorkspaceRouteForRole } from './staff';
 import { buildDraftStorageKey, serializeDraft, deserializeDraft } from './use-form-draft';
+import { parseIstDateBounds, checkRateLimit, sanitizeDbError, extractClientIp } from './api-utils';
 
 test('escapePostgrestLike escapes SQL LIKE wildcards and backslashes', () => {
   assert.equal(escapePostgrestLike('100%_test\\path'), '100\\%\\_test\\\\path');
@@ -89,4 +90,23 @@ test('getWorkspaceRouteForRole maps each staff role to its landing route', () =>
   assert.equal(getWorkspaceRouteForRole('BRANCH_MANAGER'), '/dashboard/transactions');
   assert.equal(getWorkspaceRouteForRole('AUTHORIZER'), '/dashboard/approvals');
   assert.equal(getWorkspaceRouteForRole('FIELD_OFFICER'), '/dashboard/workspace');
+});
+
+test('parseIstDateBounds converts YYYY-MM-DD in IST (+05:30) accurately', () => {
+  const res = parseIstDateBounds('2026-12-25', '2026-12-25');
+  assert.equal(res.invalid, false);
+  assert.equal(res.startIso, '2026-12-24T18:30:00.000Z');
+  assert.equal(res.endIso, '2026-12-25T18:29:59.999Z');
+  assert.equal(parseIstDateBounds('not-a-date', '').invalid, true);
+});
+
+test('checkRateLimit enforces sliding window caps and sanitizeDbError hides raw SQL', () => {
+  const k = 'test-rl-' + Date.now();
+  assert.equal(checkRateLimit(k, 2, 60_000).allowed, true);
+  assert.equal(checkRateLimit(k, 2, 60_000).allowed, true);
+  assert.equal(checkRateLimit(k, 2, 60_000).allowed, false);
+  assert.equal(sanitizeDbError({ message: 'duplicate key value violates unique constraint 23505' }), 'A record with this identifier already exists.');
+  assert.equal(sanitizeDbError({ message: 'internal pg_hba error' }, 'Op failed'), 'Op failed');
+  const req = new Request('http://localhost/api/test', { headers: { 'x-forwarded-for': '203.0.113.9, 10.0.0.1' } });
+  assert.equal(extractClientIp(req), '203.0.113.9');
 });

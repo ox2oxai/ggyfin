@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
+import { writeServerAuditLog } from '../../../../lib/api-utils';
 import {
   CreditBureauBorrowerProfile,
   CreditBureauBatchConfig,
@@ -69,7 +70,7 @@ export async function GET(request: Request) {
           disbursed_amount,
           disbursed_at
         )
-      `).order('created_at', { ascending: false }).range(batchFrom, batchTo),
+      `).order('created_at', { ascending: false }).order('id', { ascending: false }).range(batchFrom, batchTo),
       supabase.from('transactions').select(`
         id,
         account_id,
@@ -234,11 +235,11 @@ export async function GET(request: Request) {
           : 'REGULATORY_RETURN_GENERATED',
         entity_type: 'REGULATORY_EXPORT',
         entity_id: fileName,
-        ip_address: '127.0.0.1',
+        user_id: auth.session.userId,
         payload_after: {
-          actorStaffNumber: '202010',
-          actorUsername: 'super_admin_it',
-          actorRole: 'SUPER_ADMIN_IT',
+          actorStaffNumber: auth.session.staffNumber || 'UNASSIGNED',
+          actorUsername: auth.session.username || 'staff',
+          actorRole: auth.session.role,
           target: fileName,
           details: 'Exported ' + exportType + ' batch with ' + profiles.length + ' borrower accounts conforming to CICRA / RBI SBR'
         }

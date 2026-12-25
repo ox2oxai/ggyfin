@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
+import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 import {
   CreatePigmyAccountSchema,
   RecordPigmyCollectionSchema,
@@ -66,7 +67,7 @@ export async function GET(request: Request) {
     const dateStatus = (searchParams.get('dateStatus') || 'ALL').trim().toUpperCase();
     const includeMatrix = searchParams.get('includeMatrix') !== 'false';
 
-    const [{ data: mockModeLogs }, { data: pigmyAccounts, error: pErr }, { data: dateCols }] = await Promise.all([
+    const [{ data: mockModeLogs }, { data: pigmyAccounts, error: pErr }, { data: dateCols, error: dErr }] = await Promise.all([
       supabase
         .from('audit_logs')
         .select('payload_after')
@@ -92,9 +93,9 @@ export async function GET(request: Request) {
       )
     ]);
 
-    if (pErr) {
+    if (pErr || dErr) {
       return NextResponse.json(
-        { success: false, message: pErr.message || 'Failed to load Pigmy register' },
+        { success: false, message: sanitizeDbError(pErr || dErr, 'Failed to load Pigmy register') },
         { status: 500, headers: NO_CACHE }
       );
     }
@@ -317,14 +318,20 @@ export async function POST(request: Request) {
       }
 
       const agentUuid = auth.session.userId;
+      if (!Number.isFinite(p.amount) || p.amount <= 0) {
+        return NextResponse.json({ success: false, message: 'Collection amount must be greater than ₹0.' }, { status: 400, headers: NO_CACHE });
+      }
       const { data: targetPa } = await supabase
         .from('pigmy_accounts')
-        .select('id, accounts ( account_number, legacy_account_number )')
+        .select('id, closed_date, accounts ( account_number, legacy_account_number, status )')
         .eq('id', p.pigmyAccountId)
         .maybeSingle();
 
       if (!targetPa) {
         return NextResponse.json({ success: false, message: 'Pigmy account not found' }, { status: 404, headers: NO_CACHE });
+      }
+      if (targetPa.closed_date || (targetPa as any)?.accounts?.status === 'CLOSED') {
+        return NextResponse.json({ success: false, message: 'Cannot record collection on a closed Pigmy account.' }, { status: 409, headers: NO_CACHE });
       }
 
       const isTestTarget = isTestRecord((targetPa as any)?.accounts);
@@ -394,6 +401,14 @@ export async function POST(request: Request) {
         );
       }
 
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: 'PIGMY_COLLECTION_RECORDED',
+        entityType: 'PIGMY_COLLECTION',
+        entityId: receiptNumber,
+        payloadAfter: { pigmyAccountId: p.pigmyAccountId, collectionDate: p.collectionDate, amount: p.amount, paymentMode: p.paymentMode, newTotalDeposited: updatedTotal },
+        details: `Pigmy collection ₹${p.amount.toLocaleString('en-IN')} recorded for ${p.collectionDate} (${receiptNumber})`
+      });
       const isBackfill = p.collectionDate < todayStr;
       return NextResponse.json(
         {
@@ -431,10 +446,20 @@ export async function POST(request: Request) {
         .from('pigmy_collections')
         .update({ verified_by_manager_id: managerUuid, verified_at: new Date().toISOString() })
         .eq('id', collectionId)
+        .is('verified_by_manager_id', null)
         .select()
-        .single();
+        .maybeSingle();
 
-      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Verification failed') }, { status: 500 });
+      if (!updated) return NextResponse.json({ success: false, message: `Receipt #${existing.receipt_number} is already verified.` }, { status: 409 });
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: 'PIGMY_EOD_VERIFIED',
+        entityType: 'PIGMY_COLLECTION',
+        entityId: existing.receipt_number,
+        payloadAfter: { collectionId, verifiedBy: managerUuid },
+        details: `Pigmy EOD receipt #${existing.receipt_number} verified`
+      });
       return NextResponse.json({ success: true, collection: updated, message: `Receipt #${existing.receipt_number} verified.` });
     }
 

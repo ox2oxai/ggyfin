@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
+import { fetchAllRows } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,46 +17,31 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
 
-    const [
-      { data: accounts, error: accErr },
-      { data: txns, error: txnErr },
-      { data: customers, error: custErr }
-    ] = await Promise.all([
-      supabase.from('accounts').select(`
-        id,
-        account_number,
-        current_balance,
-        status,
-        created_at,
-        customers (
-          id,
-          gender
-        ),
-        loan_details (
-          principal_amount,
-          interest_rate_percent,
-          tenure_months,
-          emi_amount
-        )
-      `).order('created_at', { ascending: false }).limit(5000),
-      supabase.from('transactions').select(`
-        id,
-        amount,
-        txn_type,
-        mode,
-        balance_after,
-        notes,
-        created_at
-      `).order('created_at', { ascending: false }).limit(2000),
-      supabase.from('customers').select('id, gender').limit(5000)
+    const [accRes, txnRes, custRes] = await Promise.all([
+      fetchAllRows((rFrom, rTo) =>
+        supabase.from('accounts').select(`
+          id, account_number, account_type, current_balance, status, created_at,
+          customers ( id, gender ),
+          loan_details ( principal_amount, interest_rate_percent, tenure_months, emi_amount )
+        `).order('created_at', { ascending: false }).order('id', { ascending: false }).range(rFrom, rTo)
+      ),
+      fetchAllRows((rFrom, rTo) =>
+        supabase.from('transactions').select('id, amount, txn_type, mode, balance_after, notes, created_at').order('created_at', { ascending: false }).order('id', { ascending: false }).range(rFrom, rTo)
+      ),
+      fetchAllRows((rFrom, rTo) =>
+        supabase.from('customers').select('id, gender').order('id', { ascending: true }).range(rFrom, rTo)
+      )
     ]);
+    const { data: accounts, error: accErr } = accRes;
+    const { data: txns, error: txnErr } = txnRes;
+    const { data: customers, error: custErr } = custRes;
 
-    if (accErr || txnErr) {
+    if (accErr || txnErr || custErr) {
       console.error('[API /api/analytics/summary] Supabase query error:', accErr || txnErr);
       return NextResponse.json({ success: false, message: 'Analytics query failed' }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
-    const allAccounts = (accounts || []).filter((a: any) => !a.account_number?.startsWith('TEST_'));
+    const allAccounts = (accounts || []).filter((a: any) => !a.account_number?.startsWith('TEST_') && (!a.account_type || a.account_type === 'LOAN'));
     const activeAccounts = allAccounts.filter((a) => a.status === 'ACTIVE');
     const allTxns = (txns || []).filter((t: any) => !(t.notes && t.notes.includes('TR_')));
     const realCustomers = (customers || []).filter((c: any) => !(c.id && String(c.id).startsWith('TEST_')));
@@ -69,7 +55,7 @@ export async function GET(request: Request) {
     // 3. Women Borrower Ratio
     const femaleCustCount = realCustomers.filter((c) => (c.gender || '').toUpperCase() === 'FEMALE').length;
     const totalCustCount = realCustomers.length;
-    const womenRatio = totalCustCount > 0 ? Math.round((femaleCustCount / totalCustCount) * 100) : 80;
+    const womenRatio = totalCustCount > 0 ? Math.round((femaleCustCount / totalCustCount) * 100) : 0;
 
     // 4. Collections and Turnover
     const totalRepayments = allTxns
@@ -87,7 +73,7 @@ export async function GET(request: Request) {
 
     const collectionEfficiency = monthlyExpectedEmi > 0
       ? Math.min(100, Math.round(((totalRepayments / Math.max(totalRepayments, monthlyExpectedEmi)) * 100) * 10) / 10)
-      : 99.2;
+      : 0;
 
     // 5. Asset Quality & Overdue Buckets (PAR / SMA Framework)
     const standardAccounts = activeAccounts.filter((a) => a.status === 'ACTIVE');

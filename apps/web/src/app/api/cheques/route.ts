@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
+import { getIstToday, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 import {
   IssueChequeSchema,
   computeChequeExpiryDate,
@@ -191,6 +192,8 @@ export async function POST(request: Request) {
           if (acc) {
             resolvedAccountId = acc.id;
             resolvedCustomerId = acc.customer_id;
+          } else {
+            return NextResponse.json({ success: false, message: `Account reference '${ref}' not found.` }, { status: 404 });
           }
         }
       }
@@ -225,7 +228,7 @@ export async function POST(request: Request) {
         action: 'CHEQUE_ISSUED',
         entity_type: 'ISSUED_CHEQUE',
         entity_id: p.chequeNumber,
-        ip_address: '127.0.0.1',
+        ip_address: "127.0.0.1",
         payload_after: { chequeNumber: p.chequeNumber, payeeName: p.payeeName, amount: p.amount, purpose: p.purpose }
       });
 
@@ -254,6 +257,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'Cheque not found' }, { status: 404 });
       }
 
+      const todayIso = getIstToday();
+      if (['AUTHORIZE_CHEQUE', 'MARK_CLEARED'].includes(action) && existing.expiry_date && existing.expiry_date < todayIso) {
+        return NextResponse.json({ success: false, message: `Cheque #${existing.cheque_number} expired on ${existing.expiry_date} (RBI 3-month validity rule).` }, { status: 400 });
+      }
       if (!['ISSUED', 'PRESENTED'].includes(existing.status)) {
         return NextResponse.json(
           { success: false, message: `Cannot perform ${action}: cheque is already ${existing.status}.` },
@@ -270,6 +277,7 @@ export async function POST(request: Request) {
 
       const updates: Record<string, any> = { updated_at: new Date().toISOString() };
       if (action === 'AUTHORIZE_CHEQUE') {
+        if (existing.authorized_by_user_id) return NextResponse.json({ success: false, message: 'Cheque is already authorized.' }, { status: 409 });
         updates.authorized_by_user_id = checkerUuid;
       } else if (action === 'MARK_CLEARED') {
         updates.status = 'CLEARED';
@@ -291,6 +299,7 @@ export async function POST(request: Request) {
         .update(updates)
         .eq('id', chequeId)
         .eq('status', existing.status)
+        .is('authorized_by_user_id', action === 'AUTHORIZE_CHEQUE' ? null : existing.authorized_by_user_id)
         .select()
         .maybeSingle();
 
@@ -310,7 +319,7 @@ export async function POST(request: Request) {
         action,
         entity_type: 'ISSUED_CHEQUE',
         entity_id: existing.cheque_number,
-        ip_address: '127.0.0.1',
+        ip_address: "127.0.0.1",
         payload_before: { status: existing.status },
         payload_after: updates
       });

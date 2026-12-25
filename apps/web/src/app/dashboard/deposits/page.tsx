@@ -127,8 +127,8 @@ export default function DepositsPage() {
             roiPercent: Number(newDeposit.roiPercent),
             isSeniorCitizen: newDeposit.isSeniorCitizen,
             compoundingFrequency: 'QUARTERLY',
-            payoutMode: 'ON_MATURITY',
-            maturityInstruction: 'CREDIT_SAVINGS',
+            payoutMode: 'CUMULATIVE',
+            maturityInstruction: 'PAYOUT',
             form15g15hSubmitted: false
           } : {
             accountId: newDeposit.accountId,

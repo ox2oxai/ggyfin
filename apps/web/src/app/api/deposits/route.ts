@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
+import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 import {
   CreateFixedDepositSchema,
   CreateRecurringDepositSchema,
@@ -81,6 +82,9 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400 });
       }
       const p = parsed.data;
+      const { data: targetAcc, error: accErr } = await supabase.from('accounts').select('id, status, account_number').eq('id', p.accountId).maybeSingle();
+      if (accErr || !targetAcc) return NextResponse.json({ success: false, message: 'Target member account not found.' }, { status: 404 });
+      if (targetAcc.status !== 'ACTIVE') return NextResponse.json({ success: false, message: `Account is ${targetAcc.status}; FD requires an ACTIVE account.` }, { status: 409 });
       const effectiveRoi = p.isSeniorCitizen ? p.roiPercent + 0.5 : p.roiPercent;
       const { expectedInterest, totalPayable } = calculateFdMaturity(
         p.principalAmount,
@@ -89,7 +93,7 @@ export async function POST(request: Request) {
         p.compoundingFrequency
       );
       const maturityDate = addMonthsClamped(p.depositDate, p.tenureMonths);
-      const fdReceiptNumber = `FD-${Date.now().toString().slice(-8)}`;
+      const fdReceiptNumber = `FD-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
       const { data, error } = await supabase
         .from('fixed_deposits')
@@ -114,15 +118,15 @@ export async function POST(request: Request) {
         .select()
         .single();
 
-      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Deposit operation failed') }, { status: 500 });
 
-      await supabase.from('audit_logs').insert({
-        category: 'DEPOSITS',
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
         action: 'FD_CREATED',
-        entity_type: 'FIXED_DEPOSIT',
-        entity_id: fdReceiptNumber,
-        ip_address: '127.0.0.1',
-        payload_after: { fdReceiptNumber, principal: p.principalAmount, maturityDate, totalPayable }
+        entityType: 'FIXED_DEPOSIT',
+        entityId: fdReceiptNumber,
+        payloadAfter: { fdReceiptNumber, accountNumber: targetAcc.account_number, principal: p.principalAmount, maturityDate, totalPayable },
+        details: `FD ${fdReceiptNumber} created for ₹${p.principalAmount.toLocaleString('en-IN')}`
       });
 
       return NextResponse.json({ success: true, fixedDeposit: data, message: `FD ${fdReceiptNumber} created (Maturity: ₹${totalPayable.toLocaleString('en-IN')}).` });
@@ -131,7 +135,7 @@ export async function POST(request: Request) {
     if (action === 'RECORD_FD_PAYOUT' || action === 'CLOSE_FD') {
       const fdId = String(body.fdId || '');
       const payoutAmount = Number(body.amount ?? 0);
-      if (!fdId || !Number.isFinite(payoutAmount) || payoutAmount < 0) {
+      if (!fdId || !Number.isFinite(payoutAmount) || payoutAmount <= 0) {
         return NextResponse.json({ success: false, message: 'Valid FD ID and payout amount required' }, { status: 400 });
       }
 
@@ -178,6 +182,7 @@ export async function POST(request: Request) {
         .eq('id', fdId)
         .eq('amount_paid', fd.amount_paid)
         .is('closed_date', null)
+        .eq('is_lien_marked', false)
         .select()
         .maybeSingle();
 
@@ -189,6 +194,15 @@ export async function POST(request: Request) {
         );
       }
 
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: action === 'CLOSE_FD' ? 'FD_CLOSED' : 'FD_PAYOUT_RECORDED',
+        entityType: 'FIXED_DEPOSIT',
+        entityId: fd.fd_receipt_number,
+        payloadBefore: { amountPaid: fd.amount_paid, balancePayable: fd.balance_payable },
+        payloadAfter: { amountPaid: newPaid, balancePayable: newBalance, closedDate: updates.closed_date || null },
+        details: `FD ${fd.fd_receipt_number} ${action === 'CLOSE_FD' ? 'closed' : 'payout recorded'} (₹${payoutAmount.toLocaleString('en-IN')})`
+      });
       return NextResponse.json({ success: true, fixedDeposit: updated, message: `FD ${fd.fd_receipt_number} updated. Remaining balance: ₹${newBalance.toLocaleString('en-IN')}.` });
     }
 
@@ -199,9 +213,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400 });
       }
       const p = parsed.data;
+      const { data: rdAcc, error: rdAccErr } = await supabase.from('accounts').select('id, status, account_number').eq('id', p.accountId).maybeSingle();
+      if (rdAccErr || !rdAcc) return NextResponse.json({ success: false, message: 'Target member account not found.' }, { status: 404 });
+      if (rdAcc.status !== 'ACTIVE') return NextResponse.json({ success: false, message: `Account is ${rdAcc.status}; RD requires an ACTIVE account.` }, { status: 409 });
       const { maturityValue } = calculateRdMaturity(p.monthlyInstallment, p.roiPercent, p.tenureMonths);
       const maturityDate = addMonthsClamped(p.openingDate, p.tenureMonths);
-      const rdCertificateNumber = `RD-${Date.now().toString().slice(-8)}`;
+      const rdCertificateNumber = `RD-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
       const { data, error } = await supabase
         .from('recurring_deposits')
@@ -219,8 +236,16 @@ export async function POST(request: Request) {
         .select()
         .single();
 
-      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Deposit operation failed') }, { status: 500 });
 
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: 'RD_CREATED',
+        entityType: 'RECURRING_DEPOSIT',
+        entityId: rdCertificateNumber,
+        payloadAfter: { rdCertificateNumber, accountNumber: rdAcc.account_number, monthlyInstallment: p.monthlyInstallment, maturityValue },
+        details: `RD ${rdCertificateNumber} opened (₹${p.monthlyInstallment.toLocaleString('en-IN')}/mo)`
+      });
       return NextResponse.json({ success: true, recurringDeposit: data, message: `RD ${rdCertificateNumber} opened (Maturity: ₹${maturityValue.toLocaleString('en-IN')}).` });
     }
 

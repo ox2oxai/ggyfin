@@ -12,6 +12,7 @@ export interface VerifiedStaffSession {
   role: string;
   branchCode: string;
   purpose?: 'staff_session' | 'password_reset';
+  jti?: string;
   exp: number;
 }
 
@@ -59,7 +60,7 @@ export function signStaffToken(payload: Omit<VerifiedStaffSession, 'exp' | 'purp
 
 export function signPasswordResetToken(payload: Omit<VerifiedStaffSession, 'exp' | 'purpose'>): string {
   const exp = Math.floor(Date.now() / 1000) + RESET_TOKEN_TTL_SECONDS;
-  const body: VerifiedStaffSession = { ...payload, purpose: 'password_reset', exp };
+  const body: VerifiedStaffSession = { ...payload, purpose: 'password_reset', jti: crypto.randomUUID(), exp };
   const encoded = toBase64Url(JSON.stringify(body));
   const sig = toBase64Url(crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest());
   return `${encoded}.${sig}`;
@@ -98,6 +99,24 @@ export function verifyStaffToken(token: string): VerifiedStaffSession | null {
 export function verifyPasswordResetToken(token: string): VerifiedStaffSession | null {
   const decoded = verifyRawToken(token);
   if (!decoded || decoded.purpose !== 'password_reset') return null;
+  return decoded;
+}
+
+
+const consumedResetJtis = new Map<string, number>();
+
+export function consumePasswordResetToken(token: string): VerifiedStaffSession | null {
+  const decoded = verifyPasswordResetToken(token);
+  if (!decoded) return null;
+  const jti = decoded.jti || token.slice(-24);
+  const now = Math.floor(Date.now() / 1000);
+  if (consumedResetJtis.has(jti)) return null;
+  consumedResetJtis.set(jti, decoded.exp);
+  if (consumedResetJtis.size > 2000) {
+    for (const [k, exp] of consumedResetJtis.entries()) {
+      if (exp < now) consumedResetJtis.delete(k);
+    }
+  }
   return decoded;
 }
 

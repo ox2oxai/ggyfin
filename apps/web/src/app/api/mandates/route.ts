@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
+import { requireStaffSession } from '../../../lib/server-auth';
+import { fetchAllRows, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 import { NotificationEventType } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 
@@ -43,18 +45,23 @@ function generateUmrn(sol: string = '2020', serial: number = 1): string {
 // -------------------------------------------------------------
 export async function GET(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { searchParams } = new URL(request.url);
     const { page, pageSize, from, to } = parsePaginationParams(request);
     const customerId = searchParams.get('customerId') || '';
     const accountNumber = searchParams.get('accountNumber') || '';
 
-    const { data: logs, count, error } = await supabase
-      .from('audit_logs')
-      .select('id, action, entity_id, payload_after, created_at', { count: 'exact' })
-      .eq('entity_type', 'NACH_MANDATE')
-      .order('created_at', { ascending: false })
-      .range(from, to);
+    const { data: logs, error } = await fetchAllRows((rFrom, rTo) =>
+      supabase
+        .from('audit_logs')
+        .select('id, action, entity_id, payload_after, created_at')
+        .eq('entity_type', 'NACH_MANDATE')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(rFrom, rTo)
+    );
 
     if (error) {
       console.error('[API /api/mandates GET] Supabase error:', error);
@@ -90,12 +97,13 @@ export async function GET(request: Request) {
       }
     }
 
-    const mandates = Array.from(mandateMap.values());
+    const allMandates = Array.from(mandateMap.values());
+    const mandates = allMandates.slice(from, to + 1);
     return NextResponse.json(
       {
         success: true,
         mandates,
-        pagination: buildPaginationMeta(page, pageSize, count ?? mandates.length)
+        pagination: buildPaginationMeta(page, pageSize, allMandates.length)
       },
       { headers: NO_CACHE_HEADERS }
     );
@@ -110,8 +118,13 @@ export async function GET(request: Request) {
 // -------------------------------------------------------------
 export async function POST(request: Request) {
   try {
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN']);
+    if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const action = body.action || 'REGISTER_MANDATE';
+    if (action === 'EXECUTE_BATCH_AUTODEBIT' && !['BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN'].includes(auth.session.role)) {
+      return NextResponse.json({ success: false, message: 'Forbidden: Only Branch Manager, Authorizer, or System Admin can execute NACH clearing.' }, { status: 403, headers: NO_CACHE_HEADERS });
+    }
     const supabase = getSupabaseAdminClient();
 
     // -----------------------------------------------------------------
@@ -281,22 +294,21 @@ export async function POST(request: Request) {
       }
 
       // 2. Fetch latest active mandates
-      const { data: mandateLogs } = await supabase
-        .from('audit_logs')
-        .select('payload_after, created_at')
-        .eq('entity_type', 'NACH_MANDATE')
-        .order('created_at', { ascending: false })
-        .limit(200);
+      const { data: mandateLogs } = await fetchAllRows((rFrom, rTo) =>
+        supabase
+          .from('audit_logs')
+          .select('payload_after, created_at')
+          .eq('entity_type', 'NACH_MANDATE')
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(rFrom, rTo)
+      );
 
-      const activeMandatesByAcc = new Map<string, any>();
+      const latestMandateByAcc = new Map<string, any>();
       for (const m of mandateLogs || []) {
         const p = m.payload_after;
         if (!p || !p.accountNumber) continue;
-        if (!activeMandatesByAcc.has(p.accountNumber)) {
-          if (p.status !== 'PAUSED') {
-            activeMandatesByAcc.set(p.accountNumber, p);
-          }
-        }
+        if (!latestMandateByAcc.has(p.accountNumber)) latestMandateByAcc.set(p.accountNumber, p);
       }
 
       let processedCount = 0;
@@ -306,7 +318,8 @@ export async function POST(request: Request) {
 
       // 3. Process each eligible account
       for (const acc of activeAccounts || []) {
-        const mandate = activeMandatesByAcc.get(acc.account_number);
+        const mandate = latestMandateByAcc.get(acc.account_number);
+        if (!mandate || mandate.status === 'PAUSED') { skippedCount++; continue; }
         const currentBal = Number(acc.current_balance || 0);
 
         if (currentBal <= 0) {
@@ -327,24 +340,23 @@ export async function POST(request: Request) {
 
         const newBal = Math.max(0, currentBal - debitAmt);
         const newStatus = newBal === 0 ? 'CLOSED' : 'ACTIVE';
-        const txnRef = `NACH-${acc.account_number.slice(-4)}-${Date.now().toString().slice(-6)}`;
+        const txnRef = `NACH-${acc.account_number.slice(-4)}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
 
-        // Atomic balance update
-        const { error: upErr } = await supabase
+        const { data: upAcc, error: upErr } = await supabase
           .from('accounts')
-          .update({
-            current_balance: String(newBal),
-            status: newStatus
-          })
-          .eq('id', acc.id);
+          .update({ current_balance: String(newBal), status: newStatus })
+          .eq('id', acc.id)
+          .eq('current_balance', acc.current_balance)
+          .select('id')
+          .maybeSingle();
 
-        if (upErr) {
+        if (upErr || !upAcc) {
           skippedCount++;
           continue;
         }
 
         // Insert double-entry ledger record
-        await supabase.from('transactions').insert({
+        const { error: txnInsErr } = await supabase.from('transactions').insert({
           account_id: acc.id,
           txn_ref_number: txnRef,
           txn_type: 'CREDIT',
@@ -353,6 +365,11 @@ export async function POST(request: Request) {
           balance_after: String(newBal),
           notes: `NPCI e-NACH automated monthly auto-debit clearance. UMRN: ${effectiveUmrn}. Batch: ${batchRef}`
         });
+        if (txnInsErr) {
+          await supabase.from('accounts').update({ current_balance: acc.current_balance, status: acc.status }).eq('id', acc.id);
+          skippedCount++;
+          continue;
+        }
 
         // Trigger Statutory TRAI DLT & WhatsApp Alert
         const cust = Array.isArray(acc.customers) ? acc.customers[0] : acc.customers;
@@ -392,7 +409,7 @@ export async function POST(request: Request) {
         category: 'OPERATIONAL_BANKING_EVENT',
         payload_after: {
           batchRef,
-          executedBy: staffId || '202012',
+          executedBy: auth.session.staffNumber || auth.session.username,
           totalAccounts: (activeAccounts || []).length,
           processedCount,
           skippedCount,

@@ -69,11 +69,14 @@ export function useFormDraft<T>({
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
 
   const hydratedRef = useRef(false);
+  const staffIdRef = useRef<string>(getActiveDraftStaffId());
+  const valueRef = useRef<T>(value);
+  valueRef.current = value;
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
 
-  const getKey = useCallback(() => buildDraftStorageKey(formKey, getActiveDraftStaffId()), [formKey]);
+  const getKey = useCallback(() => buildDraftStorageKey(formKey, staffIdRef.current), [formKey]);
 
   // Restore on mount or when formKey changes (unless skipRestore is true)
   useEffect(() => {
@@ -101,20 +104,32 @@ export function useFormDraft<T>({
   // Debounced auto-save
   useEffect(() => {
     if (typeof window === 'undefined' || !hydratedRef.current || !enabled) return;
+    const activeKey = getKey();
     if (timerRef.current) clearTimeout(timerRef.current);
 
     timerRef.current = setTimeout(() => {
       try {
         const now = Date.now();
-        localStorage.setItem(getKey(), serializeDraft(value, now));
+        localStorage.setItem(activeKey, serializeDraft(value, now));
         setLastSavedAt(now);
       } catch {
         // Ignore quota exceeded errors on oversized drafts
       }
     }, debounceMs);
 
+    const flushNow = () => {
+      if (!hydratedRef.current || !enabled) return;
+      try { localStorage.setItem(activeKey, serializeDraft(valueRef.current, Date.now())); } catch {}
+    };
+    const onVis = () => { if (document.visibilityState === 'hidden') flushNow(); };
+    document.addEventListener('visibilitychange', onVis);
     return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
+      document.removeEventListener('visibilitychange', onVis);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+        flushNow();
+      }
     };
   }, [value, enabled, debounceMs, getKey]);
 
