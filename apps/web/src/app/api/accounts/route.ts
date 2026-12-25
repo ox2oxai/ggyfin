@@ -264,10 +264,13 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
+    const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN', 'SUPER_ADMIN_IT']);
     if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
     const action = body.action || 'CREATE_APPLICATION';
+    if (auth.session.role === 'SUPER_ADMIN_IT' && !['NORMALIZE_LEGACY_ACCOUNTS', 'CLEAR_LEGACY_MOCK_DATA'].includes(action)) {
+      return NextResponse.json({ success: false, message: 'Forbidden: SUPER_ADMIN_IT can only perform CBS numbering maintenance actions.' }, { status: 403 });
+    }
     if (['DECIDE_APPROVAL', 'UPDATE_STATUS', 'DELETE_APPLICATION'].includes(action) && !['AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN'].includes(auth.session.role)) {
       return NextResponse.json({ success: false, message: 'Forbidden: Only Authorizer, Branch Manager, or System Admin can adjudicate or mutate account lifecycle.' }, { status: 403 });
     }
