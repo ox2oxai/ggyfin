@@ -478,7 +478,7 @@ export const issuedCheques = pgTable('issued_cheques', {
 // 18. Fixed Deposits (FD)
 export const fixedDeposits = pgTable('fixed_deposits', {
   id: uuid('id').defaultRandom().primaryKey(),
-  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull().unique(),
+  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull(),
   fdReceiptNumber: varchar('fd_receipt_number', { length: 30 }).notNull().unique(),
   principalAmount: numeric('principal_amount', { precision: 15, scale: 2 }).notNull(),
   depositDate: date('deposit_date').notNull(),
@@ -512,7 +512,7 @@ export const fixedDeposits = pgTable('fixed_deposits', {
 // 19. Recurring Deposits (RD)
 export const recurringDeposits = pgTable('recurring_deposits', {
   id: uuid('id').defaultRandom().primaryKey(),
-  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull().unique(),
+  accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'cascade' }).notNull(),
   rdCertificateNumber: varchar('rd_certificate_number', { length: 30 }).notNull().unique(),
   monthlyInstallment: numeric('monthly_installment', { precision: 15, scale: 2 }).notNull(),
   tenureMonths: integer('tenure_months').notNull(),

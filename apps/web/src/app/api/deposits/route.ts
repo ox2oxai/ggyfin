@@ -118,7 +118,15 @@ export async function POST(request: Request) {
         .select()
         .single();
 
-      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Deposit operation failed') }, { status: 500 });
+      if (error) {
+        if (error.code === '23505') {
+          return NextResponse.json(
+            { success: false, message: 'A Fixed Deposit already exists for this member account (or duplicate receipt). Run migration 0006 in Supabase to allow multiple FDs per account.' },
+            { status: 409 }
+          );
+        }
+        return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Deposit operation failed') }, { status: 500 });
+      }
 
       await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
@@ -236,7 +244,15 @@ export async function POST(request: Request) {
         .select()
         .single();
 
-      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Deposit operation failed') }, { status: 500 });
+      if (error) {
+        if (error.code === '23505') {
+          return NextResponse.json(
+            { success: false, message: 'A Recurring Deposit already exists for this member account (or duplicate certificate). Run migration 0006 in Supabase to allow multiple RDs per account.' },
+            { status: 409 }
+          );
+        }
+        return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Deposit operation failed') }, { status: 500 });
+      }
 
       await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
