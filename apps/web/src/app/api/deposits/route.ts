@@ -62,8 +62,18 @@ async function tryDropDepositAccountUnique(): Promise<boolean> {
     const pgMod = await import('pg');
     const Pool = (pgMod as any).default?.Pool || pgMod.Pool;
     const isLocal = conn.includes('localhost') || conn.includes('127.0.0.1');
+    let cleanConnStr = conn;
+    if (!isLocal) {
+      try {
+        const parsedUrl = new URL(conn);
+        parsedUrl.searchParams.delete('sslmode');
+        cleanConnStr = parsedUrl.toString();
+      } catch {
+        // Keep original connection string if not a standard URL
+      }
+    }
     const pool = new Pool({
-      connectionString: conn,
+      connectionString: cleanConnStr,
       ssl: isLocal ? false : { rejectUnauthorized: false },
       max: 1,
       connectionTimeoutMillis: 10000

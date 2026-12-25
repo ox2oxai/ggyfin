@@ -50,9 +50,19 @@ async function main() {
   }
 
   const isLocal = connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
+  let cleanConnStr = connectionString;
+  if (!isLocal) {
+    try {
+      const parsedUrl = new URL(connectionString);
+      parsedUrl.searchParams.delete('sslmode');
+      cleanConnStr = parsedUrl.toString();
+    } catch {
+      // Keep original connection string if not a standard URL
+    }
+  }
   const Pool = pg.default?.Pool || pg.Pool;
   const pool = new Pool({
-    connectionString,
+    connectionString: cleanConnStr,
     ssl: isLocal ? false : { rejectUnauthorized: false },
     max: 2,
     connectionTimeoutMillis: 15000
