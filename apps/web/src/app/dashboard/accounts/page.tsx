@@ -38,7 +38,6 @@ import {
   BookOpen
 } from 'lucide-react';
 import AccountOpeningWizardModal from '../../../components/accounts/AccountOpeningWizardModal';
-import LegacyImportModal from '../../../components/accounts/LegacyImportModal';
 import LoanGuarantorModal from '../../../components/accounts/LoanGuarantorModal';
 
 interface AccountRecord {
@@ -135,7 +134,6 @@ export default function AccountsPage() {
   // Modal states
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showWizardModal, setShowWizardModal] = useState(false);
-  const [showLegacyModal, setShowLegacyModal] = useState(false);
   const [showGuarantorModal, setShowGuarantorModal] = useState(false);
   const [showSuspendModal, setShowSuspendModal] = useState(false);
   const [showCloseModal, setShowCloseModal] = useState(false);
@@ -568,13 +566,6 @@ export default function AccountsPage() {
           >
             <UserPlus className="w-4 h-4" />
             <span>Open Standard Account (5-Step)</span>
-          </button>
-          <button
-            onClick={() => setShowLegacyModal(true)}
-            className="inline-flex items-center gap-2 bg-white hover:bg-sandstone-100 text-forest-900 border border-clay font-bold text-xs py-3 px-4 rounded-2xl shadow-xs transition-all"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-terracotta-600" />
-            <span>Import Legacy CSV</span>
           </button>
           <button
             onClick={() => setShowCreateModal(true)}
@@ -1219,15 +1210,6 @@ export default function AccountsPage() {
       <AccountOpeningWizardModal
         isOpen={showWizardModal}
         onClose={() => setShowWizardModal(false)}
-        onSuccess={async (msg) => {
-          setSuccessToast(msg);
-          await fetchAccounts();
-        }}
-      />
-
-      <LegacyImportModal
-        isOpen={showLegacyModal}
-        onClose={() => setShowLegacyModal(false)}
         onSuccess={async (msg) => {
           setSuccessToast(msg);
           await fetchAccounts();
