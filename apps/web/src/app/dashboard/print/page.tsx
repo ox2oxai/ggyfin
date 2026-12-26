@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Printer, Search, FileText, BookOpen, CheckCircle2, Layers, X } from 'lucide-react';
 import { useFormDraft } from '../../../lib/use-form-draft';
+import { parseJsonSafe } from '../../../lib/safe-fetch';
 import { InvestmentReceiptPrint } from '../../../components/print/InvestmentReceiptPrint';
 import { PassbookPrint, PassbookEntryRow } from '../../../components/print/PassbookPrint';
 
@@ -39,18 +40,25 @@ export default function PrintCenterPage() {
   useEffect(() => {
     const ctrl = new AbortController();
     fetch('/api/config', { cache: 'no-store', signal: ctrl.signal })
-      .then((r) => r.json())
+      .then((r) => parseJsonSafe(r))
       .then((d) => {
         if (!ctrl.signal.aborted && d.success && d.config) {
-          setProductPerms({
+          const perms = {
             enableFixedDeposits: d.config.enableFixedDeposits === true,
             enableRecurringDeposits: d.config.enableRecurringDeposits === true
+          };
+          setProductPerms(perms);
+          setSelectedInstrumentKey((cur) => {
+            if (cur && !cur.startsWith('ACC:')) return cur;
+            if (perms.enableFixedDeposits && fixedDeposits.length > 0) return `FD:${fixedDeposits[0].id}`;
+            if (perms.enableRecurringDeposits && recurringDeposits.length > 0) return `RD:${recurringDeposits[0].id}`;
+            return cur;
           });
         }
       })
       .catch(() => {});
     return () => ctrl.abort();
-  }, []);
+  }, [fixedDeposits, recurringDeposits]);
   const [pigmyAccount, setPigmyAccount] = useState<any>(null);
   const [nominee, setNominee] = useState<any>(null);
   const [ledgerEntries, setLedgerEntries] = useState<PassbookEntryRow[]>([]);
@@ -85,7 +93,7 @@ export default function PrintCenterPage() {
       else if (searchQuery.trim()) params.set('q', searchQuery.trim());
 
       const res = await fetch(`/api/print?${params.toString()}`, { cache: 'no-store', signal: ctrl.signal });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (ctrl.signal.aborted) return;
       if (!res.ok || !data.success) {
         throw new Error(data.message || 'Failed to load print records');

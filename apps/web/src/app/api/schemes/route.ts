@@ -1,13 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
-import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { writeServerAuditLog, sanitizeDbError, NO_CACHE_HEADERS } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'private, no-cache'
-};
+const ALLOWED_FREQUENCIES = ['DAILY', 'WEEKLY', 'FORTNIGHTLY', 'MONTHLY', 'QUARTERLY', 'BULLET'] as const;
 
 function mapSchemeRow(s: any) {
   return {
@@ -27,9 +25,15 @@ function mapSchemeRow(s: any) {
 }
 
 function validateAndNormalizeScheme(s: any): { error?: string; row?: any } {
-  const schemeCode = String(s?.schemeCode || '').trim();
-  const name = String(s?.name || '').trim();
-  if (!schemeCode || !name) return { error: 'schemeCode and name are required' };
+  const schemeCode = String(s?.schemeCode ?? '').trim();
+  const name = String(s?.name ?? '').trim();
+  if (!/^[A-Za-z0-9_-]{2,32}$/.test(schemeCode) || name.length < 2 || name.length > 100) {
+    return { error: 'Valid schemeCode (2-32 chars) and name (2-100 chars) are required' };
+  }
+  const freq = String(s?.frequency || 'MONTHLY').trim().toUpperCase();
+  if (!ALLOWED_FREQUENCIES.includes(freq as any)) {
+    return { error: `Invalid frequency "${freq}" for ${schemeCode}` };
+  }
 
   const minAmount = s.minAmount !== undefined ? Number(s.minAmount) : 10000;
   const maxAmount = s.maxAmount !== undefined ? Number(s.maxAmount) : 50000;
@@ -58,7 +62,7 @@ function validateAndNormalizeScheme(s: any): { error?: string; row?: any } {
       default_tenure_months: Math.floor(defaultTenure),
       min_tenure_months: Math.floor(minTenure),
       max_tenure_months: Math.floor(maxTenure),
-      frequency: s.frequency || 'MONTHLY',
+      frequency: freq,
       purpose: s.purpose || 'Working capital and micro-enterprise development',
       is_active: s.isActive !== false,
       updated_at: new Date().toISOString()
@@ -91,13 +95,21 @@ export async function POST(request: Request) {
   try {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
     const supabase = getSupabaseAdminClient();
 
     // Check if payload is batch array: { schemes: [...] } or [...]
-    const rawList = Array.isArray(body) ? body : Array.isArray(body.schemes) ? body.schemes : null;
+    const rawList = Array.isArray(body) ? body : Array.isArray(body?.schemes) ? body.schemes : null;
 
     if (rawList && rawList.length > 0) {
+      if (rawList.length > 100) {
+        return NextResponse.json({ success: false, message: 'Batch size cannot exceed 100 schemes.' }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
       const recordsToUpsert = [];
       for (const s of rawList) {
         const res = validateAndNormalizeScheme(s);

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { UserRole, UserSession, type PaginationMeta } from '@nbfc/shared';
 import { PaginationControls } from '../../../components/PaginationControls';
 import { getStaffDirectorySync } from '../../../lib/staff';
+import { parseJsonSafe } from '../../../lib/safe-fetch';
 import {
   Mail,
   Send,
@@ -68,12 +69,12 @@ export default function StaffMailboxPage() {
     mailAbortRef.current = ctrl;
     try {
       const res = await fetch(`/api/mailbox?page=${targetPage}&pageSize=15`, { signal: ctrl.signal });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (ctrl.signal.aborted) return;
-      if (data.success && Array.isArray(data.messages) && data.messages.length > 0) {
+      if (res.ok && data.success && Array.isArray(data.messages)) {
         setMessages(data.messages);
         setMailPagination(data.pagination || null);
-        setSelectedMessage((prev) => (data.messages.some((m: StaffMessage) => m.id === prev?.id) ? prev : data.messages[0]));
+        setSelectedMessage((prev) => (data.messages.some((m: StaffMessage) => m.id === prev?.id) ? prev : (data.messages[0] || null)));
         return;
       }
     } catch (err: any) {
@@ -209,8 +210,8 @@ export default function StaffMailboxPage() {
         })
       });
 
-      const data = await res.json();
-      if (data.success) {
+      const data = await parseJsonSafe(res);
+      if (res.ok && data.success) {
         await fetchMessages();
         setIsComposeOpen(false);
         setSubject('');
@@ -255,8 +256,8 @@ export default function StaffMailboxPage() {
         })
       });
 
-      const data = await res.json();
-      if (data.success) {
+      const data = await parseJsonSafe(res);
+      if (res.ok && data.success) {
         await fetchMessages();
         setReplyText('');
       } else {

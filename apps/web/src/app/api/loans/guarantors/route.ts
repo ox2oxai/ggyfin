@@ -20,7 +20,14 @@ export async function GET(request: Request) {
     const mobile = sanitizeDigits(searchParams.get('mobile') || '', 10);
 
     if (!loanAccountId && !mobile) {
-      return NextResponse.json({ success: false, message: 'Provide loanAccountId or mobile' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Provide loanAccountId or mobile' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+
+    if (loanAccountId && auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode) {
+      const { data: scopeAcc } = await supabase.from('accounts').select('branch_code').eq('id', loanAccountId).maybeSingle();
+      if (scopeAcc?.branch_code && scopeAcc.branch_code !== auth.session.branchCode) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch guarantor access is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
+      }
     }
 
     let query = supabase.from('loan_guarantors').select('*').eq('is_active', true);
@@ -36,12 +43,15 @@ export async function GET(request: Request) {
     const mobiles = Array.from(new Set((data || []).map((g: any) => g.mobile_number).filter(Boolean)));
     const exposureMap: Record<string, number> = {};
     if (mobiles.length > 0) {
-      const { data: allMatches } = await supabase
+      const { data: allMatches, error: matchErr } = await supabase
         .from('loan_guarantors')
         .select('mobile_number')
         .in('mobile_number', mobiles)
         .eq('is_active', true)
         .limit(500);
+      if (matchErr) {
+        return NextResponse.json({ success: false, message: sanitizeDbError(matchErr, 'Failed to compute guarantor exposure') }, { status: 500, headers: NO_CACHE_HEADERS });
+      }
       for (const row of allMatches || []) {
         exposureMap[row.mobile_number] = (exposureMap[row.mobile_number] || 0) + 1;
       }
@@ -52,10 +62,10 @@ export async function GET(request: Request) {
       activeGuaranteeCount: exposureMap[g.mobile_number] || 1
     }));
 
-    return NextResponse.json({ success: true, guarantors });
+    return NextResponse.json({ success: true, guarantors }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/loans/guarantors GET] Error:', err);
-    return NextResponse.json({ success: false, message: 'Failed to load guarantors' }, { status: 500 });
+    return NextResponse.json({ success: false, message: 'Failed to load guarantors' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -63,13 +73,18 @@ export async function POST(request: Request) {
   try {
     const auth = requireStaffSession(request, ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
     const parsed = LoanGuarantorSchema.safeParse(body);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       return NextResponse.json(
         { success: false, message: `${issue?.path?.join('.') || 'Guarantor'}: ${issue?.message}` },
-        { status: 400 }
+        { status: 400, headers: NO_CACHE_HEADERS }
       );
     }
 
@@ -96,7 +111,7 @@ export async function POST(request: Request) {
     if (borrowerCust?.phone === p.mobileNumber) {
       return NextResponse.json(
         { success: false, message: 'Borrower cannot act as their own guarantor.' },
-        { status: 400 }
+        { status: 400, headers: NO_CACHE_HEADERS }
       );
     }
 
@@ -113,7 +128,7 @@ export async function POST(request: Request) {
     if (dupGuarantor) {
       return NextResponse.json(
         { success: false, message: 'This guarantor mobile number is already attached to this loan.' },
-        { status: 409 }
+        { status: 409, headers: NO_CACHE_HEADERS }
       );
     }
 

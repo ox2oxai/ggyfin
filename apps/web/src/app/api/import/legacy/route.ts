@@ -8,7 +8,7 @@ import {
   normalizeTitleCase,
   sanitizeDigits
 } from '@nbfc/shared';
-import { writeServerAuditLog, sanitizeDbError } from '../../../../lib/api-utils';
+import { writeServerAuditLog, sanitizeDbError, NO_CACHE_HEADERS } from '../../../../lib/api-utils';
 import { getCbsSeedConfig, getNextCbsAccountSerial, getNextCbsCifSerial } from '../../../../lib/cbs-numbering';
 
 export const dynamic = 'force-dynamic';
@@ -45,26 +45,41 @@ export async function POST(request: Request) {
   try {
     const auth = requireStaffSession(request, ['BRANCH_MANAGER', 'SYSTEM_ADMIN', 'SUPER_ADMIN_IT']);
     if (auth.errorResponse) return auth.errorResponse;
-    const body = await request.json();
-    const dryRun: boolean = body.dryRun !== false;
-    const rows: LegacyRowInput[] = Array.isArray(body.rows) ? body.rows : [];
-    const defaultAccountType = body.defaultAccountType || 'PIGMY';
-    const branchCode = /^\d{4}$/.test(String(body.branchCode || '')) ? String(body.branchCode) : '2020';
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const dryRun: boolean = body?.dryRun !== false;
+    const rows: LegacyRowInput[] = Array.isArray(body?.rows) ? body.rows : [];
+    const ALLOWED_TYPES = ['SAVINGS', 'LOAN', 'FD', 'RD', 'PIGMY'] as const;
+    const defaultAccountType = ALLOWED_TYPES.includes(String(body?.defaultAccountType || 'PIGMY') as any)
+      ? String(body.defaultAccountType)
+      : 'PIGMY';
+    const requestedBranch = /^\d{4}$/.test(String(body?.branchCode || '')) ? String(body.branchCode) : (auth.session.branchCode || '2020');
+    if (auth.session.role === 'BRANCH_MANAGER' && auth.session.branchCode && requestedBranch !== auth.session.branchCode) {
+      return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch legacy import is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
+    }
+    const branchCode = requestedBranch;
 
     if (rows.length === 0) {
-      return NextResponse.json({ success: false, message: 'No rows provided for import' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'No rows provided for import' }, { status: 400, headers: NO_CACHE_HEADERS });
     }
     if (rows.length > 500) {
-      return NextResponse.json({ success: false, message: 'Maximum 500 rows per batch' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Maximum 500 rows per batch' }, { status: 400, headers: NO_CACHE_HEADERS });
     }
 
     const supabase = getSupabaseAdminClient();
 
     // Check existing legacy account numbers to prevent duplicate imports (using normalized digits)
     const legacyNos = rows.map((r) => sanitizeDigits(String(r.accountNo || ''), 16)).filter(Boolean);
-    const { data: existingLegacy } = legacyNos.length > 0
+    const { data: existingLegacy, error: existingErr } = legacyNos.length > 0
       ? await supabase.from('accounts').select('legacy_account_number').in('legacy_account_number', legacyNos)
-      : { data: [] };
+      : { data: [], error: null };
+    if (existingErr) {
+      return NextResponse.json({ success: false, message: sanitizeDbError(existingErr, 'Failed to check existing legacy accounts') }, { status: 500, headers: NO_CACHE_HEADERS });
+    }
 
     const existingSet = new Set((existingLegacy || []).map((e: any) => e.legacy_account_number));
     const seenInBatch = new Set<string>();
@@ -77,12 +92,15 @@ export async function POST(request: Request) {
       const fullName = [firstName, middleName, lastName].filter(Boolean).join(' ');
       const isoDate = parseFlexibleDate(row.openingDate || '');
       const phone = sanitizeDigits(row.mobileNumber || '', 10);
+      const accType = row.accountType ? String(row.accountType).toUpperCase() : defaultAccountType;
 
       const errors: string[] = [];
       if (!legacyNo || legacyNo.length < 6) errors.push('Invalid legacy Account No (min 6 digits)');
       if (!firstName) errors.push('First Name is required');
       if (!lastName) errors.push('Last Name is required');
       if (!isoDate) errors.push('Invalid A/C Opening Date (use DD-MM-YYYY or YYYY-MM-DD)');
+      if (!ALLOWED_TYPES.includes(accType as any)) errors.push(`Unsupported accountType '${accType}'`);
+      if (row.mobileNumber && !/^[6-9]\d{9}$/.test(phone)) errors.push('Invalid 10-digit Indian mobile number (must start with 6-9)');
       if (existingSet.has(legacyNo)) errors.push(`Legacy Account ${legacyNo} already exists in CBS`);
       if (seenInBatch.has(legacyNo)) errors.push(`Duplicate Legacy Account ${legacyNo} inside CSV batch`);
       seenInBatch.add(legacyNo);
@@ -95,8 +113,8 @@ export async function POST(request: Request) {
         lastName,
         fullName,
         openingDate: isoDate,
-        accountType: row.accountType || defaultAccountType,
-        phone: phone.length === 10 ? phone : '9000000000',
+        accountType: accType as any,
+        phone: /^[6-9]\d{9}$/.test(phone) ? phone : '',
         kycPending: true,
         valid: errors.length === 0,
         errors
@@ -114,13 +132,13 @@ export async function POST(request: Request) {
         validCount: validRows.length,
         invalidCount: invalidRows.length,
         preview
-      });
+      }, { headers: NO_CACHE_HEADERS });
     }
 
     if (validRows.length === 0) {
       return NextResponse.json(
         { success: false, message: 'No valid rows to import. Resolve validation errors first.', preview },
-        { status: 400 }
+        { status: 400, headers: NO_CACHE_HEADERS }
       );
     }
 

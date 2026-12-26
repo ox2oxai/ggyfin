@@ -297,9 +297,19 @@ export default function ApprovalsPage() {
         </div>
       ) : applications.length === 0 ? (
         <div className="p-12 text-center text-xs text-forest-900/80 bg-sandstone-50 rounded-3xl border border-clay space-y-2">
-          <CheckCircle className="w-8 h-8 text-emerald-600 mx-auto" />
-          <p className="font-bold text-sm text-forest-900">Checker Authorization Queue is Clear</p>
-          <p>{errorMessage ? 'Unable to load queue — check the error banner above.' : 'All micro-lending applications have been adjudicated. No pending approvals found.'}</p>
+          {errorMessage ? (
+            <>
+              <AlertCircle className="w-8 h-8 text-red-600 mx-auto" />
+              <p className="font-bold text-sm text-red-900">Unable to Load Authorization Queue</p>
+              <p>{errorMessage}</p>
+            </>
+          ) : (
+            <>
+              <CheckCircle className="w-8 h-8 text-emerald-600 mx-auto" />
+              <p className="font-bold text-sm text-forest-900">Checker Authorization Queue is Clear</p>
+              <p>All micro-lending applications have been adjudicated. No pending approvals found.</p>
+            </>
+          )}
           <button type="button" onClick={fetchPending} className="mt-2 rounded-xl border border-clay bg-white px-4 py-1.5 text-xs font-bold text-forest-900 hover:bg-sandstone-100">Refresh Queue</button>
         </div>
       ) : (

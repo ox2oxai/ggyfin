@@ -160,7 +160,10 @@ export default function CBSSettingsPage() {
                   min={1}
                   max={9999}
                   value={sequenceNumber}
-                  onChange={(e) => setSequenceNumber(Math.max(1, Number(e.target.value)))}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    setSequenceNumber(Number.isFinite(n) ? Math.min(9999, Math.max(1, Math.floor(n))) : 1);
+                  }}
                   className="w-full px-3 py-2 bg-sandstone-100 border border-clay rounded-xl font-mono text-forest-900 font-bold focus:ring-2 focus:ring-terracotta-500 outline-hidden"
                 />
                 <p className="text-[11px] text-forest-900/80 mt-1">Unique sequential account index across branch.</p>

@@ -71,10 +71,10 @@ export async function GET(request: Request) {
 
     const [
       { data, count, error },
-      { count: allCount },
-      { count: adminCount },
-      { count: opsCount },
-      { count: secCount }
+      { count: allCount, error: allCountErr },
+      { count: adminCount, error: adminCountErr },
+      { count: opsCount, error: opsCountErr },
+      { count: secCount, error: secCountErr }
     ] = await Promise.all([
       query,
       buildCountQuery(),
@@ -83,10 +83,11 @@ export async function GET(request: Request) {
       buildCountQuery('SECURITY_EVENT')
     ]);
 
-    if (error) {
-      console.error('[API /api/audit] Supabase query error:', error.message);
+    if (error || allCountErr || adminCountErr || opsCountErr || secCountErr) {
+      const firstErr = error || allCountErr || adminCountErr || opsCountErr || secCountErr;
+      console.error('[API /api/audit] Supabase query error:', firstErr?.message);
       return NextResponse.json(
-        { success: false, message: sanitizeDbError(error, 'Audit store query failed') },
+        { success: false, message: sanitizeDbError(firstErr, 'Audit store query failed') },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
@@ -150,8 +151,13 @@ export async function POST(request: Request) {
     const auth = requireStaffSession(request);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const body = await request.json();
-    const event = body.event || body;
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const event = body?.event || body;
 
     if (!event || !event.action || !/^[A-Z0-9_]{3,80}$/.test(String(event.action))) {
       return NextResponse.json(
@@ -171,6 +177,8 @@ export async function POST(request: Request) {
       details: typeof event.details === 'object' ? event.details : { message: event.details || '' }
     };
 
+    const allowedCategories = ['INTENDED_ADMIN_UPDATE', 'OPERATIONAL_BANKING_EVENT', 'SECURITY_EVENT', 'DEPOSITS'];
+    const requestedCategory = String(event.category || '');
     const insertPayload: any = {
       action: String(event.action),
       entity_type: event.resource || event.entityType || 'SYSTEM_MODULE',
@@ -180,7 +188,9 @@ export async function POST(request: Request) {
       user_agent: request.headers.get('user-agent') || 'GGYF-Web-Portal',
       payload_before: event.payload_before ?? null,
       payload_after: payloadAfter,
-      category: (['SUPER_ADMIN_IT', 'SYSTEM_ADMIN'].includes(auth.session.role) && event.category) ? event.category : 'OPERATIONAL_BANKING_EVENT'
+      category: (['SUPER_ADMIN_IT', 'SYSTEM_ADMIN'].includes(auth.session.role) && allowedCategories.includes(requestedCategory))
+        ? requestedCategory
+        : 'OPERATIONAL_BANKING_EVENT'
     };
 
     const { data, error } = await supabase.from('audit_logs').insert(insertPayload).select();

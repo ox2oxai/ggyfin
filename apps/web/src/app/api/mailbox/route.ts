@@ -52,7 +52,7 @@ export async function GET(request: Request) {
     const { page, pageSize, from, to } = parsePaginationParams(request);
     const uname = String(auth.session.username || '').replace(/[,()]/g, '');
 
-    const [{ data, count, error }, { data: readLogs }] = await Promise.all([
+    const [{ data, count, error }, { data: readLogs, error: readErr }] = await Promise.all([
       supabase
         .from('audit_logs')
         .select('*', { count: 'exact' })
@@ -70,15 +70,15 @@ export async function GET(request: Request) {
         .limit(500)
     ]);
 
-    if (error) {
-      console.error('[API /api/mailbox GET] Supabase query error:', error);
-      return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to load mailbox') }, { status: 500, headers: NO_CACHE_HEADERS });
+    if (error || readErr) {
+      console.error('[API /api/mailbox GET] Supabase query error:', error || readErr);
+      return NextResponse.json({ success: false, message: sanitizeDbError(error || readErr, 'Failed to load mailbox') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
     if (!data || data.length === 0) {
       return NextResponse.json({
         success: true,
-        messages: DEFAULT_INSTITUTIONAL_NOTICES,
+        messages: page === 1 ? DEFAULT_INSTITUTIONAL_NOTICES : [],
         pagination: buildPaginationMeta(page, pageSize, 0)
       }, { headers: NO_CACHE_HEADERS });
     }
@@ -124,13 +124,18 @@ export async function POST(request: Request) {
   try {
     const auth = requireStaffSession(request);
     if (auth.errorResponse) return auth.errorResponse;
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
     const supabase = getSupabaseAdminClient();
 
-    if (body.action === 'MARK_READ') {
+    if (body?.action === 'MARK_READ') {
       const messageId = String(body.messageId || '').trim();
       if (!messageId) {
-        return NextResponse.json({ success: false, message: 'messageId is required' }, { status: 400 });
+        return NextResponse.json({ success: false, message: 'messageId is required' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
       const res = await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
@@ -141,7 +146,7 @@ export async function POST(request: Request) {
         details: `Staff ${auth.session.username} marked message ${messageId} as read`
       });
       if (!res.ok) {
-        return NextResponse.json({ success: false, message: res.error || 'Failed to record read receipt' }, { status: 500 });
+        return NextResponse.json({ success: false, message: res.error || 'Failed to record read receipt' }, { status: 500, headers: NO_CACHE_HEADERS });
       }
       return NextResponse.json({ success: true, message: 'Message marked as read' }, { headers: NO_CACHE_HEADERS });
     }
@@ -161,34 +166,36 @@ export async function POST(request: Request) {
 
     const rawSubject = String(subject || '').trim();
     const rawBody = String(messageBody || '').trim();
+    const cleanRecipient = String(recipient || 'all_staff').trim().slice(0, 64);
+    const cleanRefId = referenceId ? String(referenceId).replace(/[<>{}]/g, '').trim().slice(0, 64) : '';
 
     if (!rawSubject || !rawBody) {
       return NextResponse.json({
         success: false,
         message: 'Message subject and content are required.'
-      }, { status: 400 });
+      }, { status: 400, headers: NO_CACHE_HEADERS });
     }
 
     // Input Sanitization (GEMINI.md Rule 9)
-    if (/[<>{}]/.test(rawSubject) || /[<>{}]/.test(rawBody)) {
+    if (/[<>{}]/.test(rawSubject) || /[<>{}]/.test(rawBody) || /[<>{}]/.test(cleanRecipient)) {
       return NextResponse.json({
         success: false,
         message: 'Message contains disallowed characters or HTML/script injection vectors.'
-      }, { status: 400 });
+      }, { status: 400, headers: NO_CACHE_HEADERS });
     }
 
     if (rawSubject.length < 2 || rawSubject.length > 150) {
       return NextResponse.json({
         success: false,
         message: 'Subject length must be between 2 and 150 characters.'
-      }, { status: 400 });
+      }, { status: 400, headers: NO_CACHE_HEADERS });
     }
 
     if (rawBody.length < 2 || rawBody.length > 2000) {
       return NextResponse.json({
         success: false,
         message: 'Message body must be between 2 and 2,000 characters.'
-      }, { status: 400 });
+      }, { status: 400, headers: NO_CACHE_HEADERS });
     }
 
     const validCategories = ['KYC_CLARIFICATION', 'CASH_VERIFICATION', 'URGENT_AUDIT', 'BRANCH_NOTICE'];
@@ -204,15 +211,15 @@ export async function POST(request: Request) {
         sender,
         senderRole,
         senderName,
-        recipient: recipient || 'all_staff',
-        recipientName: recipientName || (recipient === 'all_staff' ? 'All Regional Staff' : recipient),
+        recipient: cleanRecipient,
+        recipientName: recipientName ? String(recipientName).replace(/[<>{}]/g, '').trim().slice(0, 80) : (cleanRecipient === 'all_staff' ? 'All Regional Staff' : cleanRecipient),
         subject: rawSubject,
         body: rawBody,
         category: assignedCategory,
-        referenceId: referenceId ? String(referenceId).trim() : '',
+        referenceId: cleanRefId,
         isRead: false
       },
-      details: `Inter-branch communication from ${senderName} to ${recipientName || recipient}: "${rawSubject}"`
+      details: `Inter-branch communication from ${senderName} to ${recipientName || cleanRecipient}: "${rawSubject}"`
     });
 
     if (!auditRes.ok) {

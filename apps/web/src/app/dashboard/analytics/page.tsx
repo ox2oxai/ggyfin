@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { parseJsonSafe } from '../../../lib/safe-fetch';
 import {
   TrendingUp,
   AlertTriangle,
@@ -56,6 +57,7 @@ export default function AnalyticsPage() {
   const [exportError, setExportError] = useState<string | null>(null);
   const [previewData, setPreviewData] = useState<{ title: string; content: string; filename: string; type: string } | null>(null);
   const [previewLoading, setPreviewLoading] = useState<boolean>(false);
+  const previewAbortRef = useRef<AbortController | null>(null);
 
   // Live Supabase Analytics State
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
@@ -69,7 +71,7 @@ export default function AnalyticsPage() {
     const fetchAnalytics = async () => {
       try {
         const res = await fetch('/api/analytics/summary', { signal: ctrl.signal });
-        const data = await res.json();
+        const data = await parseJsonSafe(res);
         if (ctrl.signal.aborted) return;
         if (res.ok && data.success && data.summary) {
           setSummary(data.summary);
@@ -113,15 +115,8 @@ export default function AnalyticsPage() {
         setTimeout(() => setDownloadSuccess(null), 4000);
         return;
       } else {
-        let errorMsg = `Server returned HTTP ${res.status}`;
-        try {
-          const errData = await res.json();
-          if (errData && errData.message) {
-            errorMsg = errData.message;
-          }
-        } catch {
-          // ignore json parse error
-        }
+        const errData = await parseJsonSafe(res);
+        const errorMsg = errData?.message || `Server returned HTTP ${res.status}`;
         setExportError(`Unable to export ${filename}: ${errorMsg}. Live regulatory records could not be generated.`);
       }
     } catch (err: any) {
@@ -133,10 +128,15 @@ export default function AnalyticsPage() {
   };
 
   const handlePreviewReport = async (exportType: string, title: string, filename: string) => {
+    if (previewLoading) return;
+    previewAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    previewAbortRef.current = ctrl;
     setExportError(null);
     try {
       setPreviewLoading(true);
-      const res = await fetch(`/api/analytics/export?type=${exportType}&cycleDate=2026-11-30`);
+      const res = await fetch(`/api/analytics/export?type=${exportType}&cycleDate=2026-11-30`, { signal: ctrl.signal });
+      if (ctrl.signal.aborted) return;
       if (res.ok) {
         const text = await res.text();
         setPreviewData({ title, content: text, filename, type: exportType });

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
-import { writeServerAuditLog } from '../../../../lib/api-utils';
+import { writeServerAuditLog, NO_CACHE_HEADERS, sanitizeDbError } from '../../../../lib/api-utils';
 import {
   CreditBureauBorrowerProfile,
   CreditBureauBatchConfig,
@@ -13,19 +13,21 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0'
-};
+const ALLOWED_EXPORT_TYPES = ['CIBIL_TUDF', 'EQUIFAX_XML', 'RBI_SBR_RETURN', 'DAILY_COLLECTION', 'ASSET_QUALITY', 'PNL_TURNOVER'] as const;
 
 export async function GET(request: Request) {
   try {
     const auth = requireStaffSession(request, ['SYSTEM_ADMIN', 'BRANCH_MANAGER', 'AUTHORIZER']);
     if (auth.errorResponse) return auth.errorResponse;
     const { searchParams } = new URL(request.url);
-    const exportType = searchParams.get('type') || 'CIBIL_TUDF';
-    const cycleDate = searchParams.get('cycleDate') || new Date().toISOString().split('T')[0];
+    const exportType = (searchParams.get('type') || 'CIBIL_TUDF').trim();
+    const cycleDate = (searchParams.get('cycleDate') || new Date().toISOString().split('T')[0]).trim();
+    if (!ALLOWED_EXPORT_TYPES.includes(exportType as any)) {
+      return NextResponse.json({ success: false, message: `Unsupported export type '${exportType}'.` }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cycleDate)) {
+      return NextResponse.json({ success: false, message: 'Invalid cycleDate format (expected YYYY-MM-DD).' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
     const batchPage = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
     const batchSize = Math.min(1000, Math.max(15, Number.parseInt(searchParams.get('pageSize') || '500', 10) || 500));
     const batchFrom = (batchPage - 1) * batchSize;
@@ -34,10 +36,11 @@ export async function GET(request: Request) {
     const supabase = getSupabaseAdminClient();
 
     // Query live accounts, customers, KYC docs, and loan details in bounded batches
-    const { data: accounts, error: accErr } = await supabase.from('accounts').select(`
+    let accQuery = supabase.from('accounts').select(`
         id,
         account_number,
         account_type,
+        branch_code,
         status,
         current_balance,
         approved_at,
@@ -66,23 +69,61 @@ export async function GET(request: Request) {
           disbursed_amount,
           disbursed_at
         )
-      `).not('account_number', 'like', 'TEST_%').order('created_at', { ascending: false }).order('id', { ascending: false }).range(batchFrom, batchTo);
+      `).not('account_number', 'like', 'TEST_%');
+    if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode) {
+      accQuery = accQuery.eq('branch_code', auth.session.branchCode);
+    }
+    const { data: accounts, error: accErr } = await accQuery
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(batchFrom, batchTo);
+
+    if (accErr) {
+      console.error('[API /api/analytics/export] Accounts query failed:', accErr);
+      return NextResponse.json(
+        { success: false, message: sanitizeDbError(accErr, 'Failed to retrieve accounts for export') },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
+    }
 
     const batchAccountIds = (accounts || []).map((a: any) => a.id).filter(Boolean);
     const { data: transactions, error: txnErr } = batchAccountIds.length > 0
       ? await supabase
           .from('transactions')
-          .select('id, account_id, amount, txn_type, created_at')
+          .select('id, account_id, txn_ref_number, amount, txn_type, created_at')
           .in('account_id', batchAccountIds)
           .order('created_at', { ascending: false })
+          .limit(5000)
       : { data: [], error: null };
 
-    if (accErr) {
-      console.error('[API /api/analytics/export] Accounts query failed:', accErr);
+    if (txnErr) {
       return NextResponse.json(
-        { success: false, message: 'Failed to retrieve accounts for export' },
+        { success: false, message: sanitizeDbError(txnErr, 'Failed to retrieve transactions for export') },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
+    }
+
+    const overdueByAccount = new Map<string, { earliestDue: string; overdueAmount: number }>();
+    if (batchAccountIds.length > 0) {
+      const CHUNK = 200;
+      for (let i = 0; i < batchAccountIds.length; i += CHUNK) {
+        const chunk = batchAccountIds.slice(i, i + CHUNK);
+        const { data: schedRows } = await supabase
+          .from('loan_repayment_schedule')
+          .select('loan_account_id, due_date, emi_amount')
+          .in('loan_account_id', chunk)
+          .in('status', ['PENDING', 'PARTIAL', 'OVERDUE'])
+          .lt('due_date', cycleDate)
+          .order('due_date', { ascending: true });
+        for (const r of schedRows || []) {
+          const cur = overdueByAccount.get(r.loan_account_id);
+          if (!cur) {
+            overdueByAccount.set(r.loan_account_id, { earliestDue: r.due_date, overdueAmount: Number(r.emi_amount || 0) });
+          } else {
+            cur.overdueAmount += Number(r.emi_amount || 0);
+          }
+        }
+      }
     }
 
     // Exclude test automation entities from regulatory bureau exports
@@ -124,6 +165,19 @@ export async function GET(request: Request) {
         district = 'Mysuru';
       }
 
+      const overdueInfo = a.status === 'ACTIVE' ? overdueByAccount.get(a.id) : undefined;
+      const cycleMs = new Date(`${cycleDate}T00:00:00Z`).getTime();
+      const dpd = overdueInfo
+        ? Math.max(0, Math.floor((cycleMs - new Date(`${String(overdueInfo.earliestDue).slice(0, 10)}T00:00:00Z`).getTime()) / 86400000))
+        : 0;
+      const assetClass: CreditBureauBorrowerProfile['assetClassification'] =
+        dpd > 365 ? 'DOUBTFUL'
+          : dpd > 90 ? 'SUB_STANDARD'
+            : dpd > 60 ? 'SMA_2'
+              : dpd > 30 ? 'SMA_1'
+                : dpd > 0 ? 'SMA_0'
+                  : 'STANDARD';
+
       return {
         customerId: cust?.cif_number || cust?.id || `CIF${a.id.slice(0, 8)}`,
         accountNumber: a.account_number,
@@ -141,11 +195,11 @@ export async function GET(request: Request) {
         sanctionDate: (a.approved_at || a.created_at || '2026-01-01').split('T')[0],
         sanctionAmount,
         currentBalance,
-        overdueAmount: 0,
-        daysPastDue: 0,
+        overdueAmount: overdueInfo ? Math.min(currentBalance, Math.round(overdueInfo.overdueAmount)) : 0,
+        daysPastDue: dpd,
         emiAmount: emi,
         repaymentFrequency: 'MONTHLY',
-        assetClassification: 'STANDARD',
+        assetClassification: assetClass,
         lastPaymentDate: lastTxn ? lastTxn.created_at.split('T')[0] : undefined,
         lastPaymentAmount: lastTxn ? Number(lastTxn.amount) : undefined,
         accountStatus: a.status === 'ACTIVE' ? 'ACTIVE' : a.status === 'CLOSED' ? 'CLOSED' : 'SUSPENDED'

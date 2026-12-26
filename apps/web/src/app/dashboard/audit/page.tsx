@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { parseJsonSafe } from '../../../lib/safe-fetch';
 import {
   Lock,
   Search,
@@ -103,7 +104,7 @@ export default function AuditForensicPage() {
         cache: 'no-store',
         signal: ctrl.signal
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (ctrl.signal.aborted) return;
 
       if (!res.ok || !data.success) {

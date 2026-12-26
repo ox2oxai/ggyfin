@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { page, pageSize, from, to } = parsePaginationParams(request);
-    const [{ data: accounts, error: aErr }, { data: entries, count: entryCount, error: eErr }, sumsResult, { data: batches }, batchLinesSums] =
+    const [{ data: accounts, error: aErr }, { data: entries, count: entryCount, error: eErr }, sumsResult, { data: batches, error: bErr }, batchLinesSums] =
       await Promise.all([
         supabase.from('gl_accounts').select('*').order('gl_code', { ascending: true }),
         supabase
@@ -42,10 +42,10 @@ export async function GET(request: Request) {
 
     const allLedgerSums = sumsResult.data;
     const sErr = sumsResult.error;
-    if (aErr || eErr || sErr) {
+    if (aErr || eErr || sErr || bErr || batchLinesSums.error) {
       return NextResponse.json(
-        { success: false, message: sanitizeDbError(aErr || eErr || sErr, 'Failed to load General Ledger') },
-        { status: 500 }
+        { success: false, message: sanitizeDbError(aErr || eErr || sErr || bErr || batchLinesSums.error, 'Failed to load General Ledger') },
+        { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
 
@@ -81,10 +81,10 @@ export async function GET(request: Request) {
         isBalanced: Math.abs(batchDebits - batchCredits) < 0.01,
         truncated: Boolean(batchLinesSums.truncated)
       }
-    });
+    }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/gl GET] Error:', err);
-    return NextResponse.json({ success: false, message: 'Failed to load General Ledger' }, { status: 500 });
+    return NextResponse.json({ success: false, message: 'Failed to load General Ledger' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -92,8 +92,13 @@ export async function POST(request: Request) {
   try {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN', 'BRANCH_MANAGER']);
     if (auth.errorResponse) return auth.errorResponse;
-    const body = await request.json();
-    const action = body.action || 'POST_BALANCED_JOURNAL';
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const action = body?.action || 'POST_BALANCED_JOURNAL';
     const supabase = getSupabaseAdminClient();
 
     if (action === 'SEED_DEFAULT_COA') {
@@ -233,12 +238,12 @@ export async function POST(request: Request) {
         details: `Balanced GL journal posted (₹${debits.toLocaleString('en-IN')}, ${legs.length} legs, Batch: ${batchRes.batchRef})`
       });
 
-      return NextResponse.json({ success: true, entries: data, batchRef: batchRes.batchRef, message: `Balanced journal posted (₹${debits.toLocaleString('en-IN')}).` });
+      return NextResponse.json({ success: true, entries: data, batchRef: batchRes.batchRef, message: `Balanced journal posted (₹${debits.toLocaleString('en-IN')}).` }, { headers: NO_CACHE_HEADERS });
     }
 
-    return NextResponse.json({ success: false, message: 'Unsupported action' }, { status: 400 });
+    return NextResponse.json({ success: false, message: 'Unsupported action' }, { status: 400, headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/gl POST] Error:', err);
-    return NextResponse.json({ success: false, message: 'GL operation failed' }, { status: 500 });
+    return NextResponse.json({ success: false, message: 'GL operation failed' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }

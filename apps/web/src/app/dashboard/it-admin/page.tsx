@@ -978,6 +978,9 @@ export default function SuperAdminItDashboard() {
       setEditingBranch(null);
     } catch {
       notifyError('Failed to save branch. Please retry.');
+    } finally {
+      mutationLockRef.current = false;
+      setIsSavingMutation(false);
     }
   };
 

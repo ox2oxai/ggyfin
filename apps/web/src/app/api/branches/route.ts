@@ -1,15 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
-import { fetchAllRows, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { fetchAllRows, writeServerAuditLog, sanitizeDbError, NO_CACHE_HEADERS } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
 const PRIMARY_BRANCH_MAP_URL = 'https://maps.app.goo.gl/eHLpddALVRiDmBXy5';
-
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'private, no-cache'
-};
 
 interface BranchLocationMeta {
   mapUrl?: string;
@@ -98,27 +94,35 @@ export async function POST(request: Request) {
   try {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
     const supabase = getSupabaseAdminClient();
 
     // Check if payload is batch array: { branches: [...] } or [...]
-    const rawList = Array.isArray(body) ? body : Array.isArray(body.branches) ? body.branches : null;
+    const rawList = Array.isArray(body) ? body : Array.isArray(body?.branches) ? body.branches : null;
 
     if (rawList && rawList.length > 0) {
+      if (rawList.length > 100) {
+        return NextResponse.json({ success: false, message: 'Batch size cannot exceed 100 branches.' }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
       const recordsToUpsert = rawList
         .map((b: any) => ({
-          sol_id: String(b.solId || b.branchCode).trim(),
-          name: String(b.name).trim(),
-          type: b.type || 'Standard NBFC SOL',
-          address: b.address || '',
-          manager: b.manager || '',
-          phone: b.phone || '',
-          email: b.email || '',
-          operating_hours: b.operatingHours || 'Mon - Sat: 9:00 AM - 6:00 PM',
-          is_active: b.isActive !== false,
+          sol_id: String(b?.solId ?? b?.branchCode ?? '').trim(),
+          name: String(b?.name ?? '').trim(),
+          type: b?.type || 'Standard NBFC SOL',
+          address: b?.address || '',
+          manager: b?.manager || '',
+          phone: b?.phone || '',
+          email: b?.email || '',
+          operating_hours: b?.operatingHours || 'Mon - Sat: 9:00 AM - 6:00 PM',
+          is_active: b?.isActive !== false,
           updated_at: new Date().toISOString()
         }))
-        .filter((b: any) => b.sol_id && b.name);
+        .filter((b: any) => /^[A-Za-z0-9_-]{2,12}$/.test(b.sol_id) && b.name.length >= 2 && b.name.length <= 100);
 
       if (recordsToUpsert.length === 0) {
         return NextResponse.json(
@@ -171,13 +175,13 @@ export async function POST(request: Request) {
     }
 
     // Single branch payload
-    const branch = body.branch || body;
-    const solId = String(branch?.solId || branch?.branchCode || '').trim();
-    const name = String(branch?.name || '').trim();
+    const branch = body?.branch || body;
+    const solId = String(branch?.solId ?? branch?.branchCode ?? '').trim();
+    const name = String(branch?.name ?? '').trim();
 
-    if (!solId || !name) {
+    if (!/^[A-Za-z0-9_-]{2,12}$/.test(solId) || name.length < 2 || name.length > 100) {
       return NextResponse.json(
-        { success: false, message: 'Invalid payload: solId and name are required' },
+        { success: false, message: 'Invalid payload: valid solId (2-12 chars) and name (2-100 chars) are required' },
         { status: 400, headers: NO_CACHE_HEADERS }
       );
     }
@@ -255,12 +259,18 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, message: 'Primary branch SOL 2020 cannot be deleted' }, { status: 400, headers: NO_CACHE_HEADERS });
     }
     const supabase = getSupabaseAdminClient();
-    const { data: assignedStaff } = await supabase
+    const { data: assignedStaff, error: staffErr } = await supabase
       .from('users')
       .select('id')
       .eq('branch_code', solId)
       .eq('is_active', true)
       .limit(1);
+    if (staffErr) {
+      return NextResponse.json(
+        { success: false, message: sanitizeDbError(staffErr, 'Failed to verify branch staff assignments') },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
+    }
     if (assignedStaff && assignedStaff.length > 0) {
       return NextResponse.json(
         { success: false, message: `Cannot delete branch SOL ${solId}: active staff are still assigned to this branch.` },
@@ -280,10 +290,13 @@ export async function DELETE(request: Request) {
       payloadBefore: { solId },
       details: `Branch SOL ${solId} deleted`
     });
-    const [{ data: remaining }, locMap] = await Promise.all([
+    const [{ data: remaining, error: remErr }, locMap] = await Promise.all([
       supabase.from('branches').select('*').order('sol_id', { ascending: true }),
       getLocationMetaMap(supabase)
     ]);
+    if (remErr) {
+      return NextResponse.json({ success: true, message: `Branch SOL ${solId} deleted`, branches: [] }, { headers: NO_CACHE_HEADERS });
+    }
     const branches = (remaining || []).map((b: any) => mapBranchRow(b, locMap));
     return NextResponse.json({ success: true, message: `Branch SOL ${solId} deleted`, branches }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {

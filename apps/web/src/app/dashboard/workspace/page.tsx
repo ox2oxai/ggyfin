@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { UserRole, UserSession } from '@nbfc/shared';
+import { parseJsonSafe } from '../../../lib/safe-fetch';
 import {
   Briefcase,
   MapPin,
@@ -61,7 +62,7 @@ export default function StaffWorkspacePage() {
 
     // Fetch live cloud accounts and applications from Supabase
     fetch('/api/accounts?page=1&pageSize=100', { cache: 'no-store', signal: ctrl.signal })
-      .then((res) => res.json())
+      .then((res) => parseJsonSafe(res))
       .then((data) => {
         if (ctrl.signal.aborted) return;
         if (data.success && Array.isArray(data.accounts)) {
@@ -91,7 +92,7 @@ export default function StaffWorkspacePage() {
 
     // Fetch live transactions from Supabase
     fetch('/api/transactions?page=1&pageSize=100', { cache: 'no-store', signal: ctrl.signal })
-      .then((res) => res.json())
+      .then((res) => parseJsonSafe(res))
       .then((data) => {
         if (ctrl.signal.aborted) return;
         if (data.success && Array.isArray(data.transactions)) {

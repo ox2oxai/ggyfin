@@ -5,6 +5,7 @@ import type { PaginationMeta } from '@nbfc/shared';
 import { PaginationControls } from '../../../components/PaginationControls';
 import { useFormDraft } from '../../../lib/use-form-draft';
 import { DraftBanner } from '../../../components/DraftBanner';
+import { parseJsonSafe } from '../../../lib/safe-fetch';
 import {
   ChequePurposeValues,
   ChequeTypeValues,
@@ -40,6 +41,18 @@ export default function ChequesPage() {
 
   const [showIssueModal, setShowIssueModal] = useState(false);
   const [showBookModal, setShowBookModal] = useState(false);
+
+  useEffect(() => {
+    if (!showIssueModal && !showBookModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || submitting) return;
+      setShowIssueModal(false);
+      setShowBookModal(false);
+      setModalError('');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showIssueModal, showBookModal, submitting]);
 
   const [chequeForm, setChequeForm] = useState({
     chequeBookId: '',
@@ -173,13 +186,16 @@ export default function ChequesPage() {
     setModalError('');
     if (submitting) return;
     setSubmitting(true);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
       const res = await fetch('/api/cheques', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
         body: JSON.stringify({ action: 'CREATE_CHEQUE_BOOK', ...bookForm })
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (!res.ok || !data.success) {
         setModalError(data.message || 'Failed to register cheque book.');
         return;
@@ -191,6 +207,7 @@ export default function ChequesPage() {
     } catch {
       setModalError('Network error registering cheque book.');
     } finally {
+      clearTimeout(timer);
       setSubmitting(false);
     }
   };
@@ -213,7 +230,7 @@ export default function ChequesPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, chequeId, checkerId: getActiveStaffId(), reason })
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (!res.ok || !data.success) {
         setErrorMsg(data.message || 'Cheque action failed.');
         return;
@@ -255,7 +272,7 @@ export default function ChequesPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => setShowBookModal(true)}
+            onClick={() => { setModalError(''); setShowBookModal(true); }}
             className="inline-flex items-center gap-2 rounded-2xl border border-clay bg-white px-4 py-2.5 text-xs font-bold text-forest-900 hover:bg-sandstone-100"
           >
             <BookOpen className="h-4 w-4 text-amber-600" />
@@ -480,7 +497,7 @@ export default function ChequesPage() {
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowIssueModal(false)} className="rounded-xl border border-clay px-4 py-2 text-xs font-bold">Cancel</button>
+              <button type="button" onClick={() => { setShowIssueModal(false); setModalError(''); }} className="rounded-xl border border-clay px-4 py-2 text-xs font-bold">Cancel</button>
               <button type="submit" disabled={submitting} className="rounded-xl bg-terracotta-500 px-5 py-2 text-xs font-bold text-white disabled:opacity-50">
                 {submitting ? 'Issuing...' : 'Issue Cheque'}
               </button>
@@ -491,12 +508,11 @@ export default function ChequesPage() {
 
       {/* Cheque Book Modal */}
       {showBookModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+        <div role="dialog" aria-modal="true" aria-labelledby="cheque-book-modal-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
           <form onSubmit={handleCreateBook} className="w-full max-w-md max-h-[90vh] overflow-y-auto space-y-4 rounded-3xl border border-clay bg-white p-6 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-forest-900">Register Bank Cheque Book</h3>
-              <button type="button" onClick={() => { setBookForm(defaultBookForm); clearBookDraft(); }} className="rounded-xl border border-clay px-3.5 py-2 text-xs font-bold">Clear</button>
-              <button type="button" onClick={() => setShowBookModal(false)}><X className="h-5 w-5" /></button>
+              <h3 id="cheque-book-modal-title" className="text-base font-bold text-forest-900">Register Bank Cheque Book</h3>
+              <button type="button" onClick={() => { setShowBookModal(false); setModalError(''); }} aria-label="Close modal" className="p-2"><X className="h-5 w-5" /></button>
             </div>
 <DraftBanner hasRestoredDraft={hasBookDraft} lastSavedAt={bookSavedAt} onClear={() => { setBookForm(defaultBookForm); clearBookDraft(); }} />
             {modalError && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{modalError}</div>}
@@ -508,7 +524,7 @@ export default function ChequesPage() {
               <input type="text" required placeholder="End Leaf (00100)" value={bookForm.endLeafNo} onChange={(e) => setBookForm({ ...bookForm, endLeafNo: sanitizeChequeNumber(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 font-mono text-sm" />
             </div>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowBookModal(false)} className="rounded-xl border border-clay px-4 py-2 text-xs font-bold">Cancel</button>
+              <button type="button" onClick={() => { setShowBookModal(false); setModalError(''); }} className="rounded-xl border border-clay px-4 py-2 text-xs font-bold">Cancel</button>
               <button type="submit" disabled={submitting} className="rounded-xl bg-forest-800 px-5 py-2 text-xs font-bold text-white disabled:opacity-50">{submitting ? 'Saving...' : 'Save Book'}</button>
             </div>
           </form>

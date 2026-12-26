@@ -1,15 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
-import { fetchAllRows } from '../../../../lib/api-utils';
+import { fetchAllRows, NO_CACHE_HEADERS } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
-
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0'
-};
 
 export async function GET(request: Request) {
   try {
@@ -17,19 +11,22 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
 
+    const isScopedBranch = auth.session.role !== 'SYSTEM_ADMIN' && Boolean(auth.session.branchCode);
     const [accRes, txnRes, custRes] = await Promise.all([
-      fetchAllRows((rFrom, rTo) =>
-        supabase.from('accounts').select(`
-          id, account_number, account_type, current_balance, status, created_at,
-          customers ( id, gender ),
+      fetchAllRows((rFrom, rTo) => {
+        let q = supabase.from('accounts').select(`
+          id, account_number, account_type, branch_code, current_balance, status, created_at,
+          customers ( id, cif_number, full_name, gender ),
           loan_details ( principal_amount, interest_rate_percent, tenure_months, emi_amount )
-        `).order('created_at', { ascending: false }).order('id', { ascending: false }).range(rFrom, rTo)
+        `).order('created_at', { ascending: false }).order('id', { ascending: false }).range(rFrom, rTo);
+        if (isScopedBranch) q = q.eq('branch_code', auth.session.branchCode);
+        return q;
+      }),
+      fetchAllRows((rFrom, rTo) =>
+        supabase.from('transactions').select('id, account_id, txn_ref_number, amount, txn_type, mode, balance_after, notes, created_at').order('created_at', { ascending: false }).order('id', { ascending: false }).range(rFrom, rTo)
       ),
       fetchAllRows((rFrom, rTo) =>
-        supabase.from('transactions').select('id, amount, txn_type, mode, balance_after, notes, created_at').order('created_at', { ascending: false }).order('id', { ascending: false }).range(rFrom, rTo)
-      ),
-      fetchAllRows((rFrom, rTo) =>
-        supabase.from('customers').select('id, gender').order('id', { ascending: true }).range(rFrom, rTo)
+        supabase.from('customers').select('id, cif_number, full_name, gender').order('id', { ascending: true }).range(rFrom, rTo)
       )
     ]);
     const { data: accounts, error: accErr } = accRes;
@@ -37,13 +34,14 @@ export async function GET(request: Request) {
     const { data: customers, error: custErr } = custRes;
 
     if (accErr || txnErr || custErr) {
-      console.error('[API /api/analytics/summary] Supabase query error:', accErr || txnErr);
+      console.error('[API /api/analytics/summary] Supabase query error:', accErr || txnErr || custErr);
       return NextResponse.json({ success: false, message: 'Analytics query failed' }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
     const allAccounts = (accounts || []).filter((a: any) => !String(a.account_number || '').startsWith('TEST_') && (!a.account_type || a.account_type === 'LOAN'));
+    const loanAccountIds = new Set(allAccounts.map((a: any) => a.id));
     const activeAccounts = allAccounts.filter((a) => a.status === 'ACTIVE');
-    const allTxns = (txns || []).filter((t: any) => !String(t.notes || '').includes('TEST_') && !String(t.txn_ref_number || '').startsWith('TEST_'));
+    const allTxns = (txns || []).filter((t: any) => loanAccountIds.has(t.account_id) && !String(t.notes || '').includes('TEST_') && !String(t.txn_ref_number || '').startsWith('TEST_'));
     const realCustomers = (customers || []).filter((c: any) => !String(c.cif_number || '').startsWith('TEST_') && !String(c.full_name || '').startsWith('TEST_'));
 
     // 1. Gross AUM (Active Loans Current Balance)
@@ -80,15 +78,23 @@ export async function GET(request: Request) {
     const earliestOverdue = new Map<string, string>();
     if (activeIds.length > 0) {
       const todayIso = new Date().toISOString().slice(0, 10);
-      const { data: overdueRows } = await supabase
-        .from('loan_repayment_schedule')
-        .select('loan_account_id, due_date')
-        .in('loan_account_id', activeIds)
-        .in('status', ['PENDING', 'PARTIAL', 'OVERDUE'])
-        .lt('due_date', todayIso)
-        .order('due_date', { ascending: true });
-      for (const r of overdueRows || []) {
-        if (!earliestOverdue.has(r.loan_account_id)) earliestOverdue.set(r.loan_account_id, r.due_date);
+      const CHUNK = 200;
+      for (let i = 0; i < activeIds.length; i += CHUNK) {
+        const chunk = activeIds.slice(i, i + CHUNK);
+        const { data: overdueRows, error: overdueErr } = await supabase
+          .from('loan_repayment_schedule')
+          .select('loan_account_id, due_date')
+          .in('loan_account_id', chunk)
+          .in('status', ['PENDING', 'PARTIAL', 'OVERDUE'])
+          .lt('due_date', todayIso)
+          .order('due_date', { ascending: true });
+        if (overdueErr) {
+          console.error('[API /api/analytics/summary] Schedule query error:', overdueErr);
+          return NextResponse.json({ success: false, message: 'Analytics schedule query failed' }, { status: 500, headers: NO_CACHE_HEADERS });
+        }
+        for (const r of overdueRows || []) {
+          if (!earliestOverdue.has(r.loan_account_id)) earliestOverdue.set(r.loan_account_id, r.due_date);
+        }
       }
     }
 

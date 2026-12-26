@@ -3,15 +3,11 @@ import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import bcrypt from 'bcryptjs';
-import { sanitizeDbError, writeServerAuditLog } from '../../../lib/api-utils';
+import { sanitizeDbError, writeServerAuditLog, NO_CACHE_HEADERS } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0'
-};
+const ALLOWED_STAFF_ROLES = ['FIELD_OFFICER', 'AUTHORIZER', 'BRANCH_MANAGER', 'SYSTEM_ADMIN', 'SUPER_ADMIN_IT'] as const;
 
 export async function GET(request: Request) {
   try {
@@ -33,6 +29,10 @@ export async function GET(request: Request) {
 
     if (roleFilter && roleFilter !== 'ALL') {
       query = query.eq('role', roleFilter);
+    }
+
+    if (!['SUPER_ADMIN_IT', 'SYSTEM_ADMIN'].includes(auth.session.role) && auth.session.branchCode) {
+      query = query.eq('branch_code', auth.session.branchCode);
     }
 
     if (searchLike) {
@@ -86,12 +86,20 @@ export async function POST(request: Request) {
   try {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
     const supabase = getSupabaseAdminClient();
 
     // Check if payload is batch array: { directory: [...] } or [...]
-    const rawList = Array.isArray(body) ? body : Array.isArray(body.directory) ? body.directory : null;
-    const singleStaff = !rawList ? (body.staff || body) : null;
+    const rawList = Array.isArray(body) ? body : Array.isArray(body?.directory) ? body.directory : null;
+    if (rawList && rawList.length > 100) {
+      return NextResponse.json({ success: false, message: 'Batch size cannot exceed 100 staff records per request.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const singleStaff = !rawList ? (body?.staff || body) : null;
     const targetUsernames = rawList
       ? rawList.map((i: any) => String(i?.username || '').trim().toLowerCase()).filter(Boolean)
       : singleStaff?.username
@@ -101,10 +109,16 @@ export async function POST(request: Request) {
     // Query existing users scoped to target usernames so password_hashes and roles are protected
     const existingMap = new Map<string, { password_hash: string; role: string }>();
     if (targetUsernames.length > 0) {
-      const { data: existingUsers } = await supabase
+      const { data: existingUsers, error: existingErr } = await supabase
         .from('users')
         .select('username, password_hash, role')
         .in('username', targetUsernames);
+      if (existingErr) {
+        return NextResponse.json(
+          { success: false, message: sanitizeDbError(existingErr, 'Failed to verify existing staff records') },
+          { status: 500, headers: NO_CACHE_HEADERS }
+        );
+      }
       if (Array.isArray(existingUsers)) {
         existingUsers.forEach((u) => {
           if (u.username && u.password_hash) {
@@ -117,7 +131,18 @@ export async function POST(request: Request) {
     const validateStaffItem = (item: any): string | null => {
       const uname = String(item?.username || '').trim();
       if (!/^[a-zA-Z0-9_-]{3,30}$/.test(uname)) return `Invalid username "${uname}" (3-30 alphanumeric/_/- chars).`;
-      if (!item?.role) return `Role is required for "${uname}".`;
+      if (!item?.role || !ALLOWED_STAFF_ROLES.includes(String(item.role) as any)) {
+        return `Invalid role "${item?.role || ''}" for "${uname}".`;
+      }
+      if (item.password !== undefined && item.password !== '') {
+        const pwd = String(item.password);
+        if (pwd.length < 8 || pwd.length > 128) {
+          return `Password for "${uname}" must be between 8 and 128 characters.`;
+        }
+      }
+      if (item.branchCode !== undefined && item.branchCode !== '' && !/^[A-Za-z0-9_-]{2,12}$/.test(String(item.branchCode).trim())) {
+        return `Invalid branch code for "${uname}".`;
+      }
       if (item.staffNumber !== undefined && item.staffNumber !== '' && !/^\d+$/.test(String(item.staffNumber).trim())) {
         return `Employee number for "${uname}" must be strictly numeric.`;
       }
