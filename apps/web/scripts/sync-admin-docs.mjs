@@ -13,6 +13,7 @@ const SOURCES = [
   { id: 'runbook', relativePath: 'RUNBOOK.md', isBinary: false },
   { id: 'scale-sql', relativePath: 'apps/api/drizzle/0001_scale_100k_1m_accounts.sql', isBinary: false },
   { id: 'gemini-rules', relativePath: 'GEMINI.md', isBinary: false },
+  { id: 'nof-blueprint', relativePath: 'NBFC_FINANCIAL_MODEL_AND_NOF_BLUEPRINT.md', isBinary: false },
   { id: 'db-schema', relativePath: 'apps/api/src/db/schema.ts', isBinary: false },
   { id: 'dfd-pdf', relativePath: 'docs/GGY_Account_Lifecycle_DFD_and_Usability_Plan.pdf', isBinary: true }
 ];
