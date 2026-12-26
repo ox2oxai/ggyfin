@@ -64,7 +64,10 @@ export default function ApprovalsPage() {
     try {
       setIsLoading(true);
       setErrorMessage('');
-      const res = await fetch('/api/accounts?status=PENDING_APPROVAL', { signal: ctrl.signal });
+      const res = await fetch('/api/accounts?status=PENDING_APPROVAL&pageSize=50', {
+        signal: ctrl.signal,
+        cache: 'no-store'
+      });
       const data = await res.json();
       if (data.success && Array.isArray(data.accounts)) {
         const mapped: PendingApplication[] = data.accounts.map((acc: any) => ({

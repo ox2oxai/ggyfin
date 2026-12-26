@@ -203,7 +203,7 @@ const ALL_TABS: NavTab[] = [
     group: 'Operations',
     keywords: 'checker 4-eyes sanction verify',
     icon: FileCheck2,
-    roles: [UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
+    roles: [UserRole.BRANCH_MANAGER, UserRole.AUTHORIZER, UserRole.SYSTEM_ADMIN]
   },
   {
     href: '/dashboard/accounts',
