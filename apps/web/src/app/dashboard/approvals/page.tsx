@@ -20,6 +20,8 @@ import {
 
 interface PendingApplication {
   id: string;
+  accountType: string;
+  schemeCode: string;
   cifNumber: string;
   customerName: string;
   phone: string;
@@ -72,6 +74,8 @@ export default function ApprovalsPage() {
       if (data.success && Array.isArray(data.accounts)) {
         const mapped: PendingApplication[] = data.accounts.map((acc: any) => ({
           id: acc.id,
+          accountType: acc.accountType || 'LOAN',
+          schemeCode: acc.schemeCode || 'STANDARD',
           cifNumber: acc.customerId,
           customerName: acc.borrowerName,
           phone: acc.phone,
@@ -126,7 +130,11 @@ export default function ApprovalsPage() {
 
   const handleApprove = async () => {
     if (isProcessing || !activeApp || isSelfApproval) return;
-    if (!window.confirm(`Approve & issue CBS account for ${activeApp.customerName} (₹${activeApp.principalAmount.toLocaleString('en-IN')})?`)) return;
+    const isLoan = activeApp.accountType === 'LOAN';
+    const confirmText = isLoan
+      ? `Approve & disburse loan for ${activeApp.customerName} (₹${activeApp.principalAmount.toLocaleString('en-IN')})?`
+      : `Approve & activate ${activeApp.accountType} account (${activeApp.schemeCode}) for ${activeApp.customerName}?`;
+    if (!window.confirm(confirmText)) return;
     setIsProcessing(true);
     setErrorMessage('');
 
@@ -293,7 +301,7 @@ export default function ApprovalsPage() {
           <div className="lg:col-span-7 bg-sandstone-50 rounded-3xl p-6 border border-clay shadow-xs space-y-4">
             <h3 className="font-bold text-base text-forest-900 flex items-center gap-2">
               <FileCheck2 className="w-4 h-4 text-forest-800" />
-              <span>Pending Sanction Applications</span>
+              <span>Pending Verification &amp; Sanction Queue</span>
             </h3>
 
             {/* List */}
@@ -314,17 +322,29 @@ export default function ApprovalsPage() {
                 >
                   <div className="flex justify-between items-start">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-sm text-forest-900">{app.customerName}</span>
                         <span className="text-[11px] font-mono font-bold bg-sandstone-200 px-2 py-0.5 rounded text-forest-800">
                           {app.cifNumber}
+                        </span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${app.accountType === 'LOAN' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                          {app.accountType}
                         </span>
                       </div>
                       <p className="text-xs text-forest-900/85 mt-0.5">{app.loanPurpose} • {app.address}</p>
                     </div>
                     <div className="text-right">
-                      <div className="text-sm font-bold text-forest-900">₹ {app.principalAmount.toLocaleString('en-IN')}</div>
-                      <span className="text-[11px] text-terracotta-600 font-semibold block">{app.tenureMonths} Mo @ {app.interestRate}%</span>
+                      {app.accountType === 'LOAN' ? (
+                        <>
+                          <div className="text-sm font-bold text-forest-900">₹ {app.principalAmount.toLocaleString('en-IN')}</div>
+                          <span className="text-[11px] text-terracotta-600 font-semibold block">{app.tenureMonths} Mo @ {app.interestRate}%</span>
+                        </>
+                      ) : (
+                        <>
+                          <div className="text-xs font-bold text-emerald-800">KYC Activation</div>
+                          <span className="text-[11px] text-forest-900/75 font-semibold block">Opening Bal: ₹ {app.principalAmount.toLocaleString('en-IN')}</span>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -388,7 +408,7 @@ export default function ApprovalsPage() {
                     className="py-3 px-4 rounded-xl bg-forest-800 hover:bg-forest-900 text-sandstone-50 font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <ShieldCheck className="w-4 h-4 text-terracotta-400" />
-                    <span>{isSelfApproval ? 'Self-Approval Blocked' : 'Approve & Issue Account'}</span>
+                    <span>{isSelfApproval ? 'Self-Approval Blocked' : activeApp.accountType === 'LOAN' ? 'Approve & Disburse Loan' : 'Approve & Activate Account'}</span>
                   </button>
                 </div>
               </div>

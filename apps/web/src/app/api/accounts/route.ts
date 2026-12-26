@@ -105,8 +105,10 @@ export async function GET(request: Request) {
         id,
         account_number,
         account_type,
+        scheme_code,
         status,
         current_balance,
+        maker_user_id,
         approved_by_user_id,
         approved_at,
         created_at,
@@ -185,7 +187,7 @@ export async function GET(request: Request) {
       new Set(
         (data || []).flatMap((acc: any) => {
           const cust = Array.isArray(acc.customers) ? acc.customers[0] : acc.customers;
-          return [cust?.created_by_user_id, acc.approved_by_user_id].filter(Boolean);
+          return [acc.maker_user_id, cust?.created_by_user_id, acc.approved_by_user_id].filter(Boolean);
         })
       )
     );
@@ -199,7 +201,8 @@ export async function GET(request: Request) {
       const cust = Array.isArray(acc.customers) ? acc.customers[0] : acc.customers;
       const loan = Array.isArray(acc.loan_details) ? acc.loan_details[0] : acc.loan_details;
 
-      const makerStaff = cust?.created_by_user_id ? staffMap.get(cust.created_by_user_id) : null;
+      const effectiveMakerUuid = acc.maker_user_id || cust?.created_by_user_id;
+      const makerStaff = effectiveMakerUuid ? staffMap.get(effectiveMakerUuid) : null;
       const makerId = makerStaff?.staff_number || makerStaff?.username || '202015';
       const makerName = makerStaff?.full_name || makerStaff?.username || 'Field Officer';
 
@@ -211,21 +214,26 @@ export async function GET(request: Request) {
       const primaryKyc = Array.isArray(kycDocs) ? (kycDocs.find((k: any) => k?.doc_type === 'AADHAAR') || kycDocs[0]) : kycDocs;
       const maskedAadhaar = primaryKyc?.masked_identifier || 'XXXX-XXXX-8421';
 
+      const isLoan = acc.account_type === 'LOAN';
       return {
         id: acc.id,
         accountNumber: acc.account_number,
+        accountType: acc.account_type || 'LOAN',
+        schemeCode: acc.scheme_code || (isLoan ? 'LOAN_STD' : 'SAVINGS_STD'),
         customerId: cust?.cif_number || 'CIF-PENDING',
         borrowerName: cust?.full_name || 'Borrower',
         phone: cust?.phone || '',
         taluk: cust?.village_taluk || cust?.address_line || 'Karnataka SOL',
         address: cust?.address_line || '',
         maskedAadhaar,
-        product: loan?.loan_purpose || 'Micro-Enterprise Facility',
-        principal: Number(loan?.principal_amount || acc.current_balance || 0),
+        product: isLoan
+          ? (loan?.loan_purpose || 'Micro-Enterprise Facility')
+          : `${acc.account_type || 'SAVINGS'} (${acc.scheme_code || 'STANDARD'})`,
+        principal: isLoan ? Number(loan?.principal_amount || 0) : Number(acc.current_balance || 0),
         balance: Number(acc.current_balance || 0),
-        interestRate: Number(loan?.interest_rate_percent || 12.0),
-        tenureMonths: Number(loan?.tenure_months || 12),
-        emiAmount: Number(loan?.emi_amount || 0),
+        interestRate: isLoan ? Number(loan?.interest_rate_percent || 12.0) : 0,
+        tenureMonths: isLoan ? Number(loan?.tenure_months || 12) : 0,
+        emiAmount: isLoan ? Number(loan?.emi_amount || 0) : 0,
         status: acc.status,
         makerId,
         makerName,
@@ -817,7 +825,10 @@ export async function POST(request: Request) {
           id,
           status,
           account_number,
+          account_type,
+          scheme_code,
           current_balance,
+          maker_user_id,
           customers (
             id,
             created_by_user_id
@@ -843,11 +854,32 @@ export async function POST(request: Request) {
 
       // RBI Four-Eyes Principle Enforcement: Maker cannot act as Checker
       const custObj = Array.isArray(targetAcc.customers) ? targetAcc.customers[0] : targetAcc.customers;
-      if (custObj?.created_by_user_id && checkerUuid && custObj.created_by_user_id === checkerUuid) {
+      const effectiveMakerId = targetAcc.maker_user_id || custObj?.created_by_user_id;
+      if (effectiveMakerId && checkerUuid && effectiveMakerId === checkerUuid) {
         return NextResponse.json({
           success: false,
           message: 'Maker-Checker Governance (Four-Eyes Principle): You cannot approve or reject an application submitted by yourself.'
         }, { status: 403 });
+      }
+
+      const isLoanAccount = targetAcc.account_type === 'LOAN';
+      let validatedLoan: { principal_amount: any; emi_amount: any; tenure_months: any } | null = null;
+      if (decision === 'APPROVED' && isLoanAccount) {
+        const { data: loan } = await supabase
+          .from('loan_details')
+          .select('principal_amount, emi_amount, tenure_months')
+          .eq('account_id', accountId)
+          .maybeSingle();
+
+        const principalNum = Number(loan?.principal_amount || 0);
+        const tenureNum = Number(loan?.tenure_months || 0);
+        if (!loan || !Number.isFinite(principalNum) || principalNum < 10000 || principalNum > 200000 || tenureNum < 1) {
+          return NextResponse.json({
+            success: false,
+            message: 'Loan Sanction Blocked: Loan principal must be between ₹10,000 and ₹2,00,000 with valid tenure before sanction.'
+          }, { status: 422 });
+        }
+        validatedLoan = loan;
       }
 
       const nextStatus = decision === 'APPROVED' ? 'ACTIVE' : 'CLOSED';
@@ -873,15 +905,8 @@ export async function POST(request: Request) {
         }, { status: 409 });
       }
 
-      if (decision === 'APPROVED') {
-        // Disburse loan details
-        const { data: loan } = await supabase
-          .from('loan_details')
-          .select('principal_amount, emi_amount')
-          .eq('account_id', accountId)
-          .single();
-
-        const sanctionAmt = loan?.principal_amount || targetAcc.current_balance || '50000.00';
+      if (decision === 'APPROVED' && isLoanAccount && validatedLoan) {
+        const sanctionAmt = validatedLoan.principal_amount;
 
         await supabase
           .from('loan_details')
@@ -929,7 +954,7 @@ export async function POST(request: Request) {
 
             if (cData?.phone) {
               const pAmtNum = Number(sanctionAmt);
-              const emiNum = Number(loan?.emi_amount || Math.round(pAmtNum / 12));
+              const emiNum = Number(validatedLoan.emi_amount || Math.round(pAmtNum / 12));
               dispatchBorrowerNotification({
                 recipientPhone: cData.phone,
                 eventType: NotificationEventType.LOAN_APPROVED,
@@ -949,14 +974,18 @@ export async function POST(request: Request) {
         }
       }
 
+      const auditAction = isLoanAccount
+        ? (decision === 'APPROVED' ? 'LOAN_APPROVED' : 'LOAN_REJECTED')
+        : (decision === 'APPROVED' ? 'ACCOUNT_ACTIVATED' : 'ACCOUNT_REJECTED');
+
       await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
-        action: decision === 'APPROVED' ? 'LOAN_APPROVED' : 'LOAN_REJECTED',
+        action: auditAction,
         entityType: 'ACCOUNT',
         entityId: targetAcc.account_number,
         payloadBefore: { status: 'PENDING_APPROVAL' },
-        payloadAfter: { status: nextStatus, remarks: remarks || null },
-        details: `Loan ${targetAcc.account_number} ${decision.toLowerCase()} by ${checkerStaffNumber}`
+        payloadAfter: { status: nextStatus, accountType: targetAcc.account_type, remarks: remarks || null },
+        details: `${isLoanAccount ? 'Loan' : `${targetAcc.account_type || 'Account'} (${targetAcc.scheme_code || 'STD'})`} ${targetAcc.account_number} ${decision.toLowerCase()} by ${checkerStaffNumber}`
       });
       return NextResponse.json({
         success: true,

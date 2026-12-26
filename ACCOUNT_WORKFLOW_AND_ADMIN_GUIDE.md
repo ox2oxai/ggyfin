@@ -332,3 +332,6 @@ curl -X POST http://localhost:4000/api/v1/accounts/<ACCOUNT_UUID>/close \
    * Apply [apps/api/drizzle/0001_scale_100k_1m_accounts.sql](apps/api/drizzle/0001_scale_100k_1m_accounts.sql) in Supabase SQL Editor to enable `pg_trgm` GIN search indexes, `(created_at DESC)` sorting indexes, and `cbs_cif_seq` / `cbs_account_seq` sequences.
 4. **Technical Docs & Specs Portal**:
    * Available exclusively to **`SUPER_ADMIN_IT`** at `/dashboard/docs` (backed by `/api/admin/docs`).
+5. **Account Activation vs. Loan Credit Sanction (Zero-Amount Guard)**:
+   * **Non-Loan Accounts (`SAVINGS`, `PIGMY`, `SHG`, `FD`, `RD`)**: May be opened with `₹0.00` initial balance (Zero-Balance / BSBDA KYC Activation). Four-Eyes approval activates the account (`status = 'ACTIVE'`) without creating a loan disbursement `DEBIT` entry or displaying synthetic loan terms.
+   * **Loan Accounts (`LOAN`)**: Must have a valid `loan_details` record with principal strictly between **₹10,000 and ₹2,00,000** (`tenure_months >= 1`). Approving a `₹0` loan is strictly blocked (`422 Unprocessable Entity`). Four-Eyes dual-control checks `accounts.maker_user_id || customers.created_by_user_id` against the Checker's session UUID.
