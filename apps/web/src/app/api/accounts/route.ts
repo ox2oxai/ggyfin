@@ -13,6 +13,7 @@ import {
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 import { writeServerAuditLog, sanitizeDbError, fetchAllRows } from '../../../lib/api-utils';
 import { ComplianceEvaluator } from '../../../lib/compliance-evaluator';
+import { postBalancedGlBatch } from '../../../lib/gl-poster';
 import { getProductPermissions, checkProductPermission } from '../../../lib/product-permissions';
 import { isValidKycDataUrl } from '../../../lib/kyc-capture';
 
@@ -768,7 +769,8 @@ export async function POST(request: Request) {
           account_type: 'LOAN',
           status: 'PENDING_APPROVAL',
           current_balance: String(safePrincipal),
-          currency: 'INR'
+          currency: 'INR',
+          maker_user_id: auth.session.userId
         }).select().single();
         if (!insErr && insAcc) { newAcc = insAcc; accErr = null; break; }
         accErr = insErr;
@@ -981,6 +983,16 @@ export async function POST(request: Request) {
             await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', approved_by_user_id: null, approved_at: null }).eq('id', accountId);
             return NextResponse.json({ success: false, message: sanitizeDbError(disbErr, 'Disbursement ledger entry failed; sanction rolled back.') }, { status: 500 });
           }
+          await postBalancedGlBatch(supabase, {
+            sourceModule: 'LOAN_DISBURSEMENT',
+            sourceEntityId: targetAcc.account_number,
+            narration: `Loan sanctioned & disbursed (${disburseRef})`,
+            postedByUserId: checkerUuid,
+            legs: [
+              { glCode: '1101', entryType: 'DEBIT', amount: Number(sanctionAmt), narration: `Principal disbursed ${targetAcc.account_number}` },
+              { glCode: '1002', entryType: 'CREDIT', amount: Number(sanctionAmt), narration: `Bank disbursement ${disburseRef}` }
+            ]
+          });
         }
 
         // Trigger Statutory TRAI DLT & WhatsApp Alert
@@ -1055,6 +1067,20 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'Account not found' }, { status: 404 });
       }
 
+      // State transition & Four-Eyes bypass guard
+      if (currentAcc.status === 'PENDING_APPROVAL' && status === 'ACTIVE') {
+        return NextResponse.json({
+          success: false,
+          message: 'Four-Eyes Governance: PENDING_APPROVAL accounts must be adjudicated via DECIDE_APPROVAL.'
+        }, { status: 409 });
+      }
+      if (currentAcc.status === 'CLOSED' && status !== 'CLOSED') {
+        return NextResponse.json({
+          success: false,
+          message: 'Closed accounts cannot be reopened via UPDATE_STATUS.'
+        }, { status: 409 });
+      }
+
       // Statutory Zero-Balance Rule Enforcement
       if (status === 'CLOSED') {
         const outstanding = Number(currentAcc.current_balance || 0);
@@ -1069,7 +1095,8 @@ export async function POST(request: Request) {
       let statusUpdQuery = supabase
         .from('accounts')
         .update({ status })
-        .eq('id', accountId);
+        .eq('id', accountId)
+        .eq('status', currentAcc.status);
       if (status === 'CLOSED') statusUpdQuery = statusUpdQuery.eq('current_balance', '0');
       const { data: updated, error: updErr } = await statusUpdQuery
         .select(`

@@ -10,6 +10,7 @@ import {
   addMonthsClamped,
   calculateFdMaturity,
   calculateRdMaturity,
+  getIndianIsoDate,
   roundInr
 } from '@nbfc/shared';
 
@@ -302,17 +303,20 @@ export async function POST(request: Request) {
         updated_at: new Date().toISOString()
       };
       if (action === 'CLOSE_FD') {
-        updates.closed_date = body.closedDate || new Date().toISOString().slice(0, 10);
+        updates.closed_date = body.closedDate || getIndianIsoDate();
         updates.is_premature_closure = Boolean(body.isPremature);
       }
 
-      const { data: updated, error: uErr } = await supabase
+      let fdUpdQuery = supabase
         .from('fixed_deposits')
         .update(updates)
         .eq('id', fdId)
         .eq('amount_paid', fd.amount_paid)
-        .is('closed_date', null)
-        .eq('is_lien_marked', false)
+        .is('closed_date', null);
+      if (action === 'CLOSE_FD') {
+        fdUpdQuery = fdUpdQuery.eq('is_lien_marked', false);
+      }
+      const { data: updated, error: uErr } = await fdUpdQuery
         .select()
         .maybeSingle();
 

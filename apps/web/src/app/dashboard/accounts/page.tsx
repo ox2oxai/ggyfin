@@ -490,9 +490,12 @@ export default function AccountsPage() {
         });
         setShowCloseModal(false);
         setShowNocModal(true);
+      } else {
+        window.alert(data.message || 'Unable to close loan account.');
       }
     } catch (err) {
       console.error(err);
+      window.alert('Network error while closing loan account.');
     } finally { setIsUpdatingStatus(false); }
   };
 

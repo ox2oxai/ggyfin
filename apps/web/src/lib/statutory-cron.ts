@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { buildKarnatakaRegisterCsv } from '@nbfc/shared';
+import { buildKarnatakaRegisterCsv, getIndianIsoDate } from '@nbfc/shared';
 
 export interface StatutoryAlert {
   code: 'DC_RENEWAL_T75' | 'QUARTERLY_RETURN_DUE_10TH' | 'PAWN_DAY365_MATURED' | 'PAWN_DAY380_NOTICE_REQUIRED';
@@ -15,7 +15,7 @@ export async function runDailyStatutoryCron(supabase: SupabaseClient, asOfIso?: 
   alerts: StatutoryAlert[];
   snapshotsCompiled: number;
 }> {
-  const today = (asOfIso || new Date().toISOString()).slice(0, 10);
+  const today = asOfIso ? asOfIso.slice(0, 10) : getIndianIsoDate();
   const todayDt = new Date(`${today}T00:00:00Z`);
   const alerts: StatutoryAlert[] = [];
   let snapshotsCompiled = 0;

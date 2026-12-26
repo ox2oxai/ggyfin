@@ -270,6 +270,14 @@ const ALL_TABS: NavTab[] = [
     roles: [UserRole.SYSTEM_ADMIN, UserRole.SUPER_ADMIN_IT]
   },
   {
+    href: '/dashboard/compliance',
+    label: 'Compliance & Statutory',
+    group: 'Intelligence & Admin',
+    keywords: 'karnataka rbi shadow enforce readiness form4 form5 pawnbroker kfs cron',
+    icon: ShieldCheck,
+    roles: [UserRole.SUPER_ADMIN_IT, UserRole.SYSTEM_ADMIN, UserRole.BRANCH_MANAGER]
+  },
+  {
     href: '/dashboard/settings',
     label: 'CBS & CIF Config',
     group: 'Intelligence & Admin',

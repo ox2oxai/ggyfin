@@ -468,6 +468,8 @@ export default function TransactionsPage() {
     } catch (err) {
       console.error(err);
       setToastMsg('Network error during cash verification');
+    } finally {
+      setVerifyingTxnId(null);
     }
   };
 

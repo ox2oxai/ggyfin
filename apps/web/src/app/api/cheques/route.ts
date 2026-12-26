@@ -68,7 +68,7 @@ export async function GET(request: Request) {
       );
     }
 
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getIstToday();
     const enrichedCheques = (cheques || []).map((c: any) => ({
       ...c,
       isStale: c.status === 'ISSUED' && c.expiry_date < todayIso
@@ -281,7 +281,7 @@ export async function POST(request: Request) {
         updates.authorized_by_user_id = checkerUuid;
       } else if (action === 'MARK_CLEARED') {
         updates.status = 'CLEARED';
-        updates.cleared_date = body.clearedDate || new Date().toISOString().slice(0, 10);
+        updates.cleared_date = body.clearedDate || getIstToday();
         updates.bank_clearing_ref = body.bankClearingRef || `CTS-${Date.now()}`;
         if (!existing.authorized_by_user_id) {
           updates.authorized_by_user_id = checkerUuid;
@@ -294,12 +294,17 @@ export async function POST(request: Request) {
         updates.notes = body.reason || 'Leaf cancelled';
       }
 
-      const { data: updated, error: updErr } = await supabase
+      let updQuery = supabase
         .from('issued_cheques')
         .update(updates)
         .eq('id', chequeId)
-        .eq('status', existing.status)
-        .is('authorized_by_user_id', action === 'AUTHORIZE_CHEQUE' ? null : existing.authorized_by_user_id)
+        .eq('status', existing.status);
+      if (action === 'AUTHORIZE_CHEQUE' || !existing.authorized_by_user_id) {
+        updQuery = updQuery.is('authorized_by_user_id', null);
+      } else {
+        updQuery = updQuery.eq('authorized_by_user_id', existing.authorized_by_user_id);
+      }
+      const { data: updated, error: updErr } = await updQuery
         .select()
         .maybeSingle();
 

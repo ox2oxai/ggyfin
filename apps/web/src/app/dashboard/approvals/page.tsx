@@ -59,6 +59,7 @@ export default function ApprovalsPage() {
   }, []);
 
   const fetchAbortRef = React.useRef<AbortController | null>(null);
+  const decisionLockRef = React.useRef(false);
   const fetchPending = async () => {
     fetchAbortRef.current?.abort();
     const ctrl = new AbortController();
@@ -129,12 +130,13 @@ export default function ApprovalsPage() {
   );
 
   const handleApprove = async () => {
-    if (isProcessing || !activeApp || isSelfApproval) return;
+    if (decisionLockRef.current || isProcessing || !activeApp || isSelfApproval) return;
     const isLoan = activeApp.accountType === 'LOAN';
     const confirmText = isLoan
       ? `Approve & disburse loan for ${activeApp.customerName} (₹${activeApp.principalAmount.toLocaleString('en-IN')})?`
       : `Approve & activate ${activeApp.accountType} account (${activeApp.schemeCode}) for ${activeApp.customerName}?`;
     if (!window.confirm(confirmText)) return;
+    decisionLockRef.current = true;
     setIsProcessing(true);
     setErrorMessage('');
 
@@ -160,6 +162,7 @@ export default function ApprovalsPage() {
           target: accountNo,
           details: `Four-Eyes approval sanctioned by Authorizer (${currentChecker}) for ${activeApp.customerName} (₹${activeApp.principalAmount.toLocaleString('en-IN')}) - CBS Account Issued: ${accountNo}`
         });
+        setRemarks('');
         clearRemarksDraft();
         setDecisionNotice({ type: 'APPROVED', accountNo });
         await fetchPending();
@@ -170,14 +173,16 @@ export default function ApprovalsPage() {
       console.error(e);
       setErrorMessage(e?.message || 'Network error during approval processing.');
     } finally {
+      decisionLockRef.current = false;
       setIsProcessing(false);
     }
   };
 
   const handleReject = async () => {
-    if (isProcessing || !activeApp) return;
+    if (decisionLockRef.current || isProcessing || !activeApp) return;
     if (!remarks.trim() || remarks.trim().length < 5) { setErrorMessage('Please enter clear inspection/rejection remarks (min 5 characters) before returning.'); return; }
     if (!window.confirm(`Reject application for ${activeApp.customerName}?`)) return;
+    decisionLockRef.current = true;
     setIsProcessing(true);
     setErrorMessage('');
 
@@ -310,6 +315,7 @@ export default function ApprovalsPage() {
                 <div
                   key={app.id}
                   onClick={() => {
+                    if (isProcessing) return;
                     setSelectedAppId(app.id);
                     setRemarks('');
                     setErrorMessage('');

@@ -3,6 +3,7 @@ import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { ComplianceEvaluator } from '../../../lib/compliance-evaluator';
 import {
   CreatePigmyAccountSchema,
   RecordPigmyCollectionSchema,
@@ -320,6 +321,15 @@ export async function POST(request: Request) {
       const agentUuid = auth.session.userId;
       if (!Number.isFinite(p.amount) || p.amount <= 0) {
         return NextResponse.json({ success: false, message: 'Collection amount must be greater than ₹0.' }, { status: 400, headers: NO_CACHE });
+      }
+      const cashEval = await ComplianceEvaluator.evaluate(supabase, 'SEC_269SS_269T_CASH_LIMIT', {
+        entityType: 'PIGMY_COLLECTION',
+        entityId: p.pigmyAccountId,
+        paymentMode: p.paymentMode,
+        amount: p.amount
+      });
+      if (cashEval.blocked) {
+        return NextResponse.json({ success: false, message: cashEval.message }, { status: 400, headers: NO_CACHE });
       }
       const { data: targetPa } = await supabase
         .from('pigmy_accounts')

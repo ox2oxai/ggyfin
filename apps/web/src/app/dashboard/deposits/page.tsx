@@ -119,6 +119,7 @@ export default function DepositsPage() {
 
   useEffect(() => {
     loadDeposits(fdPage, rdPage);
+    return () => abortRef.current?.abort();
   }, [tab, fdPage, rdPage]);
 
   const handleCreateDeposit = async (e: React.FormEvent) => {
@@ -158,6 +159,7 @@ export default function DepositsPage() {
       const d = await res.json();
       if (!res.ok || !d.success) { setCreateError(d.message || 'Failed to create deposit.'); return; }
       setToast(d.message);
+      setNewDeposit(defaultNewDeposit);
       clearDepDraft();
       setShowCreateModal(false);
       setTab(newDeposit.kind);

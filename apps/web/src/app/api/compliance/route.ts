@@ -17,8 +17,19 @@ export async function GET(request: Request) {
 
     if (exportType === 'ML_FORM_4_12' || exportType === 'PAWN_FORM_E_F_G_H' || exportType === 'DISTRICT_QUARTERLY_STATEMENT') {
       if (exportType === 'PAWN_FORM_E_F_G_H') {
-        const { data: pledges } = await supabase.from('ka_pawn_pledges').select('*, customers(full_name)').order('pledge_date', { ascending: false }).limit(500);
-        const rows = (pledges || []).map((p: any) => ({ ...p, borrower_name: p.customers?.full_name || 'Pledger' }));
+        const { data: pledges } = await supabase.from('ka_pawn_form_e_register').select('*').order('pledge_date', { ascending: false }).limit(500);
+        const rows = (pledges || []).map((p: any) => ({
+          pawn_ticket_no: p.pawn_ticket_form_f_no,
+          borrower_name: p.pawner_full_name,
+          item_description: p.article_desc_en,
+          caratage: 22,
+          net_weight_grams: p.net_weight_grams,
+          pledge_date: p.date_of_pawn,
+          redemption_due_date: p.statutory_redemption_due_date,
+          grace_days: 15,
+          status: p.status,
+          auction_sale_price: ''
+        }));
         const csv = buildKarnatakaRegisterCsv('PAWN_FORM_E_F_G_H', rows);
         return new NextResponse(csv, {
           status: 200,

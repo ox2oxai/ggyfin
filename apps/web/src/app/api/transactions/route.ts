@@ -6,6 +6,7 @@ import { NotificationEventType } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 import { NO_CACHE_HEADERS, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 import { ComplianceEvaluator } from '../../../lib/compliance-evaluator';
+import { postBalancedGlBatch } from '../../../lib/gl-poster';
 
 export const dynamic = 'force-dynamic';
 
@@ -202,6 +203,7 @@ export async function POST(request: Request) {
 
     // 3. Optimistic Concurrency Control: Execute atomic balance update loop to eliminate lost updates
     let updatedAcc: any = null;
+    let lastFreshAcc: any = acc;
     let computedBal = 0;
 
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -210,6 +212,7 @@ export async function POST(request: Request) {
         : (await supabase.from('accounts').select('id, current_balance, status').eq('id', acc.id).single()).data;
 
       if (!freshAcc) break;
+      lastFreshAcc = freshAcc;
 
       const freshBal = Number(freshAcc.current_balance);
       if (payAmt > freshBal + 0.01) {
@@ -258,10 +261,32 @@ export async function POST(request: Request) {
     }).select().single();
 
     if (txnErr) {
-      // Compensating rollback so balance deduction never survives a failed ledger insert
-      await supabase.from('accounts').update({ current_balance: acc.current_balance, status: acc.status }).eq('id', acc.id).eq('current_balance', String(computedBal));
+      // Compensating rollback using lastFreshAcc (never stale initial acc)
+      await supabase
+        .from('accounts')
+        .update({ current_balance: lastFreshAcc.current_balance, status: lastFreshAcc.status })
+        .eq('id', acc.id)
+        .eq('current_balance', String(computedBal));
+      if (txnErr.code === '23505') {
+        const { data: replayTxn } = await supabase.from('transactions').select('id, txn_ref_number, amount, balance_after, created_at').eq('txn_ref_number', txnRef).maybeSingle();
+        if (replayTxn) {
+          return NextResponse.json({ success: true, message: `Transaction already processed (Idempotent replay: ${txnRef})`, transaction: replayTxn, duplicate: true, balanceAfter: Number(replayTxn.balance_after) }, { headers: NO_CACHE_HEADERS });
+        }
+      }
       return NextResponse.json({ success: false, message: sanitizeDbError(txnErr, 'Ledger insert failed; balance rolled back.') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
+
+    // 5b. Post balanced double-entry GL batch (drives vw_ka_ml_form5_debtor_ledger)
+    await postBalancedGlBatch(supabase, {
+      sourceModule: 'REPAYMENT',
+      sourceEntityId: acc.account_number,
+      narration: `Repayment ${txnRef} (${assignedMode})`,
+      postedByUserId: auth.session.userId,
+      legs: [
+        { glCode: assignedMode === 'CASH' ? '1001' : '1002', entryType: 'DEBIT', amount: payAmt, narration: `${assignedMode} receipt ${txnRef}` },
+        { glCode: '1101', entryType: 'CREDIT', amount: payAmt, narration: `Principal repayment ${acc.account_number}` }
+      ]
+    });
 
     // 6. Record in immutable audit log (non-blocking)
     await writeServerAuditLog(supabase, auth.session, request, {

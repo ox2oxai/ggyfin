@@ -84,7 +84,7 @@ export class MockRegulatoryAdapter {
     records: Array<Record<string, unknown>>
   ) {
     const staged = buildMockRegulatoryStagingPayload(ruleCode, records);
-    await supabase.from('regulatory_staging_outbox').insert({
+    const { error } = await supabase.from('regulatory_staging_outbox').insert({
       rule_code: ruleCode,
       adapter_name: staged.adapterName,
       file_name: staged.fileName,
@@ -92,6 +92,7 @@ export class MockRegulatoryAdapter {
       record_count: records.length,
       payload_preview: staged.payloadPreview.slice(0, 8000)
     });
+    if (error) console.warn('[MockRegulatoryAdapter] Staging insert failed:', error.message);
     return staged;
   }
 }
@@ -223,14 +224,17 @@ export class ComplianceEvaluator {
 
     if (mode === 'SHADOW') {
       try {
-        await supabase.from('shadow_compliance_logs').insert({
+        const { error: shErr } = await supabase.from('shadow_compliance_logs').insert({
           rule_code: ruleCode,
           entity_type: ctx.entityType,
           entity_id: ctx.entityId,
           passed,
           variance_payload: variancePayload
         });
-      } catch {}
+        if (shErr) console.warn('[ComplianceEvaluator] Shadow log insert failed:', shErr.message);
+      } catch (e) {
+        console.warn('[ComplianceEvaluator] Shadow log error:', e);
+      }
       return { ruleCode, mode, passed, blocked: false, message, variancePayload };
     }
 

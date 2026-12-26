@@ -4,6 +4,8 @@
  * across both client-side UI and server-side Fastify controllers.
  */
 
+import { getIndianIsoDate } from './timezone.js';
+
 // 1. Regex Specifications
 export const IndianMobileRegex = /^[6-9]\d{9}$/;
 export const IndianPanRegex = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
@@ -62,7 +64,7 @@ export function isValidCalendarDate(iso: string): boolean {
 
 export function isPastOrTodayDate(iso: string): boolean {
   if (!isValidCalendarDate(iso)) return false;
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getIndianIsoDate();
   return iso <= todayIso;
 }
 

@@ -1205,9 +1205,9 @@ export default function FieldOfficerPage() {
         </div>
       )}
 
+      {fieldError && (<div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-center justify-between"><span>{fieldError}</span><button type="button" onClick={() => setFieldError('')} aria-label="Dismiss error"><X className="w-4 h-4" /></button></div>)}
       {activeSubTab === 'ONBOARDING' && (
         <>
-      {fieldError && (<div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-xs font-bold text-red-700 flex items-center justify-between"><span>{fieldError}</span><button type="button" onClick={() => setFieldError('')} aria-label="Dismiss error"><X className="w-4 h-4" /></button></div>)}
       {submitSuccess && (
         <div className="bg-emerald-50 border border-emerald-200 p-5 rounded-2xl flex items-start gap-3 text-xs text-emerald-900">
           <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />

@@ -334,8 +334,9 @@ export default function ChequesPage() {
                     <div className="flex flex-wrap gap-1.5">
                       {c.status === 'ISSUED' && !c.authorized_by_user_id && (
                         <button
+                          disabled={submitting}
                           onClick={() => handleChequeAction(c.id, 'AUTHORIZE_CHEQUE')}
-                          className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                          className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700 disabled:opacity-50"
                         >
                           Checker Auth
                         </button>
@@ -343,14 +344,16 @@ export default function ChequesPage() {
                       {c.status === 'ISSUED' && (
                         <>
                           <button
+                            disabled={submitting}
                             onClick={() => handleChequeAction(c.id, 'MARK_CLEARED')}
-                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                           >
                             Mark Cleared
                           </button>
                           <button
+                            disabled={submitting}
                             onClick={() => handleChequeAction(c.id, 'STOP_PAYMENT')}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-bold text-red-700"
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-bold text-red-700 disabled:opacity-50"
                           >
                             <Ban className="h-3 w-3" /> Stop
                           </button>

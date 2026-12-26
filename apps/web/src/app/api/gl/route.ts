@@ -11,6 +11,7 @@ const DEFAULT_COA = [
   { gl_code: '1001', gl_name: 'Cash in Hand (Branch Vault)', gl_category: 'ASSET' },
   { gl_code: '1002', gl_name: 'Bank Current Account (Operating)', gl_category: 'ASSET' },
   { gl_code: '1101', gl_name: 'Micro-Loan Portfolio Principal', gl_category: 'ASSET' },
+  { gl_code: '1102', gl_name: 'Interest Receivable (Accrued)', gl_category: 'ASSET' },
   { gl_code: '2001', gl_name: 'Fixed Deposits (FD) Liability', gl_category: 'LIABILITY' },
   { gl_code: '2002', gl_name: 'Recurring Deposits (RD) Liability', gl_category: 'LIABILITY' },
   { gl_code: '2003', gl_name: 'Pigmy Daily Deposits Liability', gl_category: 'LIABILITY' },
