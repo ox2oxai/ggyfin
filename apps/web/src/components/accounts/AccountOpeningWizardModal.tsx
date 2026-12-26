@@ -154,16 +154,25 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
     return age < 18;
   })();
 
+  const lookupAbortRef = React.useRef<AbortController | null>(null);
+  const lookupLockRef = React.useRef(false);
+
   const handleCifLookup = async () => {
+    if (lookupLockRef.current) return;
     setErrorMsg('');
     if (!isValidMobile(form.mobileNumber)) {
       setErrorMsg('Enter a valid 10-digit Indian mobile number (starting with 6-9) to check existing CIF.');
       return;
     }
+    lookupLockRef.current = true;
+    lookupAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    lookupAbortRef.current = ctrl;
     setLookupLoading(true);
     try {
-      const res = await fetch(`/api/accounts/lookup?phone=${form.mobileNumber}`);
+      const res = await fetch(`/api/accounts/lookup?phone=${form.mobileNumber}`, { signal: ctrl.signal });
       const data = await res.json();
+      if (ctrl.signal.aborted) return;
       if (data.success && data.found && data.customer) {
         const c = data.customer;
         setExistingCif(c.cif_number);
@@ -189,9 +198,10 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
       } else {
         setExistingCif(null);
       }
-    } catch {
-      setErrorMsg('Unable to check existing CIF right now.');
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') setErrorMsg('Unable to check existing CIF right now.');
     } finally {
+      lookupLockRef.current = false;
       setLookupLoading(false);
     }
   };

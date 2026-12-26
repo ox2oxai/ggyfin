@@ -395,6 +395,7 @@ export async function POST(request: Request) {
           .update({ total_deposited: nextTotal.toFixed(2), updated_at: new Date().toISOString() })
           .eq('id', p.pigmyAccountId)
           .eq('total_deposited', pa.total_deposited)
+          .is('closed_date', null)
           .select('id')
           .maybeSingle();
         if (updatedPa) {
