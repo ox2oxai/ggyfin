@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
 import { NO_CACHE_HEADERS, writeServerAuditLog, sanitizeDbError, getIstToday } from '../../../../lib/api-utils';
@@ -13,6 +14,18 @@ import { dispatchBorrowerNotification } from '../../../../lib/notifications';
 import { postBalancedGlBatch } from '../../../../lib/gl-poster';
 
 export const dynamic = 'force-dynamic';
+
+const GuardrailLogInteractionSchema = z.object({
+  accountId: z.string().uuid(),
+  interactionType: z.enum(['CALL', 'WHATSAPP', 'SMS', 'PHYSICAL_VISIT', 'CASH_COLLECTION']),
+  contactTargetType: z.string().trim().min(1).max(32).default('BORROWER'),
+  gpsLat: z.number().finite().min(-90).max(90).optional().nullable(),
+  gpsLng: z.number().finite().min(-180).max(180).optional().nullable(),
+  borrowerOtpVerified: z.boolean().optional().default(false),
+  cashCollectedInr: z.number().finite().min(0).max(20000).optional().default(0),
+  disposition: z.string().trim().min(1).max(80).default('CONTACTED'),
+  notes: z.string().trim().max(500).optional().default('')
+});
 
 function getCurrentIstWeekStart(): string {
   const today = getIstToday();
@@ -147,6 +160,21 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'Forbidden: Only Branch Manager or Authorizer can clear agent cash remittance.' }, { status: 403, headers: NO_CACHE_HEADERS });
       }
       const { assignmentId } = body;
+      if (!assignmentId) {
+        return NextResponse.json({ success: false, message: 'assignmentId is required.' }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
+      const { data: existingAssign } = await supabase
+        .from('collection_assignments')
+        .select('id, accounts(branch_code)')
+        .eq('id', assignmentId)
+        .maybeSingle();
+      if (!existingAssign) {
+        return NextResponse.json({ success: false, message: 'Collection assignment not found.' }, { status: 404, headers: NO_CACHE_HEADERS });
+      }
+      const assignAcc = Array.isArray(existingAssign.accounts) ? existingAssign.accounts[0] : existingAssign.accounts;
+      if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode && assignAcc?.branch_code && assignAcc.branch_code !== auth.session.branchCode) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch cash remittance is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
+      }
       const { data: upd, error: remErr } = await supabase
         .from('collection_assignments')
         .update({
@@ -165,17 +193,28 @@ export async function POST(request: Request) {
     }
 
     if (action === 'LOG_INTERACTION') {
+      const parsedInteraction = GuardrailLogInteractionSchema.safeParse({
+        ...body,
+        interactionType: String(body.interactionType || 'CALL').toUpperCase(),
+        contactTargetType: String(body.contactTargetType || 'BORROWER').toUpperCase(),
+        gpsLat: body.gpsLat != null ? Number(body.gpsLat) : null,
+        gpsLng: body.gpsLng != null ? Number(body.gpsLng) : null,
+        cashCollectedInr: body.cashCollectedInr != null ? Number(body.cashCollectedInr) : 0
+      });
+      if (!parsedInteraction.success) {
+        return NextResponse.json({ success: false, message: parsedInteraction.error.issues[0]?.message || 'Invalid interaction payload.' }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
       const {
         accountId,
         interactionType,
-        contactTargetType = 'BORROWER',
+        contactTargetType,
         gpsLat,
         gpsLng,
-        borrowerOtpVerified = false,
-        cashCollectedInr = 0,
-        disposition = 'CONTACTED',
-        notes = ''
-      } = body;
+        borrowerOtpVerified,
+        cashCollectedInr,
+        disposition,
+        notes
+      } = parsedInteraction.data;
 
       const agentEmpNo = auth.session.staffNumber || '202012';
       const { data: assignment } = await supabase
@@ -320,6 +359,10 @@ export async function POST(request: Request) {
         .single();
 
       if (logErr) {
+        if (cashAmt > 0 && accObj) {
+          await supabase.from('accounts').update({ current_balance: accObj.current_balance }).eq('id', accObj.id);
+          if (receiptNo) await supabase.from('transactions').delete().eq('txn_ref_number', receiptNo);
+        }
         return NextResponse.json({ success: false, message: sanitizeDbError(logErr, 'Failed to write immutable field audit log') }, { status: 500, headers: NO_CACHE_HEADERS });
       }
 
@@ -352,6 +395,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, message: 'Unsupported action' }, { status: 400, headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/collections/guardrails POST] Error:', err);
-    return NextResponse.json({ success: false, message: err?.message || 'Collection guardrail error' }, { status: 500, headers: NO_CACHE_HEADERS });
+    return NextResponse.json({ success: false, message: sanitizeDbError(err, 'Collection guardrail error') }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }

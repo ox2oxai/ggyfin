@@ -1179,6 +1179,17 @@ export async function POST(request: Request) {
       if (!['UNVERIFIED', 'VERIFIED_ACTIVE', 'NAME_MISMATCH', 'INACTIVE_ACCOUNT', 'FAILED'].includes(status)) {
         return NextResponse.json({ success: false, message: 'Invalid pennyDropStatus.' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
+      const { data: existingCust } = await supabase
+        .from('customers')
+        .select('id, branch_code')
+        .eq('id', customerId)
+        .maybeSingle();
+      if (!existingCust) {
+        return NextResponse.json({ success: false, message: 'Customer not found.' }, { status: 404, headers: NO_CACHE_HEADERS });
+      }
+      if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode && existingCust.branch_code && existingCust.branch_code !== auth.session.branchCode) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch penny-drop verification is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
+      }
 
       const { data: custUpd, error: custErr } = await supabase
         .from('customers')

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
 import { NO_CACHE_HEADERS, writeServerAuditLog, sanitizeDbError } from '../../../../lib/api-utils';
@@ -6,6 +7,25 @@ import { postBalancedGlBatch } from '../../../../lib/gl-poster';
 import { allocateRepaymentWaterfall } from '@nbfc/shared';
 
 export const dynamic = 'force-dynamic';
+
+const ResolveSuspenseSchema = z.object({
+  webhookId: z.string().uuid(),
+  resolution: z.enum(['MATCH_TO_LOAN', 'REFUND_TO_REMITTER']),
+  accountNumber: z.string().trim().min(5).max(32).optional()
+});
+
+const InboundBankCreditSchema = z.object({
+  utrNumber: z.string().trim().min(4).max(64),
+  virtualAccountNo: z.string().trim().min(4).max(34).optional().nullable(),
+  paymentRail: z.enum(['IMPS', 'NEFT', 'UPI', 'E_NACH', 'UPI_AUTOPAY']).default('UPI'),
+  amountInr: z.number().finite().positive().max(10000000),
+  remitterAccountNo: z.string().trim().max(34).optional().nullable(),
+  remitterIfsc: z.string().trim().max(16).optional().nullable(),
+  remitterName: z.string().trim().max(120).optional().nullable(),
+  overdueInterestInr: z.number().finite().min(0).max(10000000).optional(),
+  principalDueInr: z.number().finite().min(0).max(10000000).optional(),
+  flatPenalChargesInr: z.number().finite().min(0).max(10000000).optional()
+});
 
 /**
  * GET /api/webhooks/bank
@@ -37,7 +57,8 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ success: true, webhooks: data || [] }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
-    return NextResponse.json({ success: false, message: err?.message || 'Internal error' }, { status: 500, headers: NO_CACHE_HEADERS });
+    console.error('[API /api/webhooks/bank GET] Error:', err);
+    return NextResponse.json({ success: false, message: sanitizeDbError(err, 'Failed to fetch bank webhooks') }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -57,10 +78,11 @@ export async function POST(request: Request) {
       const auth = requireStaffSession(request, ['BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN']);
       if (auth.errorResponse) return auth.errorResponse;
 
-      const { webhookId, resolution, accountNumber } = body;
-      if (!webhookId || !['MATCH_TO_LOAN', 'REFUND_TO_REMITTER'].includes(String(resolution))) {
-        return NextResponse.json({ success: false, message: 'Missing webhookId or valid resolution (MATCH_TO_LOAN / REFUND_TO_REMITTER).' }, { status: 400, headers: NO_CACHE_HEADERS });
+      const parsedResolve = ResolveSuspenseSchema.safeParse(body);
+      if (!parsedResolve.success) {
+        return NextResponse.json({ success: false, message: parsedResolve.error.issues[0]?.message || 'Invalid suspense resolution payload.' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
+      const { webhookId, resolution, accountNumber } = parsedResolve.data;
 
       const { data: wh, error: whErr } = await supabase
         .from('inbound_bank_webhooks')
@@ -199,6 +221,16 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: glRes.error || 'GL match posting failed' }, { status: 500, headers: NO_CACHE_HEADERS });
       }
 
+      await supabase.from('transactions').insert({
+        account_id: acc.id,
+        txn_ref_number: wh.utr_number,
+        txn_type: 'CREDIT',
+        mode: wh.payment_rail === 'UPI' || wh.payment_rail === 'UPI_AUTOPAY' ? 'UPI' : 'NEFT_IMPS',
+        amount: String(amt),
+        balance_after: String(newBal),
+        notes: `Suspense Matched (${wh.utr_number}) | Principal ₹${principalCredit}`
+      });
+
       await supabase
         .from('inbound_bank_webhooks')
         .update({ waterfall_breakdown: wf })
@@ -217,14 +249,18 @@ export async function POST(request: Request) {
       if (auth.errorResponse) return auth.errorResponse;
     }
 
-    const utrNumber = String(body.utrNumber || '').trim();
-    const virtualAccountNo = body.virtualAccountNo ? String(body.virtualAccountNo).trim().toUpperCase() : null;
-    const paymentRail = String(body.paymentRail || 'UPI').toUpperCase();
-    const amountInr = Number(Number(body.amountInr || 0).toFixed(2));
-
-    if (!utrNumber || !['IMPS', 'NEFT', 'UPI', 'E_NACH', 'UPI_AUTOPAY'].includes(paymentRail) || !Number.isFinite(amountInr) || amountInr <= 0) {
-      return NextResponse.json({ success: false, message: 'Valid utrNumber, paymentRail (IMPS/NEFT/UPI/E_NACH/UPI_AUTOPAY), and positive amountInr required.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    const parsedCredit = InboundBankCreditSchema.safeParse({
+      ...body,
+      paymentRail: String(body.paymentRail || 'UPI').toUpperCase(),
+      amountInr: Number(Number(body.amountInr || 0).toFixed(2))
+    });
+    if (!parsedCredit.success) {
+      return NextResponse.json({ success: false, message: parsedCredit.error.issues[0]?.message || 'Invalid inbound bank credit payload.' }, { status: 400, headers: NO_CACHE_HEADERS });
     }
+    const utrNumber = parsedCredit.data.utrNumber;
+    const virtualAccountNo = parsedCredit.data.virtualAccountNo ? parsedCredit.data.virtualAccountNo.toUpperCase() : null;
+    const paymentRail = parsedCredit.data.paymentRail;
+    const amountInr = parsedCredit.data.amountInr;
 
     // Atomic Idempotent Claim: insert RECEIVED row first to prevent concurrent double-posting
     const { data: claimedWh, error: claimErr } = await supabase
@@ -396,6 +432,6 @@ export async function POST(request: Request) {
     }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/webhooks/bank POST] Error:', err);
-    return NextResponse.json({ success: false, message: err?.message || 'Webhook processing failed' }, { status: 500, headers: NO_CACHE_HEADERS });
+    return NextResponse.json({ success: false, message: sanitizeDbError(err, 'Webhook processing failed') }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
