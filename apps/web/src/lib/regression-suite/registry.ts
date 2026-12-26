@@ -1068,14 +1068,21 @@ export async function runFullRegressionSuite(options: { autoPurge?: boolean; sui
   }
 
   let purgedCount = 0;
+  let purgeFailed = false;
   if (options.autoPurge !== false) {
     const purge = await purgeTestData();
+    if (!purge.success) {
+      purgeFailed = true;
+      console.warn('[RegressionSuite] Auto-purge failed:', purge.message);
+    }
     purgedCount =
       purge.purgedCounts.customers +
       purge.purgedCounts.accounts +
       purge.purgedCounts.transactions +
       purge.purgedCounts.kycDocuments +
       purge.purgedCounts.cashReceipts +
+      (purge.purgedCounts.pigmyAccounts || 0) +
+      (purge.purgedCounts.pigmyCollections || 0) +
       purge.purgedCounts.auditLogs;
   }
 
@@ -1089,7 +1096,7 @@ export async function runFullRegressionSuite(options: { autoPurge?: boolean; sui
     passedCount,
     failedCount,
     durationMs,
-    pass: failedCount === 0,
+    pass: failedCount === 0 && !purgeFailed,
     suites: suiteResults,
     purgedResidueCount: purgedCount
   };
