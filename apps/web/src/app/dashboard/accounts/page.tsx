@@ -133,6 +133,26 @@ export default function AccountsPage() {
   const [selectedAccount, setSelectedAccount] = useState<AccountRecord | null>(null);
   const [account360, setAccount360] = useState<AccountRecord | null>(null);
   const [copied360Acc, setCopied360Acc] = useState(false);
+  const [productPerms, setProductPerms] = useState({ enableFixedDeposits: false, enableRecurringDeposits: false });
+
+  React.useEffect(() => {
+    const loadPerms = () => {
+      fetch('/api/config', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.success && d.config) {
+            setProductPerms({
+              enableFixedDeposits: d.config.enableFixedDeposits === true,
+              enableRecurringDeposits: d.config.enableRecurringDeposits === true
+            });
+          }
+        })
+        .catch(() => {});
+    };
+    loadPerms();
+    window.addEventListener('nbfc_config_updated', loadPerms);
+    return () => window.removeEventListener('nbfc_config_updated', loadPerms);
+  }, []);
   const [suspensionReason, setSuspensionReason] = useState('');
   const [closeError, setCloseError] = useState('');
   const [successToast, setSuccessToast] = useState('');
@@ -1234,13 +1254,15 @@ export default function AccountsPage() {
                     <IndianRupee className="w-4 h-4 text-orange-600 shrink-0" />
                     <span>Collect / Ledger</span>
                   </Link>
-                  <Link
-                    href={`/dashboard/deposits?account=${encodeURIComponent(account360.accountNumber)}`}
-                    className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 font-bold text-slate-800 transition-colors"
-                  >
-                    <Landmark className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <span>Open FD / RD</span>
-                  </Link>
+                  {(productPerms.enableFixedDeposits || productPerms.enableRecurringDeposits) && (
+                    <Link
+                      href={`/dashboard/deposits?account=${encodeURIComponent(account360.accountNumber)}`}
+                      className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 font-bold text-slate-800 transition-colors"
+                    >
+                      <Landmark className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <span>Open FD / RD</span>
+                    </Link>
+                  )}
                   <Link
                     href={`/dashboard/cheques?account=${encodeURIComponent(account360.accountNumber)}`}
                     className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 font-bold text-slate-800 transition-colors"

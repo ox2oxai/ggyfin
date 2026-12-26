@@ -34,6 +34,21 @@ export default function PrintCenterPage() {
   const [selectedAccount, setSelectedAccount] = useState<any>(null);
   const [fixedDeposits, setFixedDeposits] = useState<any[]>([]);
   const [recurringDeposits, setRecurringDeposits] = useState<any[]>([]);
+  const [productPerms, setProductPerms] = useState({ enableFixedDeposits: false, enableRecurringDeposits: false });
+
+  useEffect(() => {
+    fetch('/api/config', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.config) {
+          setProductPerms({
+            enableFixedDeposits: d.config.enableFixedDeposits === true,
+            enableRecurringDeposits: d.config.enableRecurringDeposits === true
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [pigmyAccount, setPigmyAccount] = useState<any>(null);
   const [nominee, setNominee] = useState<any>(null);
   const [ledgerEntries, setLedgerEntries] = useState<PassbookEntryRow[]>([]);
@@ -78,8 +93,8 @@ export default function PrintCenterPage() {
       setBranch(data.branch);
       setMatches(data.matches || []);
       setSelectedAccount(data.selectedAccount || null);
-      setFixedDeposits(data.fixedDeposits || []);
-      setRecurringDeposits(data.recurringDeposits || []);
+      setFixedDeposits(productPerms.enableFixedDeposits ? (data.fixedDeposits || []) : []);
+      setRecurringDeposits(productPerms.enableRecurringDeposits ? (data.recurringDeposits || []) : []);
       setPigmyAccount(data.pigmyAccount || null);
       setNominee(data.nominee || null);
 
@@ -89,9 +104,9 @@ export default function PrintCenterPage() {
       setToLine(Math.max(entries.length, 25));
 
       // Auto-select first deposit instrument
-      if ((data.fixedDeposits || []).length > 0) {
+      if (productPerms.enableFixedDeposits && (data.fixedDeposits || []).length > 0) {
         setSelectedInstrumentKey(`FD:${data.fixedDeposits[0].id}`);
-      } else if ((data.recurringDeposits || []).length > 0) {
+      } else if (productPerms.enableRecurringDeposits && (data.recurringDeposits || []).length > 0) {
         setSelectedInstrumentKey(`RD:${data.recurringDeposits[0].id}`);
       } else if (data.pigmyAccount) {
         setSelectedInstrumentKey(`PIGMY:${data.pigmyAccount.id}`);

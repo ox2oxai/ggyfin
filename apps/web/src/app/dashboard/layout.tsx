@@ -309,6 +309,31 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [quickJumpQuery, setQuickJumpQuery] = useState('');
   const [menuTheme, setMenuTheme] = useState<'light' | 'dark'>('light');
   const [activeItAdminTab, setActiveItAdminTab] = useState('institution');
+  const [productPerms, setProductPerms] = useState({
+    enableSavingsAccounts: false,
+    enableFixedDeposits: false,
+    enableRecurringDeposits: false
+  });
+
+  useEffect(() => {
+    const loadPerms = () => {
+      fetch('/api/config', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.success && d.config) {
+            setProductPerms({
+              enableSavingsAccounts: d.config.enableSavingsAccounts === true,
+              enableFixedDeposits: d.config.enableFixedDeposits === true,
+              enableRecurringDeposits: d.config.enableRecurringDeposits === true
+            });
+          }
+        })
+        .catch(() => {});
+    };
+    loadPerms();
+    window.addEventListener('nbfc_config_updated', loadPerms);
+    return () => window.removeEventListener('nbfc_config_updated', loadPerms);
+  }, []);
 
   useEffect(() => {
     const syncItTab = () => {
@@ -676,12 +701,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const userRole = session?.role || UserRole.FIELD_OFFICER;
 
-  // Filter tabs visible strictly to this specific role
-  const visibleTabs = ALL_TABS.filter((tab) => tab.roles.includes(userRole));
+  const depositsModuleEnabled = productPerms.enableFixedDeposits || productPerms.enableRecurringDeposits;
 
-  // Check if current route is authorized for this user
+  // Filter tabs visible strictly to this specific role and active regulatory product permissions
+  const visibleTabs = ALL_TABS.filter(
+    (tab) => tab.roles.includes(userRole) && (tab.href !== '/dashboard/deposits' || depositsModuleEnabled)
+  );
+
+  // Check if current route is authorized for this user and product permissions
   const currentTabConfig = ALL_TABS.find((tab) => pathname === tab.href || (tab.href !== '/dashboard' && pathname.startsWith(tab.href)));
-  const isAuthorized = !currentTabConfig || currentTabConfig.roles.includes(userRole);
+  const isAuthorized =
+    (!currentTabConfig || currentTabConfig.roles.includes(userRole)) &&
+    (!pathname.startsWith('/dashboard/deposits') || depositsModuleEnabled);
 
   const getDefaultRouteForRole = (role: UserRole) => {
     if (role === UserRole.SUPER_ADMIN_IT) {

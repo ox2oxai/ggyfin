@@ -110,10 +110,18 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
       .then((r) => r.json())
       .then((d) => {
         if (d.success && d.config) {
-          setProductPerms({
+          const nextPerms = {
             enableSavingsAccounts: d.config.enableSavingsAccounts === true,
             enableFixedDeposits: d.config.enableFixedDeposits === true,
             enableRecurringDeposits: d.config.enableRecurringDeposits === true
+          };
+          setProductPerms(nextPerms);
+          setForm((prev) => {
+            const blocked =
+              (prev.accountType === 'SAVINGS' && !nextPerms.enableSavingsAccounts) ||
+              (prev.accountType === 'FD' && !nextPerms.enableFixedDeposits) ||
+              (prev.accountType === 'RD' && !nextPerms.enableRecurringDeposits);
+            return blocked ? { ...prev, accountType: 'LOAN' } : prev;
           });
         }
       })
@@ -758,17 +766,16 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
                   onChange={(e) => setForm({ ...form, accountType: e.target.value as any })}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 >
-                  {AccountTypeValues.map((t) => {
-                    const isBlocked =
-                      (t === 'SAVINGS' && !productPerms.enableSavingsAccounts) ||
-                      (t === 'FD' && !productPerms.enableFixedDeposits) ||
-                      (t === 'RD' && !productPerms.enableRecurringDeposits);
-                    return (
-                      <option key={t} value={t} disabled={isBlocked}>
-                        {t}{isBlocked ? ' (Disabled — Money Lending / NBFC-ND Mode)' : ''}
-                      </option>
-                    );
-                  })}
+                  {AccountTypeValues.filter((t) => {
+                    if (t === 'SAVINGS' && !productPerms.enableSavingsAccounts) return false;
+                    if (t === 'FD' && !productPerms.enableFixedDeposits) return false;
+                    if (t === 'RD' && !productPerms.enableRecurringDeposits) return false;
+                    return true;
+                  }).map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
                 </select>
                 <p className="mt-1 text-[11px] text-slate-500">
                   Savings, FD &amp; RD are disabled by default under RBI Act Sec 45S / BUDS Act 2019 until enabled in IT Admin.

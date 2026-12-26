@@ -47,31 +47,39 @@ export default function DepositsPage() {
   const modalMaturityPreview = newDeposit.kind === 'FD' ? calculateFdMaturity(Number(newDeposit.amount || 0), Number(newDeposit.roiPercent || 0) + (newDeposit.isSeniorCitizen ? 0.5 : 0), Number(newDeposit.tenureMonths || 12), 'QUARTERLY').totalPayable : calculateRdMaturity(Number(newDeposit.amount || 0), Number(newDeposit.roiPercent || 0), Number(newDeposit.tenureMonths || 12)).maturityValue;
 
   useEffect(() => {
-    fetch('/api/config', { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success && d.config) {
-          setProductPerms({
-            enableFixedDeposits: d.config.enableFixedDeposits === true,
-            enableRecurringDeposits: d.config.enableRecurringDeposits === true
-          });
-        }
-      })
-      .catch(() => {});
+    const loadPerms = () => {
+      fetch('/api/config', { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.success && d.config) {
+            const perms = {
+              enableFixedDeposits: d.config.enableFixedDeposits === true,
+              enableRecurringDeposits: d.config.enableRecurringDeposits === true
+            };
+            setProductPerms(perms);
+            if (!perms.enableFixedDeposits && perms.enableRecurringDeposits) {
+              setTab('RD');
+            } else if (perms.enableFixedDeposits && !perms.enableRecurringDeposits) {
+              setTab('FD');
+            }
+          }
+        })
+        .catch(() => {});
+    };
+    loadPerms();
+    window.addEventListener('nbfc_config_updated', loadPerms);
     const sp = new URLSearchParams(window.location.search);
     const acc = sp.get('account');
     fetch('/api/accounts?page=1&pageSize=50').then((r) => r.json()).then((d) => {
       if (d.success && Array.isArray(d.accounts)) {
         setAccountsList(d.accounts);
         if (acc) {
-          const match = d.accounts.find((a: any) => a.accountNumber === acc || a.id === acc);
-          if (match) {
-            setNewDeposit((prev) => ({ ...prev, accountId: match.id }));
-            setShowCreateModal(true);
-          }
+          const found = d.accounts.find((a: any) => a.accountNumber === acc);
+          if (found) setNewDeposit((p) => ({ ...p, accountId: found.id }));
         }
       }
     }).catch(() => {});
+    return () => window.removeEventListener('nbfc_config_updated', loadPerms);
   }, []);
 
   // Live Calculator State
@@ -200,6 +208,23 @@ export default function DepositsPage() {
     }
   };
 
+  if (!productPerms.enableFixedDeposits && !productPerms.enableRecurringDeposits) {
+    return (
+      <div className="rounded-3xl border border-amber-300 bg-amber-50 p-6 text-sm text-amber-950 space-y-3">
+        <h2 className="text-lg font-bold">Fixed &amp; Recurring Deposits Disabled</h2>
+        <p className="text-xs leading-relaxed">
+          Under RBI Act Sec 45S &amp; BUDS Act 2019, Fixed Deposits (FD) and Recurring Deposits (RD) are disabled in Money Lending / NBFC-ND mode. An IT / System Admin can enable them in <strong>IT Admin → Institution &amp; Branding</strong> once licensed.
+        </p>
+        <a
+          href="/dashboard/workspace"
+          className="inline-flex items-center rounded-xl bg-forest-800 px-4 py-2 text-xs font-bold text-white hover:bg-forest-900"
+        >
+          Back to Workspace
+        </a>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       {toast && (
@@ -239,12 +264,16 @@ export default function DepositsPage() {
           >
             + Open FD / RD
           </button>
-          <button onClick={() => setTab('FD')} className={`rounded-xl px-4 py-2 text-xs font-bold ${tab === 'FD' ? 'bg-forest-800 text-white' : 'border border-clay bg-white text-forest-900'}`}>
-            Fixed Deposits ({fdPagination?.totalCount ?? fds.length})
-          </button>
-          <button onClick={() => setTab('RD')} className={`rounded-xl px-4 py-2 text-xs font-bold ${tab === 'RD' ? 'bg-forest-800 text-white' : 'border border-clay bg-white text-forest-900'}`}>
-            Recurring Deposits ({rdPagination?.totalCount ?? rds.length})
-          </button>
+          {productPerms.enableFixedDeposits && (
+            <button onClick={() => setTab('FD')} className={`rounded-xl px-4 py-2 text-xs font-bold ${tab === 'FD' ? 'bg-forest-800 text-white' : 'border border-clay bg-white text-forest-900'}`}>
+              Fixed Deposits ({fdPagination?.totalCount ?? fds.length})
+            </button>
+          )}
+          {productPerms.enableRecurringDeposits && (
+            <button onClick={() => setTab('RD')} className={`rounded-xl px-4 py-2 text-xs font-bold ${tab === 'RD' ? 'bg-forest-800 text-white' : 'border border-clay bg-white text-forest-900'}`}>
+              Recurring Deposits ({rdPagination?.totalCount ?? rds.length})
+            </button>
+          )}
         </div>
       </div>
 
