@@ -185,6 +185,7 @@ export async function POST(request: Request) {
         self_transfers_excluded_inr: input.selfTransfersExcludedInr
       });
       if (cfErr) {
+        await supabase.from('underwriting_applications').delete().eq('id', uwApp.id);
         return NextResponse.json({ success: false, message: sanitizeDbError(cfErr, 'Failed to persist cashflow summary') }, { status: 500, headers: NO_CACHE_HEADERS });
       }
     }
@@ -201,6 +202,7 @@ export async function POST(request: Request) {
       report_ref: `CIC-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
     });
     if (brErr) {
+      await supabase.from('underwriting_applications').delete().eq('id', uwApp.id);
       return NextResponse.json({ success: false, message: sanitizeDbError(brErr, 'Failed to persist bureau report') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
@@ -216,6 +218,7 @@ export async function POST(request: Request) {
       rule_snapshot: breResult.scoreBreakdown
     });
     if (decErr) {
+      await supabase.from('underwriting_applications').delete().eq('id', uwApp.id);
       return NextResponse.json({ success: false, message: sanitizeDbError(decErr, 'Failed to persist BRE decision log') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 

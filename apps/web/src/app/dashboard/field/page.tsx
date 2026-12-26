@@ -136,6 +136,35 @@ export default function FieldOfficerPage() {
   const [hasUrlAccount, setHasUrlAccount] = useState(() => typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('account')));
   const [activeReceipt, setActiveReceipt] = useState<QueuedCollectionReceipt | null>(null);
   const [copiedReceiptText, setCopiedReceiptText] = useState<boolean>(false);
+  const [sendingPreVisitSms, setSendingPreVisitSms] = useState(false);
+  const [preVisitSmsRef, setPreVisitSmsRef] = useState('');
+
+  const handleSendPreVisitSms = async () => {
+    const matched = liveApplications.find((a) => a.accountNumber === collAccountNo.trim());
+    if (!matched?.id || sendingPreVisitSms) {
+      setFieldError('Select an active loan account above before dispatching Pre-Visit SMS Disclosure.');
+      return;
+    }
+    setSendingPreVisitSms(true);
+    setFieldError('');
+    try {
+      const res = await fetch('/api/collections/guardrails', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'ASSIGN_AND_NOTIFY', accountId: matched.id })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPreVisitSmsRef(data.preVisitSmsRef || 'SENT');
+      } else {
+        setFieldError(data.message || 'Failed to dispatch Pre-Visit SMS Disclosure.');
+      }
+    } catch {
+      setFieldError('Network error sending Pre-Visit SMS Disclosure.');
+    } finally {
+      setSendingPreVisitSms(false);
+    }
+  };
 
   const onboardingDraftValue = React.useMemo(() => ({
     fullName, phone, dob, gender, addressLine, pincode, state, aadhaarLast4, loanPurpose, principalAmount, tenureMonths, consentGranted
@@ -1031,12 +1060,23 @@ export default function FieldOfficerPage() {
                             setCollAccountNo(acc.accountNumber);
                             setCollBorrowerName(acc.borrowerName || acc.customerName || 'Rural Borrower');
                             if (acc.emiAmount) setCollAmount(Number(acc.emiAmount));
+                            setPreVisitSmsRef('');
                           }}
                           className="text-[11px] bg-sandstone-200 hover:bg-sandstone-300 text-forest-900 px-2 py-0.5 rounded-md font-mono border border-clay transition-all cursor-pointer"
                         >
                           {acc.accountNumber} ({acc.borrowerName || acc.customerName || 'Borrower'})
                         </button>
                       ))}
+                      {collAccountNo && (
+                        <button
+                          type="button"
+                          disabled={sendingPreVisitSms}
+                          onClick={handleSendPreVisitSms}
+                          className="text-[11px] bg-emerald-700 hover:bg-emerald-800 text-white px-2.5 py-0.5 rounded-md font-bold transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          {sendingPreVisitSms ? 'Sending...' : preVisitSmsRef ? `Pre-Visit SMS Sent (${preVisitSmsRef})` : 'Send Pre-Visit SMS (KA 2025)'}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

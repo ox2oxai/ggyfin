@@ -54,6 +54,7 @@ export default function ApprovalsPage() {
   const [bankAccInput, setBankAccInput] = useState('');
   const [bankIfscInput, setBankIfscInput] = useState('');
   const [isVerifyingPenny, setIsVerifyingPenny] = useState(false);
+  const [pennySuccessMsg, setPennySuccessMsg] = useState('');
 
   useEffect(() => {
     try {
@@ -133,12 +134,24 @@ export default function ApprovalsPage() {
   useEffect(() => {
     setBankAccInput(activeApp?.bankAccountNo || '');
     setBankIfscInput(activeApp?.bankIfsc || '');
+    setPennySuccessMsg('');
   }, [activeApp?.id, activeApp?.bankAccountNo, activeApp?.bankIfsc]);
 
   const handleVerifyPennyDrop = async () => {
     if (!activeApp?.customerUuid || isVerifyingPenny) return;
+    const cleanAcc = bankAccInput.trim();
+    const cleanIfsc = bankIfscInput.trim().toUpperCase();
+    if (!/^\d{9,18}$/.test(cleanAcc)) {
+      setErrorMessage('Borrower bank account number must be 9 to 18 digits.');
+      return;
+    }
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+      setErrorMessage('Enter a valid 11-character bank IFSC code (e.g. SBIN0002020).');
+      return;
+    }
     setIsVerifyingPenny(true);
     setErrorMessage('');
+    setPennySuccessMsg('');
     try {
       const res = await fetch('/api/accounts', {
         method: 'POST',
@@ -146,8 +159,8 @@ export default function ApprovalsPage() {
         body: JSON.stringify({
           action: 'VERIFY_PENNY_DROP',
           customerId: activeApp.customerUuid,
-          bankAccountNo: bankAccInput,
-          bankIfsc: bankIfscInput,
+          bankAccountNo: cleanAcc,
+          bankIfsc: cleanIfsc,
           pennyDropConfidence: 95,
           pennyDropStatus: 'VERIFIED_ACTIVE'
         })
@@ -156,6 +169,7 @@ export default function ApprovalsPage() {
       if (!data.success) {
         setErrorMessage(data.message || 'Penny-drop verification failed.');
       } else {
+        setPennySuccessMsg(`Penny-drop verified (${cleanIfsc}, 95% match). Ready to approve & disburse.`);
         await fetchPending();
       }
     } catch {
@@ -487,6 +501,9 @@ export default function ApprovalsPage() {
                         {isVerifyingPenny ? 'Verifying...' : 'Verify Penny-Drop'}
                       </button>
                     </div>
+                    {pennySuccessMsg && (
+                      <p className="text-[11px] font-bold text-emerald-700">{pennySuccessMsg}</p>
+                    )}
                   </div>
                 )}
 

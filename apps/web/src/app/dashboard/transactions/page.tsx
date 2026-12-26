@@ -80,18 +80,33 @@ export default function TransactionsPage() {
   const [suspenseItems, setSuspenseItems] = useState<any[]>([]);
   const [matchAccMap, setMatchAccMap] = useState<Record<string, string>>({});
   const [isLoadingSuspense, setIsLoadingSuspense] = useState(false);
+  const [resolvingSuspenseId, setResolvingSuspenseId] = useState<string | null>(null);
 
   const loadSuspenseQueue = async () => {
     setIsLoadingSuspense(true);
     try {
       const res = await fetch('/api/webhooks/bank?status=SUSPENSE_24H_SLA', { cache: 'no-store' });
       const data = await res.json();
-      if (data.success && Array.isArray(data.webhooks)) setSuspenseItems(data.webhooks);
-    } catch {}
-    finally { setIsLoadingSuspense(false); }
+      if (data.success && Array.isArray(data.webhooks)) {
+        setSuspenseItems(data.webhooks);
+      } else {
+        setToastMsg(data.message || 'Failed to load VA suspense queue.');
+      }
+    } catch {
+      setToastMsg('Network error loading VA suspense queue.');
+    } finally {
+      setIsLoadingSuspense(false);
+    }
   };
 
   const handleResolveSuspense = async (webhookId: string, resolution: 'MATCH_TO_LOAN' | 'REFUND_TO_REMITTER') => {
+    if (resolvingSuspenseId) return;
+    const targetAcc = (matchAccMap[webhookId] || '').trim();
+    if (resolution === 'MATCH_TO_LOAN' && !/^\d{10,18}$/.test(targetAcc)) {
+      setToastMsg('Enter a valid 16-digit Loan Account Number before matching.');
+      return;
+    }
+    setResolvingSuspenseId(webhookId);
     try {
       const res = await fetch('/api/webhooks/bank', {
         method: 'POST',
@@ -100,7 +115,7 @@ export default function TransactionsPage() {
           action: 'RESOLVE_SUSPENSE',
           webhookId,
           resolution,
-          accountNumber: matchAccMap[webhookId] || ''
+          accountNumber: targetAcc
         })
       });
       const data = await res.json();
@@ -112,6 +127,8 @@ export default function TransactionsPage() {
       }
     } catch {
       setToastMsg('Network error resolving suspense.');
+    } finally {
+      setResolvingSuspenseId(null);
     }
   };
 
@@ -1227,10 +1244,10 @@ export default function TransactionsPage() {
                       onChange={(e) => setMatchAccMap((prev) => ({ ...prev, [item.id]: e.target.value }))}
                       className="px-2.5 py-1.5 rounded-lg border border-clay text-xs font-mono"
                     />
-                    <button type="button" onClick={() => handleResolveSuspense(item.id, 'MATCH_TO_LOAN')} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-[11px] cursor-pointer">
-                      Match
+                    <button type="button" disabled={resolvingSuspenseId === item.id} onClick={() => handleResolveSuspense(item.id, 'MATCH_TO_LOAN')} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50">
+                      {resolvingSuspenseId === item.id ? 'Processing...' : 'Match'}
                     </button>
-                    <button type="button" onClick={() => handleResolveSuspense(item.id, 'REFUND_TO_REMITTER')} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-bold text-[11px] cursor-pointer">
+                    <button type="button" disabled={resolvingSuspenseId === item.id} onClick={() => handleResolveSuspense(item.id, 'REFUND_TO_REMITTER')} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50">
                       Refund
                     </button>
                   </div>
