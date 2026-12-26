@@ -12,6 +12,7 @@ import {
 } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 import { writeServerAuditLog, sanitizeDbError, fetchAllRows } from '../../../lib/api-utils';
+import { ComplianceEvaluator } from '../../../lib/compliance-evaluator';
 import { getProductPermissions, checkProductPermission } from '../../../lib/product-permissions';
 import { isValidKycDataUrl } from '../../../lib/kyc-capture';
 
@@ -869,21 +870,55 @@ export async function POST(request: Request) {
       }
 
       const isLoanAccount = targetAcc.account_type === 'LOAN';
-      let validatedLoan: { principal_amount: any; emi_amount: any; tenure_months: any } | null = null;
+      let validatedLoan: { principal_amount: any; emi_amount: any; tenure_months: any; interest_rate_percent?: any; loan_purpose?: any } | null = null;
       if (decision === 'APPROVED' && isLoanAccount) {
         const { data: loan } = await supabase
           .from('loan_details')
-          .select('principal_amount, emi_amount, tenure_months')
+          .select('principal_amount, emi_amount, tenure_months, interest_rate_percent, loan_purpose')
           .eq('account_id', accountId)
           .maybeSingle();
 
         const principalNum = Number(loan?.principal_amount || 0);
         const tenureNum = Number(loan?.tenure_months || 0);
-        if (!loan || !Number.isFinite(principalNum) || principalNum < 10000 || principalNum > 200000 || tenureNum < 1) {
+        if (!loan || !Number.isFinite(principalNum) || principalNum <= 0 || tenureNum < 1) {
           return NextResponse.json({
             success: false,
-            message: 'Loan Sanction Blocked: Loan principal must be between ₹10,000 and ₹2,00,000 with valid tenure before sanction.'
+            message: 'Loan Sanction Blocked: Loan principal and tenure must be positive before sanction.'
           }, { status: 422 });
+        }
+
+        const isSecuredLoan = String(targetAcc.scheme_code || '').toUpperCase().includes('GOLD') || String(loan.loan_purpose || '').toUpperCase().includes('GOLD');
+        const rateEval = await ComplianceEvaluator.evaluate(supabase, 'KA_INTEREST_CAP', {
+          entityType: 'ACCOUNT',
+          entityId: targetAcc.account_number,
+          roiPercent: Number(loan.interest_rate_percent || 14),
+          isSecured: isSecuredLoan
+        });
+        if (rateEval.blocked) {
+          return NextResponse.json({ success: false, message: rateEval.message }, { status: 422 });
+        }
+
+        const microEval = await ComplianceEvaluator.evaluate(supabase, 'KA_2025_MICROLOAN_GUARD', {
+          entityType: 'ACCOUNT',
+          entityId: targetAcc.account_number,
+          isSecured: isSecuredLoan,
+          hasCollateral: isSecuredLoan,
+          productCategory: loan.loan_purpose || 'MICRO_BUSINESS'
+        });
+        if (microEval.blocked) {
+          return NextResponse.json({ success: false, message: microEval.message }, { status: 422 });
+        }
+
+        if (isSecuredLoan) {
+          await ComplianceEvaluator.evaluate(supabase, 'RBI_GOLD_TIERED_LTV', {
+            entityType: 'ACCOUNT',
+            entityId: targetAcc.account_number,
+            principalAmount: principalNum,
+            totalMaturityInterest: Math.max(0, Number(loan.emi_amount || 0) * tenureNum - principalNum),
+            netWeightGrams: Math.max(1, Math.round(principalNum / 4500)),
+            itemCategory: 'ORNAMENT',
+            tenureMonths: tenureNum
+          });
         }
         validatedLoan = loan;
       }

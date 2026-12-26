@@ -16,4 +16,5 @@ export * from './gateway.dto.js';
 export * from './test-isolation.js';
 export * from './banking.dto.js';
 export * from './pagination.js';
+export * from './compliance.js';
 

@@ -5,6 +5,7 @@ import { parsePaginationParams, buildPaginationMeta } from '../../../lib/paginat
 import { NotificationEventType } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 import { NO_CACHE_HEADERS, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { ComplianceEvaluator } from '../../../lib/compliance-evaluator';
 
 export const dynamic = 'force-dynamic';
 
@@ -151,6 +152,15 @@ export async function POST(request: Request) {
     const paymentMode = (mode || 'UPI').toUpperCase();
     const validModes = ['UPI', 'CASH', 'NEFT_IMPS', 'BANK_TRANSFER'];
     const assignedMode = validModes.includes(paymentMode) ? paymentMode : 'UPI';
+    const cashEval = await ComplianceEvaluator.evaluate(supabase, 'SEC_269SS_269T_CASH_LIMIT', {
+      entityType: 'TRANSACTION',
+      entityId: accountNumber.trim(),
+      paymentMode: assignedMode,
+      amount: payAmt
+    });
+    if (cashEval.blocked) {
+      return NextResponse.json({ success: false, message: cashEval.message }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
     if (assignedMode === 'CASH' && payAmt > 200000) {
       return NextResponse.json({ success: false, message: 'Statutory Violation: Cash receipts cannot exceed ₹2,00,000 under Section 269ST.' }, { status: 400, headers: NO_CACHE_HEADERS });
     }

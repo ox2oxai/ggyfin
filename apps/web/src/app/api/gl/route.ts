@@ -15,7 +15,8 @@ const DEFAULT_COA = [
   { gl_code: '2002', gl_name: 'Recurring Deposits (RD) Liability', gl_category: 'LIABILITY' },
   { gl_code: '2003', gl_name: 'Pigmy Daily Deposits Liability', gl_category: 'LIABILITY' },
   { gl_code: '4001', gl_name: 'Loan Interest & Processing Fee Income', gl_category: 'INCOME' },
-  { gl_code: '5001', gl_name: 'Deposit Interest Expense (FD/RD/Pigmy)', gl_category: 'EXPENSE' }
+  { gl_code: '5001', gl_name: 'Deposit Interest Expense (FD/RD/Pigmy)', gl_category: 'EXPENSE' },
+  { gl_code: '5101', gl_name: 'Software & Cloud Operating Expense (NOF-Safe OPEX)', gl_category: 'EXPENSE' }
 ];
 
 export async function GET(request: Request) {
