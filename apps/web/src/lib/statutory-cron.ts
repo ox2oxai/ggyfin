@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { buildKarnatakaRegisterCsv, getIndianIsoDate } from '@nbfc/shared';
+import { fetchAllRows } from './api-utils';
 
 export interface StatutoryAlert {
   code: 'DC_RENEWAL_T75' | 'QUARTERLY_RETURN_DUE_10TH' | 'PAWN_DAY365_MATURED' | 'PAWN_DAY380_NOTICE_REQUIRED';
@@ -21,7 +22,8 @@ export async function runDailyStatutoryCron(supabase: SupabaseClient, asOfIso?: 
   let snapshotsCompiled = 0;
 
   // 1. District DC Renewal Alert (T - 75 Days)
-  const { data: branches } = await supabase.from('branch_licenses').select('*').eq('is_active', true);
+  const { data: branches, error: brErr } = await supabase.from('branch_licenses').select('*').eq('is_active', true);
+  if (brErr) throw new Error(`Statutory cron failed reading branch_licenses: ${brErr.message}`);
   for (const b of branches || []) {
     if (b.ka_2025_dc_valid_till) {
       const validDt = new Date(`${String(b.ka_2025_dc_valid_till).slice(0, 10)}T00:00:00Z`);
@@ -56,12 +58,17 @@ export async function runDailyStatutoryCron(supabase: SupabaseClient, asOfIso?: 
         .maybeSingle();
 
       if (!existingSnap) {
-        const { data: accs } = await supabase
-          .from('accounts')
-          .select('account_number, current_balance, status, customers(full_name), loan_details(principal_amount, interest_rate_percent)')
-          .eq('branch_code', b.branch_code)
-          .eq('account_type', 'LOAN')
-          .limit(500);
+        const { data: accs, error: accErr } = await fetchAllRows((rFrom, rTo) =>
+          supabase
+            .from('accounts')
+            .select('account_number, current_balance, status, customers(full_name), loan_details(principal_amount, interest_rate_percent)')
+            .eq('branch_code', b.branch_code)
+            .eq('account_type', 'LOAN')
+            .not('account_number', 'like', 'TEST_%')
+            .order('id', { ascending: true })
+            .range(rFrom, rTo)
+        );
+        if (accErr) throw new Error(`Statutory cron failed reading loans: ${accErr.message}`);
         const rows = (accs || []).map((a: any) => {
           const cust = Array.isArray(a.customers) ? a.customers[0] : a.customers;
           const loan = Array.isArray(a.loan_details) ? a.loan_details[0] : a.loan_details;
@@ -107,11 +114,15 @@ export async function runDailyStatutoryCron(supabase: SupabaseClient, asOfIso?: 
   }
 
   // 3. Pawn Redemption & Auction Guard (Day 365 & Day 380)
-  const { data: pledges } = await supabase
-    .from('ka_pawn_form_e_register')
-    .select('id, branch_code, pawn_ticket_form_f_no, date_of_pawn, statutory_redemption_due_date, notice_sent_date, status')
-    .in('status', ['PLEDGED', 'NOTICE_SENT'])
-    .limit(500);
+  const { data: pledges, error: pErr } = await fetchAllRows((rFrom, rTo) =>
+    supabase
+      .from('ka_pawn_form_e_register')
+      .select('id, branch_code, pawn_ticket_form_f_no, date_of_pawn, statutory_redemption_due_date, notice_sent_date, status')
+      .in('status', ['PLEDGED', 'NOTICE_SENT'])
+      .order('id', { ascending: true })
+      .range(rFrom, rTo)
+  );
+  if (pErr) throw new Error(`Statutory cron failed reading pawn register: ${pErr.message}`);
 
   for (const p of pledges || []) {
     const pawnDt = new Date(`${String(p.date_of_pawn).slice(0, 10)}T00:00:00Z`);

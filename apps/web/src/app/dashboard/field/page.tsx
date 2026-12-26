@@ -585,6 +585,11 @@ export default function FieldOfficerPage() {
 
         // For 5xx or server-side transient failures, enqueue offline with explicit error attached
         const queued = enqueueLoanApplication(payload, errorMsg);
+        if (queued.lastError?.startsWith('CRITICAL:')) {
+          setIsSubmitting(false);
+          setFieldNotice({ type: 'error', message: `Offline Storage Error: ${queued.lastError}` });
+          return;
+        }
         resetOnboardingForm();
         clearOnboardingDraft(); setSubmitSuccess(true);
         setIsSubmitting(false);
@@ -604,6 +609,11 @@ export default function FieldOfficerPage() {
       console.warn('Network error during application submission, saving offline:', err);
       const networkErrMsg = err?.message || 'Network disconnected';
       const queued = enqueueLoanApplication(payload, networkErrMsg);
+      if (queued.lastError?.startsWith('CRITICAL:')) {
+        setIsSubmitting(false);
+        setFieldNotice({ type: 'error', message: `Offline Storage Error: ${queued.lastError}` });
+        return;
+      }
       resetOnboardingForm();
       setIsSubmitting(false);
       clearOnboardingDraft(); setSubmitSuccess(true);
@@ -696,6 +706,11 @@ export default function FieldOfficerPage() {
 
         // For server 5xx or transient issue, enqueue offline with explicit error
         const receipt = enqueueCollectionReceipt(payload, errorMsg);
+        if (receipt.lastError?.startsWith('CRITICAL:')) {
+          setCollSubmitting(false);
+          setFieldError(`Offline Storage Error: ${receipt.lastError}`);
+          return;
+        }
         clearCollectionDraft(); setActiveReceipt(receipt);
         setCollSubmitting(false);
         setOfflineQueue(getOfflineQueue());
@@ -731,13 +746,18 @@ export default function FieldOfficerPage() {
       console.warn('Network error on collection, enqueuing offline:', err);
       const networkErrMsg = err?.message || 'Network disconnected';
       const receipt = enqueueCollectionReceipt(payload, networkErrMsg);
+      if (receipt.lastError?.startsWith('CRITICAL:')) {
+        setCollSubmitting(false);
+        setFieldError(`Offline Storage Error: ${receipt.lastError}`);
+        return;
+      }
       clearCollectionDraft(); setActiveReceipt(receipt);
       setCollSubmitting(false);
       setOfflineQueue(getOfflineQueue());
       setCollAmount(4607);
       setCollUtr('');
       setCollNotes('');
-      alert(`Network disconnected: ${networkErrMsg}.\nCollection receipt ${receipt.receiptNumber} safely saved in offline ledger.`);
+      setFieldError(`Network disconnected (${networkErrMsg}). Collection receipt ${receipt.receiptNumber} safely saved in offline ledger.`);
     }
   };
 
@@ -1707,7 +1727,7 @@ export default function FieldOfficerPage() {
 
             <div className="p-3 bg-sandstone-100 rounded-xl border border-clay">
               <div className="text-xs text-forest-900/85">Repayment Amount:</div>
-              <div className="text-2xl font-bold text-terracotta-600">₹{qrAmount.toLocaleString('en-IN')}</div>
+              <div className="text-2xl font-bold text-terracotta-600">₹{(collAmount || qrAmount).toLocaleString('en-IN')}</div>
               <div className="text-[11px] text-forest-900/80 mt-1">
                 Beneficiary: {instConfig.upiPayeeName || instConfig.organizationName || 'GGY Finance Ltd'}
               </div>

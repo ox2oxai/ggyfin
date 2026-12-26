@@ -233,6 +233,8 @@ export default function SuperAdminItDashboard() {
   const [auditPagination, setAuditPagination] = useState<PaginationMeta | null>(null);
   const staffAbortRef = useRef<AbortController | null>(null);
   const borrowerAbortRef = useRef<AbortController | null>(null);
+  const [isSavingMutation, setIsSavingMutation] = useState(false);
+  const mutationLockRef = useRef(false);
   const auditAbortRef = useRef<AbortController | null>(null);
   const [selectedBorrower, setSelectedBorrower] = useState<BorrowerRecord | null>(null);
   const [isPrescribeModalOpen, setIsPrescribeModalOpen] = useState(false);
@@ -617,7 +619,10 @@ export default function SuperAdminItDashboard() {
     const timer = setTimeout(() => {
       syncStaffDirectory();
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      staffAbortRef.current?.abort();
+    };
   }, [staffPage, searchQuery, roleFilter]);
 
   useEffect(() => {
@@ -626,14 +631,20 @@ export default function SuperAdminItDashboard() {
     const timer = setTimeout(() => {
       fetchBorrowers(borrowersPage);
     }, delay);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      borrowerAbortRef.current?.abort();
+    };
   }, [activeTab, borrowersPage, borrowerSearch]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       syncAudits(auditPage);
     }, 250);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      auditAbortRef.current?.abort();
+    };
   }, [auditPage, auditCategoryFilter, auditSearchQuery]);
 
   useEffect(() => {
@@ -942,6 +953,9 @@ export default function SuperAdminItDashboard() {
 
   // Operational Branch Handlers
   const handleSaveBranch = async (updatedBranch: BranchRecord) => {
+    if (mutationLockRef.current || isSavingMutation) return;
+    mutationLockRef.current = true;
+    setIsSavingMutation(true);
     try {
       const existing = branchesList.some(b => b.branchCode === updatedBranch.branchCode);
       const updatedList = existing
@@ -1014,6 +1028,9 @@ export default function SuperAdminItDashboard() {
 
   // Credit Schemes Handlers
   const handleSaveScheme = async (scheme: CreditScheme) => {
+    if (mutationLockRef.current || isSavingMutation) return;
+    mutationLockRef.current = true;
+    setIsSavingMutation(true);
     try {
       const exists = schemesList.some(s => s.schemeCode === scheme.schemeCode);
       const updatedList = exists
@@ -1036,12 +1053,19 @@ export default function SuperAdminItDashboard() {
       setEditingScheme(null);
     } catch {
       notifyError('Failed to save credit scheme. Please retry.');
+    } finally {
+      mutationLockRef.current = false;
+      setIsSavingMutation(false);
     }
   };
 
   const handleToggleSchemeStatus = async (schemeCode: string) => {
+    if (mutationLockRef.current || isSavingMutation) return;
     const scheme = schemesList.find(s => s.schemeCode === schemeCode);
     if (!scheme) return;
+    mutationLockRef.current = true;
+    setIsSavingMutation(true);
+    try {
 
     const nextState = !scheme.isActive;
     const updatedList = schemesList.map(s => s.schemeCode === schemeCode ? { ...s, isActive: nextState } : s);
@@ -1058,6 +1082,10 @@ export default function SuperAdminItDashboard() {
       details: `Credit scheme ${schemeCode} status set to ${nextState ? 'ACTIVE' : 'INACTIVE'}`
     });
     notifySuccess(`Credit scheme ${schemeCode} is now ${nextState ? 'Active' : 'Inactive'}.`);
+    } finally {
+      mutationLockRef.current = false;
+      setIsSavingMutation(false);
+    }
   };
 
   // Staff Management Actions
@@ -1237,7 +1265,7 @@ export default function SuperAdminItDashboard() {
 
   const handleSaveStaffEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingStaff) return;
+    if (!editingStaff || mutationLockRef.current || isSavingMutation) return;
 
     if (!isValidEmail(editEmail)) {
       notifyError('Please enter a valid official email address (e.g. name@ggyfinance.in).');
@@ -1254,6 +1282,9 @@ export default function SuperAdminItDashboard() {
       return;
     }
 
+    mutationLockRef.current = true;
+    setIsSavingMutation(true);
+    try {
     const updated = staffList.map((u) => {
       if (u.id === editingStaff.id) {
         return {
@@ -1302,6 +1333,10 @@ export default function SuperAdminItDashboard() {
     setIsEditModalOpen(false);
     setEditingStaff(null);
     notifySuccess(`Profile details for '${editingStaff.username}' updated.`);
+    } finally {
+      mutationLockRef.current = false;
+      setIsSavingMutation(false);
+    }
   };
 
   const nextStaffNumber = getNextStaffNumber(staffList, newBranch || '2020');
@@ -3024,7 +3059,11 @@ export default function SuperAdminItDashboard() {
 
           <div className="flex justify-end pt-2">
             <button
+              disabled={isSavingMutation}
               onClick={async () => {
+                if (mutationLockRef.current || isSavingMutation) return;
+                mutationLockRef.current = true;
+                setIsSavingMutation(true);
                 try {
                   const res = await fetch('/api/config/gateways', {
                     method: 'POST',
@@ -3055,11 +3094,14 @@ export default function SuperAdminItDashboard() {
                   notifySuccess('All gateway and webhook configuration parameters saved and synced across PWA.');
                 } catch (err: any) {
                   notifyError(err.message || 'Failed to save gateway configuration');
+                } finally {
+                  mutationLockRef.current = false;
+                  setIsSavingMutation(false);
                 }
               }}
-              className="py-3 px-8 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl shadow-md transition-all cursor-pointer"
+              className="py-3 px-8 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50"
             >
-              Save Technical Configurations
+              {isSavingMutation ? 'Saving...' : 'Save Technical Configurations'}
             </button>
           </div>
         </section>
@@ -3882,7 +3924,7 @@ export default function SuperAdminItDashboard() {
       {/* ======================================================== */}
       {isProvisionModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-6 shadow-2xl border border-slate-200 animate-in zoom-in-95">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 space-y-6 shadow-2xl border border-slate-200 animate-in zoom-in-95">
             <div className="flex justify-between items-center pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <UserPlus className="w-5 h-5 text-orange-600" />
@@ -4034,7 +4076,7 @@ export default function SuperAdminItDashboard() {
       {/* ======================================================== */}
       {isEditModalOpen && editingStaff && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-6 shadow-2xl border border-slate-200 animate-in zoom-in-95">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 space-y-6 shadow-2xl border border-slate-200 animate-in zoom-in-95">
             <div className="flex justify-between items-center pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Edit3 className="w-5 h-5 text-orange-600" />
@@ -4051,7 +4093,7 @@ export default function SuperAdminItDashboard() {
             </div>
 
             <form onSubmit={handleSaveStaffEdit} className="space-y-4 text-xs font-bold">
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 grid grid-cols-2 gap-2 text-xs">
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div>
                   <span className="text-[11px] text-slate-500 block uppercase">Staff ID</span>
                   <span className="font-mono font-bold text-slate-900">{editingStaff.staffNumber || '202010'}</span>
@@ -4127,9 +4169,10 @@ export default function SuperAdminItDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl shadow-md transition-all cursor-pointer"
+                  disabled={isSavingMutation}
+                  className="flex-1 py-3 bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
-                  Save Changes
+                  {isSavingMutation ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
             </form>
@@ -4142,7 +4185,7 @@ export default function SuperAdminItDashboard() {
       {/* ======================================================== */}
       {isSchemeModalOpen && editingScheme && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95">
             <div className="flex justify-between items-center pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Layers className="w-5 h-5 text-orange-600" />
@@ -4312,9 +4355,10 @@ export default function SuperAdminItDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold rounded-xl shadow-md transition-all cursor-pointer"
+                  disabled={isSavingMutation}
+                  className="flex-1 py-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
-                  Save Credit Scheme
+                  {isSavingMutation ? 'Saving...' : 'Save Credit Scheme'}
                 </button>
               </div>
             </form>
@@ -4327,7 +4371,7 @@ export default function SuperAdminItDashboard() {
       {/* ======================================================== */}
       {isBranchModalOpen && editingBranch && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95">
             <div className="flex justify-between items-center pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-orange-600" />
@@ -4459,9 +4503,10 @@ export default function SuperAdminItDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold rounded-xl shadow-md transition-all cursor-pointer"
+                  disabled={isSavingMutation}
+                  className="flex-1 py-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold rounded-xl shadow-md transition-all cursor-pointer disabled:opacity-50"
                 >
-                  Save Branch Location
+                  {isSavingMutation ? 'Saving...' : 'Save Branch Location'}
                 </button>
               </div>
             </form>
@@ -4474,7 +4519,7 @@ export default function SuperAdminItDashboard() {
       {/* ======================================================== */}
       {isPrescribeModalOpen && selectedBorrower && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95">
             <div className="flex justify-between items-center pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <BadgeCheck className="w-5 h-5 text-orange-600" />
@@ -4606,7 +4651,7 @@ export default function SuperAdminItDashboard() {
       {/* ======================================================== */}
       {isFacilitiesModalOpen && selectedBorrower && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95">
             <div className="flex justify-between items-center pb-2 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <CreditCard className="w-5 h-5 text-orange-600" />

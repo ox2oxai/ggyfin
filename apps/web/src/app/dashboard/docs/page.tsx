@@ -73,7 +73,8 @@ export default function TechnicalDocsPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch('/api/admin/docs', { cache: 'no-store' })
+    const ctrl = new AbortController();
+    fetch('/api/admin/docs', { cache: 'no-store', signal: ctrl.signal })
       .then((r) => r.json())
       .then((d) => {
         if (d.success && Array.isArray(d.docs)) {
@@ -82,7 +83,10 @@ export default function TechnicalDocsPage() {
           setErrorMsg(d.message || 'Unable to load documentation catalog');
         }
       })
-      .catch((e) => setErrorMsg(e?.message || 'Network error loading documentation catalog'));
+      .catch((e) => {
+        if (e?.name !== 'AbortError') setErrorMsg(e?.message || 'Network error loading documentation catalog');
+      });
+    return () => ctrl.abort();
   }, []);
 
   useEffect(() => {
@@ -95,9 +99,10 @@ export default function TechnicalDocsPage() {
       return;
     }
 
+    const ctrl = new AbortController();
     setLoadingDoc(true);
     setErrorMsg(null);
-    fetch(`/api/admin/docs?doc=${encodeURIComponent(selectedDocId)}`, { cache: 'no-store' })
+    fetch(`/api/admin/docs?doc=${encodeURIComponent(selectedDocId)}`, { cache: 'no-store', signal: ctrl.signal })
       .then((r) => r.json())
       .then((d) => {
         if (d.success && d.doc) {
@@ -108,8 +113,11 @@ export default function TechnicalDocsPage() {
           setErrorMsg(d.message || 'Unable to load document');
         }
       })
-      .catch((e) => setErrorMsg(e?.message || 'Network error loading document'))
+      .catch((e) => {
+        if (e?.name !== 'AbortError') setErrorMsg(e?.message || 'Network error loading document');
+      })
       .finally(() => setLoadingDoc(false));
+    return () => ctrl.abort();
   }, [activeTab, selectedDocId, catalog]);
 
   return (

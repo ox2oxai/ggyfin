@@ -115,7 +115,20 @@ export const AccountOpeningSchema = z.object({
   modeOfOperation: z.enum(ModeOfOperationValues).default('SELF'),
   openingDate: PastOrTodayDateSchema,
   legacyAccountNumber: z.string().trim().regex(LegacyAccountRegex, 'Legacy account number must be 6-16 digits').optional().or(z.literal('')),
+  loanPurpose: z.string().trim().min(2).max(100).optional(),
+  loanPrincipal: z.number().finite().positive().max(10000000).optional(),
+  interestRatePercent: z.number().finite().min(0.1).max(36).optional(),
+  tenureMonths: z.number().int().min(1).max(360).optional(),
   nominee: AccountNomineeSchema
+}).superRefine((val, ctx) => {
+  if (val.accountType === 'LOAN') {
+    if (!val.loanPrincipal || val.loanPrincipal <= 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['loanPrincipal'], message: 'Loan principal must be greater than zero' });
+    }
+    if (!val.tenureMonths || val.tenureMonths <= 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['tenureMonths'], message: 'Loan tenure (months) must be greater than zero' });
+    }
+  }
 });
 
 export type AccountOpeningInput = z.infer<typeof AccountOpeningSchema>;

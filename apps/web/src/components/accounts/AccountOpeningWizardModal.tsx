@@ -38,7 +38,17 @@ const STEPS = [
   '5. Review & Submit'
 ];
 
-const WIZARD_DRAFT_KEY = 'ggy_account_wizard_draft_v1';
+const getWizardDraftKey = () => {
+  if (typeof window === 'undefined') return 'ggy_account_wizard_draft_v1';
+  try {
+    const raw = localStorage.getItem('nbfc_user');
+    const parsed = raw ? JSON.parse(raw) : null;
+    const staff = parsed?.staffNumber || parsed?.username || 'anon';
+    return `ggy_account_wizard_draft_v1_${String(staff).replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  } catch {
+    return 'ggy_account_wizard_draft_v1';
+  }
+};
 
 const getInitialWizardForm = () => ({
   firstName: '',
@@ -111,7 +121,7 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
   useEffect(() => {
     if (!isOpen || typeof window === 'undefined') return;
     try {
-      const saved = localStorage.getItem(WIZARD_DRAFT_KEY);
+      const saved = localStorage.getItem(getWizardDraftKey());
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed && typeof parsed === 'object') {
@@ -125,14 +135,14 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
   useEffect(() => {
     if (!isOpen || typeof window === 'undefined') return;
     try {
-      localStorage.setItem(WIZARD_DRAFT_KEY, JSON.stringify(form));
+      localStorage.setItem(getWizardDraftKey(), JSON.stringify(form));
     } catch {}
   }, [form, isOpen]);
 
   const handleClearDraft = () => {
     if (typeof window !== 'undefined') {
       try {
-        localStorage.removeItem(WIZARD_DRAFT_KEY);
+        localStorage.removeItem(getWizardDraftKey());
       } catch {}
     }
     setForm(getInitialWizardForm());
@@ -140,6 +150,21 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
     setExistingCif(null);
     setErrorMsg('');
     setDraftRestored(false);
+  };
+
+  const lookupAbortRef = React.useRef<AbortController | null>(null);
+  const lookupLockRef = React.useRef(false);
+
+  const handleClose = () => {
+    lookupAbortRef.current?.abort();
+    lookupLockRef.current = false;
+    setLookupLoading(false);
+    setSubmitting(false);
+    submitLockRef.current = false;
+    setStep(0);
+    setErrorMsg('');
+    setExistingCif(null);
+    onClose();
   };
 
   if (!isOpen) return null;
@@ -153,9 +178,6 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
     if (m < 0 || (m === 0 && now.getUTCDate() < dob.getUTCDate())) age--;
     return age < 18;
   })();
-
-  const lookupAbortRef = React.useRef<AbortController | null>(null);
-  const lookupLockRef = React.useRef(false);
 
   const handleCifLookup = async () => {
     if (lookupLockRef.current) return;
@@ -364,7 +386,7 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
       }
       if (typeof window !== 'undefined') {
         try {
-          localStorage.removeItem(WIZARD_DRAFT_KEY);
+          localStorage.removeItem(getWizardDraftKey());
         } catch {}
       }
       setDraftRestored(false);
@@ -410,7 +432,7 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
             >
               Clear Draft
             </button>
-            <button onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200" aria-label="Close">
+            <button onClick={handleClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200" aria-label="Close">
               <X className="h-5 w-5" />
             </button>
           </div>
@@ -858,7 +880,7 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
                 <ShieldCheck className="h-5 w-5 text-emerald-600" />
                 <span>Ready for Checker Four-Eyes Approval</span>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div><span className="text-slate-500">Full Name:</span> <strong>{[normalizeTitleCase(form.firstName), normalizeTitleCase(form.middleName), normalizeTitleCase(form.lastName)].filter(Boolean).join(' ')}</strong></div>
                 <div><span className="text-slate-500">Mobile:</span> <strong>{form.mobileNumber}</strong></div>
                 <div><span className="text-slate-500">Account Type:</span> <strong>{form.accountType} ({form.schemeCode})</strong></div>

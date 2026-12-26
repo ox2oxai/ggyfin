@@ -8,7 +8,7 @@ import {
 } from '@nbfc/shared';
 import { getSupabaseAdminClient } from './supabase';
 import {
-  getGatewayConfigSync,
+  getServerGatewayConfig,
   isSmsConfigured,
   isWhatsAppConfigured,
   isWebhookConfigured,
@@ -81,7 +81,7 @@ export async function dispatchCoreBankingWebhook(
   payload: any,
   config?: GatewayConfig
 ): Promise<WebhookDispatchResult> {
-  const cfg = config || getGatewayConfigSync();
+  const cfg = config || (await getServerGatewayConfig(getSupabaseAdminClient()));
   if (!isWebhookConfigured(cfg)) {
     return { attempted: false, success: false, error: 'Webhooks are not configured' };
   }
@@ -148,7 +148,7 @@ export async function dispatchCoreBankingWebhook(
 export async function dispatchBorrowerNotification(
   opts: DispatchNotificationOptions
 ): Promise<DispatchedNotificationResult> {
-  const cfg = getGatewayConfigSync();
+  const cfg = await getServerGatewayConfig(getSupabaseAdminClient());
 
   const dltConfig = GGY_DLT_TEMPLATES[opts.eventType] || {
     entityId: cfg.sms.dltEntityId || '1101234567890123456',
@@ -262,11 +262,21 @@ export async function getBorrowerNotificationHistory(identifier: string): Promis
   try {
     const supabase = getSupabaseAdminClient();
     const cleanPhone = identifier.replace(/\D/g, '').slice(-10);
+    const safeId = identifier.replace(/[,()]/g, '').trim();
+    const orFilters = [
+      `entity_id.eq.${safeId}`,
+      `payload_after->>customerId.eq.${safeId}`,
+      `payload_after->>accountNumber.eq.${safeId}`
+    ];
+    if (cleanPhone) {
+      orFilters.push(`payload_after->>recipientPhone.eq.${cleanPhone}`);
+    }
 
     const { data, error } = await supabase
       .from('audit_logs')
       .select('id, action, entity_id, payload_after, created_at')
       .eq('action', 'NOTIFICATION_DISPATCHED')
+      .or(orFilters.join(','))
       .order('created_at', { ascending: false })
       .limit(30);
 

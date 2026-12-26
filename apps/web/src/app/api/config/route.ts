@@ -35,27 +35,54 @@ const DEFAULT_CONFIG = {
   enableRecurringDeposits: false
 };
 
-export async function GET() {
+export async function GET(request: Request) {
+  const isStaff = !requireStaffSession(request).errorResponse;
   try {
     const supabase = getSupabaseAdminClient();
-    const [{ data, error }, { data: seedLogs }, productPerms] = await Promise.all([
+    const [{ data, error }, { data: seedLogs, error: seedErr }, productPerms] = await Promise.all([
       supabase.from('institution_config').select('*').eq('id', 'PRIMARY_CONFIG').maybeSingle(),
-      supabase.from('audit_logs').select('payload_after').eq('action', 'CBS_NUMBERING_SEED_UPDATED').order('created_at', { ascending: false }).limit(1),
-      getProductPermissions(supabase)
+      isStaff
+        ? supabase.from('audit_logs').select('payload_after').eq('action', 'CBS_NUMBERING_SEED_UPDATED').order('created_at', { ascending: false }).limit(1)
+        : Promise.resolve({ data: null, error: null }),
+      isStaff ? getProductPermissions(supabase) : Promise.resolve({})
     ]);
+    if (seedErr) {
+      console.warn('[API /api/config] Seed log read error:', seedErr.message);
+    }
     const seedMeta = (seedLogs?.[0]?.payload_after && typeof seedLogs[0].payload_after === 'object' ? seedLogs[0].payload_after : {}) as any;
-    const seedFields = {
-      cbsBankCode: typeof seedMeta.cbsBankCode === 'string' && /^\d{4}$/.test(seedMeta.cbsBankCode) ? seedMeta.cbsBankCode : DEFAULT_CONFIG.cbsBankCode,
-      cbsSeedAccountSerial: Number.isFinite(Number(seedMeta.cbsSeedAccountSerial)) && Number(seedMeta.cbsSeedAccountSerial) >= 1 ? Math.floor(Number(seedMeta.cbsSeedAccountSerial)) : DEFAULT_CONFIG.cbsSeedAccountSerial,
-      cbsSeedCifSerial: Number.isFinite(Number(seedMeta.cbsSeedCifSerial)) && Number(seedMeta.cbsSeedCifSerial) >= 1 ? Math.floor(Number(seedMeta.cbsSeedCifSerial)) : DEFAULT_CONFIG.cbsSeedCifSerial,
-      ...productPerms
-    };
+    const seedFields = isStaff
+      ? {
+          cbsBankCode: typeof seedMeta.cbsBankCode === 'string' && /^\d{4}$/.test(seedMeta.cbsBankCode) ? seedMeta.cbsBankCode : DEFAULT_CONFIG.cbsBankCode,
+          cbsSeedAccountSerial: Number.isFinite(Number(seedMeta.cbsSeedAccountSerial)) && Number(seedMeta.cbsSeedAccountSerial) >= 1 ? Math.floor(Number(seedMeta.cbsSeedAccountSerial)) : DEFAULT_CONFIG.cbsSeedAccountSerial,
+          cbsSeedCifSerial: Number.isFinite(Number(seedMeta.cbsSeedCifSerial)) && Number(seedMeta.cbsSeedCifSerial) >= 1 ? Math.floor(Number(seedMeta.cbsSeedCifSerial)) : DEFAULT_CONFIG.cbsSeedCifSerial,
+          ...productPerms
+        }
+      : {};
 
     if (!error && !data) {
-      return NextResponse.json({ success: true, config: { ...DEFAULT_CONFIG, ...seedFields } }, { headers: NO_CACHE_HEADERS });
+      const publicDefaults = {
+        organizationName: DEFAULT_CONFIG.organizationName,
+        platformTagline: DEFAULT_CONFIG.platformTagline,
+        registrationNumber: DEFAULT_CONFIG.registrationNumber,
+        supportEmail: DEFAULT_CONFIG.supportEmail,
+        supportPhone: DEFAULT_CONFIG.supportPhone,
+        nodalOfficerName: DEFAULT_CONFIG.nodalOfficerName,
+        nodalOfficerContact: DEFAULT_CONFIG.nodalOfficerContact,
+        headOfficeAddress: DEFAULT_CONFIG.headOfficeAddress,
+        logoUrl: DEFAULT_CONFIG.logoUrl,
+        upiVpa: DEFAULT_CONFIG.upiVpa,
+        upiPayeeName: DEFAULT_CONFIG.upiPayeeName,
+        qrImageUrl: DEFAULT_CONFIG.qrImageUrl,
+        enablePublicQr: DEFAULT_CONFIG.enablePublicQr,
+        collectionInstructions: DEFAULT_CONFIG.collectionInstructions
+      };
+      return NextResponse.json(
+        { success: true, config: isStaff ? { ...DEFAULT_CONFIG, ...seedFields } : publicDefaults },
+        { headers: NO_CACHE_HEADERS }
+      );
     }
     if (!error && data) {
-      const config = {
+      const baseConfig = {
         organizationName: data.organization_name || DEFAULT_CONFIG.organizationName,
         platformTagline: data.platform_tagline || DEFAULT_CONFIG.platformTagline,
         registrationNumber: data.registration_number || DEFAULT_CONFIG.registrationNumber,
@@ -67,13 +94,18 @@ export async function GET() {
         logoUrl: data.logo_url || DEFAULT_CONFIG.logoUrl,
         upiVpa: data.upi_vpa || DEFAULT_CONFIG.upiVpa,
         upiPayeeName: data.upi_payee_name || DEFAULT_CONFIG.upiPayeeName,
-        upiMerchantCode: data.upi_merchant_code || DEFAULT_CONFIG.upiMerchantCode,
-        upiAccountNumber: data.upi_account_number || DEFAULT_CONFIG.upiAccountNumber,
         qrImageUrl: data.qr_image_url || DEFAULT_CONFIG.qrImageUrl,
         enablePublicQr: data.enable_public_qr ?? DEFAULT_CONFIG.enablePublicQr,
-        collectionInstructions: data.collection_instructions || DEFAULT_CONFIG.collectionInstructions,
-        ...seedFields
+        collectionInstructions: data.collection_instructions || DEFAULT_CONFIG.collectionInstructions
       };
+      const config = isStaff
+        ? {
+            ...baseConfig,
+            upiMerchantCode: data.upi_merchant_code || DEFAULT_CONFIG.upiMerchantCode,
+            upiAccountNumber: data.upi_account_number || DEFAULT_CONFIG.upiAccountNumber,
+            ...seedFields
+          }
+        : baseConfig;
       return NextResponse.json({ success: true, config }, { headers: NO_CACHE_HEADERS });
     }
   } catch (err) {
@@ -135,7 +167,7 @@ export async function POST(request: Request) {
     merged.cbsBankCode = cleanBankCode;
     merged.cbsSeedAccountSerial = cleanAccSeed;
     merged.cbsSeedCifSerial = cleanCifSeed;
-    await writeServerAuditLog(supabase, auth.session, request, {
+    const seedAuditRes = await writeServerAuditLog(supabase, auth.session, request, {
       category: 'INTENDED_ADMIN_UPDATE',
       action: 'CBS_NUMBERING_SEED_UPDATED',
       entityType: 'INSTITUTION_CONFIG',
@@ -143,6 +175,12 @@ export async function POST(request: Request) {
       payloadAfter: { cbsBankCode: cleanBankCode, cbsSeedAccountSerial: cleanAccSeed, cbsSeedCifSerial: cleanCifSeed },
       details: `CBS numbering seed updated (Bank: ${cleanBankCode}, AccSeed: ${cleanAccSeed}, CifSeed: ${cleanCifSeed})`
     });
+    if (!seedAuditRes.ok) {
+      return NextResponse.json(
+        { success: false, message: `Failed to persist CBS numbering seed: ${seedAuditRes.error}` },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
+    }
 
     const enableSavingsAccounts = merged.enableSavingsAccounts === true;
     const enableFixedDeposits = merged.enableFixedDeposits === true;
@@ -150,7 +188,7 @@ export async function POST(request: Request) {
     merged.enableSavingsAccounts = enableSavingsAccounts;
     merged.enableFixedDeposits = enableFixedDeposits;
     merged.enableRecurringDeposits = enableRecurringDeposits;
-    await writeServerAuditLog(supabase, auth.session, request, {
+    const permAuditRes = await writeServerAuditLog(supabase, auth.session, request, {
       category: 'INTENDED_ADMIN_UPDATE',
       action: 'PRODUCT_PERMISSIONS_UPDATED',
       entityType: 'INSTITUTION_CONFIG',
@@ -158,6 +196,12 @@ export async function POST(request: Request) {
       payloadAfter: { enableSavingsAccounts, enableFixedDeposits, enableRecurringDeposits },
       details: `Product permissions updated (Savings: ${enableSavingsAccounts}, FD: ${enableFixedDeposits}, RD: ${enableRecurringDeposits})`
     });
+    if (!permAuditRes.ok) {
+      return NextResponse.json(
+        { success: false, message: `Failed to persist product permissions: ${permAuditRes.error}` },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
+    }
     return NextResponse.json(
       { success: true, message: 'Configuration saved directly to Supabase', config: merged },
       { headers: NO_CACHE_HEADERS }

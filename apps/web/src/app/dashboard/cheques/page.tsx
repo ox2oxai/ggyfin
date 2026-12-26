@@ -113,6 +113,7 @@ export default function ChequesPage() {
 
   useEffect(() => {
     fetchRegister(chequePage);
+    return () => abortRef.current?.abort();
   }, [statusFilter, chequePage]);
 
   const handleIssueCheque = async (e: React.FormEvent) => {
@@ -377,7 +378,7 @@ export default function ChequesPage() {
       {/* Issue Cheque Modal */}
       {showIssueModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <form onSubmit={handleIssueCheque} className="w-full max-w-lg space-y-4 rounded-3xl border border-clay bg-white p-6 shadow-2xl">
+          <form onSubmit={handleIssueCheque} className="w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-4 rounded-3xl border border-clay bg-white p-6 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-forest-900">Issue New Cheque</h3>
               <button type="button" onClick={() => { setShowIssueModal(false); setModalError(''); }}><X className="h-5 w-5" /></button>
@@ -401,7 +402,7 @@ export default function ChequesPage() {
                 </select>
               </div>
             )}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold">Cheque No (5-6 digits)*</label>
                 <input
@@ -434,7 +435,7 @@ export default function ChequesPage() {
                 className="mt-1 w-full rounded-xl border border-clay px-3 py-2 text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold">Amount (₹)*</label>
                 <input
@@ -456,7 +457,7 @@ export default function ChequesPage() {
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold">Cheque Type*</label>
                 <select
@@ -491,7 +492,7 @@ export default function ChequesPage() {
       {/* Cheque Book Modal */}
       {showBookModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <form onSubmit={handleCreateBook} className="w-full max-w-md space-y-4 rounded-3xl border border-clay bg-white p-6 shadow-2xl">
+          <form onSubmit={handleCreateBook} className="w-full max-w-md max-h-[90vh] overflow-y-auto space-y-4 rounded-3xl border border-clay bg-white p-6 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-forest-900">Register Bank Cheque Book</h3>
               <button type="button" onClick={() => { setBookForm(defaultBookForm); clearBookDraft(); }} className="rounded-xl border border-clay px-3.5 py-2 text-xs font-bold">Clear</button>
@@ -502,7 +503,7 @@ export default function ChequesPage() {
             <input type="text" required placeholder="Bank Name" value={bookForm.bankName} onChange={(e) => setBookForm({ ...bookForm, bankName: e.target.value })} className="w-full rounded-xl border border-clay px-3 py-2 text-sm" />
             <input type="text" required placeholder="Bank Account Number" value={bookForm.bankAccountNumber} onChange={(e) => setBookForm({ ...bookForm, bankAccountNumber: e.target.value })} className="w-full rounded-xl border border-clay px-3 py-2 text-sm" />
             <input type="text" required placeholder="IFSC Code (e.g. SBIN0001234)" value={bookForm.ifscCode} onChange={(e) => setBookForm({ ...bookForm, ifscCode: e.target.value.toUpperCase() })} className="w-full rounded-xl border border-clay px-3 py-2 text-sm uppercase" />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input type="text" required placeholder="Start Leaf (00001)" value={bookForm.startLeafNo} onChange={(e) => setBookForm({ ...bookForm, startLeafNo: sanitizeChequeNumber(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 font-mono text-sm" />
               <input type="text" required placeholder="End Leaf (00100)" value={bookForm.endLeafNo} onChange={(e) => setBookForm({ ...bookForm, endLeafNo: sanitizeChequeNumber(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 font-mono text-sm" />
             </div>

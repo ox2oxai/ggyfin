@@ -4,6 +4,7 @@ import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { roundInr } from '@nbfc/shared';
 import { fetchAllRows, writeServerAuditLog, sanitizeDbError, NO_CACHE_HEADERS } from '../../../lib/api-utils';
+import { postBalancedGlBatch } from '../../../lib/gl-poster';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,7 +62,8 @@ export async function GET(request: Request) {
       trialBalance: {
         totalDebits,
         totalCredits,
-        isBalanced: Math.abs(totalDebits - totalCredits) < 0.01
+        isBalanced: Math.abs(totalDebits - totalCredits) < 0.01,
+        truncated: Boolean(sumsResult.truncated)
       }
     });
   } catch (err: any) {
@@ -114,17 +116,49 @@ export async function POST(request: Request) {
         );
       }
 
+      const glIds = Array.from(new Set(legs.map((l) => l.glAccountId)));
+      const { data: glAccountRows, error: glLookupErr } = await supabase
+        .from('gl_accounts')
+        .select('id, gl_code')
+        .in('id', glIds);
+      if (glLookupErr) {
+        return NextResponse.json({ success: false, message: sanitizeDbError(glLookupErr, 'GL account lookup failed') }, { status: 500 });
+      }
+      const idToCode = new Map<string, string>((glAccountRows || []).map((r: any) => [r.id, r.gl_code]));
+      if (glIds.some((id) => !idToCode.has(id))) {
+        return NextResponse.json({ success: false, message: 'One or more GL account IDs do not exist.' }, { status: 400 });
+      }
+
+      const batchRes = await postBalancedGlBatch(supabase, {
+        sourceModule: String(body.sourceModule || 'MANUAL_JOURNAL'),
+        sourceEntityId: String(body.sourceEntityId || body.transactionId || 'MANUAL'),
+        narration: legs[0]?.narration || 'CBS Manual Journal Entry',
+        postedByUserId: auth.session.userId || null,
+        isOpexSoftware: Boolean(body.isOpexSoftware),
+        legs: legs.map((l) => ({
+          glCode: idToCode.get(l.glAccountId)!,
+          entryType: l.entryType,
+          amount: Number(l.amount),
+          narration: l.narration || 'CBS Journal Entry'
+        }))
+      });
+      if (!batchRes.ok) {
+        return NextResponse.json({ success: false, message: batchRes.error || 'Failed to post GL batch' }, { status: 400 });
+      }
+
       const rows = legs.map((l) => ({
         transaction_id: body.transactionId || null,
         gl_account_id: l.glAccountId,
         entry_type: l.entryType,
         amount: Number(l.amount),
-        narration: l.narration || 'CBS Journal Entry'
+        narration: l.narration || `CBS Journal Entry (${batchRes.batchRef})`,
+        posted_by_user_id: auth.session.userId || null
       }));
 
       const { data, error } = await supabase.from('gl_journal_entries').insert(rows).select();
       if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'GL operation failed') }, { status: 500 });
 
+      const appliedAdjustments: Array<{ glAccountId: string; delta: number }> = [];
       for (const leg of legs) {
         const amt = Number(leg.amount);
         let applied = false;
@@ -135,9 +169,19 @@ export async function POST(request: Request) {
           const delta = isDebitNormal ? (leg.entryType === 'DEBIT' ? amt : -amt) : (leg.entryType === 'CREDIT' ? amt : -amt);
           const nextBal = roundInr(Number(glAcc.current_balance || 0) + delta);
           const { data: updatedGl } = await supabase.from('gl_accounts').update({ current_balance: nextBal }).eq('id', leg.glAccountId).eq('current_balance', glAcc.current_balance).select('id').maybeSingle();
-          if (updatedGl) { applied = true; break; }
+          if (updatedGl) {
+            applied = true;
+            appliedAdjustments.push({ glAccountId: leg.glAccountId, delta });
+            break;
+          }
         }
         if (!applied) {
+          for (const adj of appliedAdjustments) {
+            const { data: curGl } = await supabase.from('gl_accounts').select('current_balance').eq('id', adj.glAccountId).single();
+            if (curGl) {
+              await supabase.from('gl_accounts').update({ current_balance: roundInr(Number(curGl.current_balance || 0) - adj.delta) }).eq('id', adj.glAccountId);
+            }
+          }
           const insertedIds = (data || []).map((r: any) => r.id).filter(Boolean);
           if (insertedIds.length > 0) await supabase.from('gl_journal_entries').delete().in('id', insertedIds);
           return NextResponse.json({ success: false, message: 'Concurrent GL account balance update conflict; journal entry rolled back.' }, { status: 409, headers: NO_CACHE_HEADERS });

@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
-import { NO_CACHE_HEADERS, writeServerAuditLog } from '../../../../lib/api-utils';
+import { NO_CACHE_HEADERS, fetchAllRows, sanitizeDbError, writeServerAuditLog } from '../../../../lib/api-utils';
 import { runDailyStatutoryCron } from '../../../../lib/statutory-cron';
 import {
   buildKaMlForm6And7Csv,
@@ -13,6 +14,23 @@ import {
   renderKarnatakaKfsHtml,
   validatePawnAuctionEligibility
 } from '@nbfc/shared';
+
+const UuidSchema = z.string().uuid();
+const IsoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
+
+const RunStatutoryCronSchema = z.object({
+  asOfDate: IsoDateSchema.optional()
+});
+
+const RecordFormGAuctionSchema = z.object({
+  formEId: z.string().uuid('Invalid Form-E pledge ID'),
+  auctionDate: IsoDateSchema,
+  buyerName: z.string().trim().min(2, 'Buyer name is required').max(120),
+  buyerAddress: z.string().trim().min(5, 'Buyer address is required').max(400),
+  grossSaleProceedsInr: z.coerce.number().finite().positive('Gross sale proceeds must be positive'),
+  principalPlusInterestDueInr: z.coerce.number().finite().min(0, 'Principal + interest due must be >= 0'),
+  auctionExpensesInr: z.coerce.number().finite().min(0).default(0)
+});
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +43,10 @@ export async function GET(request: Request) {
     const action = searchParams.get('action') || 'STATUS';
 
     if (action === 'EXPORT_FORM_6_7') {
-      const { data: rows } = await supabase.from('vw_ka_ml_form5_debtor_ledger').select('*').limit(500);
+      const { data: rows, error } = await fetchAllRows((rFrom, rTo) =>
+        supabase.from('vw_ka_ml_form6_7_annual_summary').select('*').order('account_number', { ascending: true }).range(rFrom, rTo)
+      );
+      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to export Forms 6 & 7') }, { status: 500, headers: NO_CACHE_HEADERS });
       const csv = buildKaMlForm6And7Csv(rows || []);
       return new NextResponse(csv, {
         status: 200,
@@ -34,7 +55,10 @@ export async function GET(request: Request) {
     }
 
     if (action === 'EXPORT_FORM_10_12') {
-      const { data: rows } = await supabase.from('vw_ka_ml_form5_debtor_ledger').select('*').limit(500);
+      const { data: rows, error } = await fetchAllRows((rFrom, rTo) =>
+        supabase.from('vw_ka_ml_form5_debtor_ledger').select('*').order('posted_at', { ascending: true }).range(rFrom, rTo)
+      );
+      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to export Forms 10-12') }, { status: 500, headers: NO_CACHE_HEADERS });
       const csv = buildKaMlForm10To12Csv(rows || []);
       return new NextResponse(csv, {
         status: 200,
@@ -44,15 +68,20 @@ export async function GET(request: Request) {
 
     if (action === 'RENDER_KFS') {
       const accountId = searchParams.get('accountId') || '';
-      const { data: acc } = await supabase
+      if (!UuidSchema.safeParse(accountId).success) {
+        return NextResponse.json({ success: false, message: 'Valid accountId UUID is required' }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
+      const { data: acc, error: accErr } = await supabase
         .from('accounts')
         .select('id, account_number, branch_code, customers(full_name), loan_details(*)')
         .eq('id', accountId)
         .maybeSingle();
-      if (!acc) return NextResponse.json({ success: false, message: 'Loan account not found' }, { status: 404 });
+      if (accErr) return NextResponse.json({ success: false, message: sanitizeDbError(accErr, 'Failed to load loan account') }, { status: 500, headers: NO_CACHE_HEADERS });
+      if (!acc) return NextResponse.json({ success: false, message: 'Loan account not found' }, { status: 404, headers: NO_CACHE_HEADERS });
       const cust = Array.isArray(acc.customers) ? acc.customers[0] : acc.customers;
       const loan = Array.isArray(acc.loan_details) ? acc.loan_details[0] : acc.loan_details;
-      const { data: br } = await supabase.from('branch_licenses').select('*').eq('branch_code', acc.branch_code || '2020').maybeSingle();
+      const { data: br, error: brErr } = await supabase.from('branch_licenses').select('*').eq('branch_code', acc.branch_code || '2020').maybeSingle();
+      if (brErr) return NextResponse.json({ success: false, message: sanitizeDbError(brErr, 'Failed to load branch license') }, { status: 500, headers: NO_CACHE_HEADERS });
 
       const principal = Number(loan?.principal_amount || 0);
       const roi = Number(loan?.interest_rate_percent || 14);
@@ -91,9 +120,14 @@ export async function GET(request: Request) {
 
     if (action === 'RENDER_FORM_F') {
       const formEId = searchParams.get('formEId') || '';
-      const { data: p } = await supabase.from('ka_pawn_form_e_register').select('*').eq('id', formEId).maybeSingle();
-      if (!p) return NextResponse.json({ success: false, message: 'Form-E pledge not found' }, { status: 404 });
-      const { data: br } = await supabase.from('branch_licenses').select('*').eq('branch_code', p.branch_code || '2020').maybeSingle();
+      if (!UuidSchema.safeParse(formEId).success) {
+        return NextResponse.json({ success: false, message: 'Valid formEId UUID is required' }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
+      const { data: p, error: pErr } = await supabase.from('ka_pawn_form_e_register').select('*').eq('id', formEId).maybeSingle();
+      if (pErr) return NextResponse.json({ success: false, message: sanitizeDbError(pErr, 'Failed to load Form-E pledge') }, { status: 500, headers: NO_CACHE_HEADERS });
+      if (!p) return NextResponse.json({ success: false, message: 'Form-E pledge not found' }, { status: 404, headers: NO_CACHE_HEADERS });
+      const { data: br, error: brErr } = await supabase.from('branch_licenses').select('*').eq('branch_code', p.branch_code || '2020').maybeSingle();
+      if (brErr) return NextResponse.json({ success: false, message: sanitizeDbError(brErr, 'Failed to load branch license') }, { status: 500, headers: NO_CACHE_HEADERS });
       const html = renderFormFPawnTicketHtml({
         organizationName: 'GGY Finance Ltd',
         branch: {
@@ -117,9 +151,9 @@ export async function GET(request: Request) {
         pawnerAddress: p.pawner_address,
         articleDescEn: p.article_desc_en,
         articleDescKn: p.article_desc_kn,
-        caratage: 22,
+        caratage: Number(p.caratage ?? 22),
         grossWeightGrams: Number(p.gross_weight_grams),
-        stoneWeightGrams: Math.max(0, Number(p.gross_weight_grams) - Number(p.net_weight_grams)),
+        stoneWeightGrams: Number(p.stone_weight_grams ?? Math.max(0, Number(p.gross_weight_grams) - Number(p.net_weight_grams))),
         netWeightGrams: Number(p.net_weight_grams),
         appraisedValueInr: Number(p.appraised_value_inr),
         principalAdvancedInr: Number(p.principal_advanced_inr),
@@ -130,10 +164,13 @@ export async function GET(request: Request) {
     }
 
     const cronPreview = await runDailyStatutoryCron(supabase);
-    const [{ data: licenses }, { data: snapshots }] = await Promise.all([
+    const [{ data: licenses, error: licErr }, { data: snapshots, error: snapErr }] = await Promise.all([
       supabase.from('branch_licenses').select('*').order('branch_code', { ascending: true }),
       supabase.from('ka_statutory_filing_snapshots').select('*').order('due_date', { ascending: false }).limit(20)
     ]);
+    if (licErr || snapErr) {
+      return NextResponse.json({ success: false, message: sanitizeDbError(licErr || snapErr, 'Failed to load statutory metadata') }, { status: 500, headers: NO_CACHE_HEADERS });
+    }
 
     return NextResponse.json({
       success: true,
@@ -156,18 +193,27 @@ export async function POST(request: Request) {
     const action = String(body.action || '');
 
     if (action === 'RUN_STATUTORY_CRON') {
-      const result = await runDailyStatutoryCron(supabase, body.asOfDate);
+      const parsed = RunStatutoryCronSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid asOfDate' }, { status: 400 });
+      }
+      const result = await runDailyStatutoryCron(supabase, parsed.data.asOfDate);
       return NextResponse.json({ success: true, ...result });
     }
 
     if (action === 'RECORD_FORM_G_AUCTION') {
-      const { formEId, auctionDate, buyerName, buyerAddress, grossSaleProceedsInr, principalPlusInterestDueInr, auctionExpensesInr } = body;
-      const { data: pledge } = await supabase.from('ka_pawn_form_e_register').select('*').eq('id', formEId).maybeSingle();
+      const parsed = RecordFormGAuctionSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid Form-G auction payload' }, { status: 400 });
+      }
+      const { formEId, auctionDate, buyerName, buyerAddress, grossSaleProceedsInr, principalPlusInterestDueInr, auctionExpensesInr } = parsed.data;
+      const { data: pledge, error: pErr } = await supabase.from('ka_pawn_form_e_register').select('*').eq('id', formEId).maybeSingle();
+      if (pErr) return NextResponse.json({ success: false, message: sanitizeDbError(pErr, 'Failed to read Form-E pledge') }, { status: 500 });
       if (!pledge) return NextResponse.json({ success: false, message: 'Form-E pledge not found' }, { status: 404 });
 
       const guard = validatePawnAuctionEligibility({
         statutoryRedemptionDueDate: String(pledge.statutory_redemption_due_date),
-        auctionDate: String(auctionDate),
+        auctionDate,
         noticeSentDate: pledge.notice_sent_date,
         status: pledge.status
       });
@@ -176,12 +222,12 @@ export async function POST(request: Request) {
       }
 
       const { surplusPayableToPawnerInr } = calculatePawnSurplus({
-        grossSaleProceedsInr: Number(grossSaleProceedsInr),
-        principalPlusInterestDueInr: Number(principalPlusInterestDueInr),
-        auctionExpensesInr: Number(auctionExpensesInr || 0)
+        grossSaleProceedsInr,
+        principalPlusInterestDueInr,
+        auctionExpensesInr
       });
 
-      const claimDt = new Date(`${String(auctionDate).slice(0, 10)}T00:00:00Z`);
+      const claimDt = new Date(`${auctionDate}T00:00:00Z`);
       claimDt.setUTCFullYear(claimDt.getUTCFullYear() + 3);
 
       const { data: saleRow, error: sErr } = await supabase
@@ -194,14 +240,15 @@ export async function POST(request: Request) {
           buyer_address: buyerAddress,
           gross_sale_proceeds_inr: grossSaleProceedsInr,
           principal_plus_interest_due_inr: principalPlusInterestDueInr,
-          auction_expenses_inr: auctionExpensesInr || 0,
+          auction_expenses_inr: auctionExpensesInr,
           surplus_claim_deadline: claimDt.toISOString().slice(0, 10)
         })
         .select()
         .single();
-      if (sErr) return NextResponse.json({ success: false, message: sErr.message }, { status: 500 });
+      if (sErr) return NextResponse.json({ success: false, message: sanitizeDbError(sErr, 'Failed to record Form-G auction') }, { status: 500 });
 
-      await supabase.from('ka_pawn_form_e_register').update({ status: 'AUCTIONED' }).eq('id', formEId);
+      const { error: uErr } = await supabase.from('ka_pawn_form_e_register').update({ status: 'AUCTIONED' }).eq('id', formEId);
+      if (uErr) return NextResponse.json({ success: false, message: sanitizeDbError(uErr, 'Auction recorded but failed to mark Form-E status AUCTIONED') }, { status: 500 });
       await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
         action: 'KA_PAWN_FORM_G_AUCTIONED',

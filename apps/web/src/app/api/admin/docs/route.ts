@@ -67,6 +67,13 @@ const ALLOWLISTED_DOCS: DocEntry[] = [
     mimeType: 'application/pdf',
     filename: 'GGY_Account_Lifecycle_DFD_and_Usability_Plan.pdf',
     isBinary: true
+  },
+  {
+    id: 'nof-blueprint',
+    title: '36-Month Financial Model & RBI NOF Blueprint',
+    description: 'Equity tranches, break-even AUM under KA 14-16% caps, and RBI Section 45-IA ₹10 Cr NOF protection.',
+    mimeType: 'text/markdown; charset=utf-8',
+    filename: 'NBFC_FINANCIAL_MODEL_AND_NOF_BLUEPRINT.md'
   }
 ];
 

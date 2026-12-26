@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
+import { writeServerAuditLog } from '../../../../lib/api-utils';
 import { DEFAULT_GATEWAY_CONFIG, GatewayConfig } from '../../../../lib/gateway-config';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +27,15 @@ export async function GET(request: Request) {
       .order('created_at', { ascending: false })
       .limit(1);
 
-    if (!error && logs && logs.length > 0 && logs[0].payload_after) {
+    if (error) {
+      console.error('[API /api/config/gateways] Database read error:', error);
+      return NextResponse.json(
+        { success: false, message: `Database error loading gateways: ${error.message}` },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (logs && logs.length > 0 && logs[0].payload_after) {
       const savedConfig = logs[0].payload_after as GatewayConfig;
       const merged: GatewayConfig = {
         email: { ...DEFAULT_GATEWAY_CONFIG.email, ...(savedConfig.email || {}) },
@@ -37,8 +46,12 @@ export async function GET(request: Request) {
       };
       return NextResponse.json({ success: true, config: merged }, { headers: NO_CACHE_HEADERS });
     }
-  } catch (err) {
-    console.warn('[API /api/config/gateways] Failed to load config from database:', err);
+  } catch (err: any) {
+    console.error('[API /api/config/gateways] Failed to load config from database:', err);
+    return NextResponse.json(
+      { success: false, message: `Failed to load gateway config: ${err?.message || 'Unknown error'}` },
+      { status: 500, headers: NO_CACHE_HEADERS }
+    );
   }
 
   return NextResponse.json({ success: true, config: DEFAULT_GATEWAY_CONFIG }, { headers: NO_CACHE_HEADERS });
@@ -68,35 +81,21 @@ export async function POST(request: Request) {
 
     const supabase = getSupabaseAdminClient();
 
-    // Persist immutable audit record in Supabase
-    try {
-      const { error: insertError } = await supabase.from('audit_logs').insert({
-        category: 'INTENDED_ADMIN_UPDATE',
-        action: 'GATEWAY_CONFIG_UPDATED',
-        entity_type: 'SYSTEM_GATEWAYS',
-        entity_id: 'GATEWAY_CONFIG',
-        ip_address: '127.0.0.1',
-        payload_after: {
-          ...merged,
-          actorStaffNumber: '202010',
-          actorUsername: 'it_superadmin',
-          actorRole: 'SUPER_ADMIN_IT',
-          target: 'SYSTEM_GATEWAYS',
-          details: 'Technical gateway and webhook configuration parameters updated by IT Super Admin'
-        }
-      });
+    const auditRes = await writeServerAuditLog(supabase, auth.session, request, {
+      category: 'INTENDED_ADMIN_UPDATE',
+      action: 'GATEWAY_CONFIG_UPDATED',
+      entityType: 'SYSTEM_GATEWAYS',
+      entityId: 'GATEWAY_CONFIG',
+      payloadAfter: {
+        ...merged,
+        target: 'SYSTEM_GATEWAYS'
+      },
+      details: `Technical gateway and webhook configuration parameters updated by ${auth.session.staffNumber}`
+    });
 
-      if (insertError) {
-        console.error('[API /api/config/gateways] Database persistence error:', insertError);
-        return NextResponse.json(
-          { success: false, message: `Database error persisting gateways: ${insertError.message}` },
-          { status: 500, headers: NO_CACHE_HEADERS }
-        );
-      }
-    } catch (dbErr: any) {
-      console.error('[API /api/config/gateways] Database persistence exception:', dbErr);
+    if (!auditRes.ok) {
       return NextResponse.json(
-        { success: false, message: `Database connection error: ${dbErr?.message || dbErr}` },
+        { success: false, message: `Database error persisting gateways: ${auditRes.error}` },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }

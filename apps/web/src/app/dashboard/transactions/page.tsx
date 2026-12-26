@@ -113,13 +113,16 @@ export default function TransactionsPage() {
           target: data.summary.batchRef,
           details: `Monthly NPCI e-NACH clearing batch ${data.summary.batchRef} executed. Cleared ${data.summary.processedCount} accounts totaling ₹${data.summary.totalDebited.toLocaleString('en-IN')}`
         });
+        setErrorMsg('');
         setToastMsg(`NPCI e-NACH Clearing Run Succeeded! Cleared ₹${data.summary.totalDebited.toLocaleString('en-IN')} across ${data.summary.processedCount} accounts.`);
       } else {
-        setToastMsg(data.message || 'NACH batch clearing failed.');
+        setToastMsg('');
+        setErrorMsg(data.message || 'NACH batch clearing failed.');
       }
     } catch (err) {
       console.error('Failed to run NACH batch:', err);
-      setToastMsg('Network error executing NACH batch clearing.');
+      setToastMsg('');
+      setErrorMsg('Network error executing NACH batch clearing.');
     } finally {
       setIsRunningNach(false);
     }
@@ -174,13 +177,16 @@ export default function TransactionsPage() {
   }, [txnPage, searchTerm]);
 
   React.useEffect(() => {
+    let mounted = true;
     const handleGatewayUpdate = () => {
       setGatewayConfig(getGatewayConfigSync());
     };
     window.addEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
     window.addEventListener('storage', handleGatewayUpdate);
-    getGatewayConfigAsync().then(setGatewayConfig).catch(() => {});
+    getGatewayConfigAsync().then((cfg) => { if (mounted) setGatewayConfig(cfg); }).catch(() => {});
     return () => {
+      mounted = false;
+      txnAbortRef.current?.abort();
       window.removeEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
       window.removeEventListener('storage', handleGatewayUpdate);
     };
@@ -313,18 +319,19 @@ export default function TransactionsPage() {
     e.preventDefault();
     if (isSubmittingTxn) return;
     if (!upiForm.accountNumber || !upiForm.borrowerName) {
-      setToastMsg('Please specify a valid borrower account and name.');
-      setTimeout(() => setToastMsg(''), 4000);
+      setToastMsg('');
+      setErrorMsg('Please specify a valid borrower account and name.');
       return;
     }
 
     const upiAmount = Number(upiForm.amount);
     if (isNaN(upiAmount) || upiAmount <= 0 || upiAmount > 100000) {
-      setToastMsg('UPI repayment amount must be a positive number up to ₹1,00,000.');
-      setTimeout(() => setToastMsg(''), 4000);
+      setToastMsg('');
+      setErrorMsg('UPI repayment amount must be a positive number up to ₹1,00,000.');
       return;
     }
 
+    setErrorMsg('');
     setIsSubmittingTxn(true);
     try {
       const res = await fetch('/api/transactions', {
@@ -357,11 +364,13 @@ export default function TransactionsPage() {
         });
         setTimeout(() => setToastMsg(''), 5000);
       } else {
-        setToastMsg(data.message || 'Payment processing failed');
+        setToastMsg('');
+        setErrorMsg(data.message || 'Payment processing failed');
       }
     } catch (err) {
       console.error(err);
-      setToastMsg('Network error processing UPI payment');
+      setToastMsg('');
+      setErrorMsg('Network error processing UPI payment');
     } finally {
       setIsSubmittingTxn(false);
     }
@@ -371,18 +380,19 @@ export default function TransactionsPage() {
     e.preventDefault();
     if (isSubmittingTxn) return;
     if (!cashForm.accountNumber || !cashForm.borrowerName) {
-      setToastMsg('Please specify a valid borrower account and name.');
-      setTimeout(() => setToastMsg(''), 4000);
+      setToastMsg('');
+      setErrorMsg('Please specify a valid borrower account and name.');
       return;
     }
 
     const cashAmount = Number(cashForm.amount);
     if (isNaN(cashAmount) || cashAmount <= 0 || cashAmount > 200000) {
-      setToastMsg('Cash collection amount must be between ₹1 and ₹2,00,000 (Statutory Income Tax Act Sec 269ST limit).');
-      setTimeout(() => setToastMsg(''), 4000);
+      setToastMsg('');
+      setErrorMsg('Cash collection amount must be between ₹1 and ₹2,00,000 (Statutory Income Tax Act Sec 269ST limit).');
       return;
     }
 
+    setErrorMsg('');
     setIsSubmittingTxn(true);
     try {
       const res = await fetch('/api/transactions', {
@@ -417,11 +427,13 @@ export default function TransactionsPage() {
         });
         setTimeout(() => setToastMsg(''), 5000);
       } else {
-        setToastMsg(data.message || 'Cash entry recording failed');
+        setToastMsg('');
+        setErrorMsg(data.message || 'Cash entry recording failed');
       }
     } catch (err) {
       console.error(err);
-      setToastMsg('Network error recording cash entry');
+      setToastMsg('');
+      setErrorMsg('Network error recording cash entry');
     } finally {
       setIsSubmittingTxn(false);
     }
@@ -463,11 +475,13 @@ export default function TransactionsPage() {
         setToastMsg(`Manager verified cash collection ${item.referenceId}. ₹${item.credit} confirmed into branch SOL cash vault!`);
         setTimeout(() => setToastMsg(''), 5000);
       } else {
-        setToastMsg(data.message || 'Failed to verify cash collection');
+        setToastMsg('');
+        setErrorMsg(data.message || 'Failed to verify cash collection');
       }
     } catch (err) {
       console.error(err);
-      setToastMsg('Network error during cash verification');
+      setToastMsg('');
+      setErrorMsg('Network error during cash verification');
     } finally {
       setVerifyingTxnId(null);
     }
@@ -549,7 +563,7 @@ export default function TransactionsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-clay pb-2">
+      <div className="flex flex-wrap gap-2 border-b border-clay pb-2">
         <button
           onClick={() => setActiveTab('LEDGER')}
           className={`px-4 py-2 text-xs font-bold rounded-xl transition-all ${
@@ -854,6 +868,7 @@ export default function TransactionsPage() {
           </div>
 
           <form onSubmit={handleRecordCash} className="space-y-3.5 text-xs">
+            <DraftBanner hasRestoredDraft={hasCashDraft} lastSavedAt={cashSavedAt} onClear={() => { setCashForm((prev) => ({ ...prev, accountNumber: '', borrowerName: '', customerId: '', amount: 4607 })); clearCashDraft(); }} />
             <div>
               <label className="block font-bold text-forest-900 mb-1">Borrower Account</label>
               {liveAccounts.length > 0 ? (
@@ -938,10 +953,11 @@ export default function TransactionsPage() {
 
             <button
               type="submit"
-              className="w-full py-3 bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
+              disabled={isSubmittingTxn}
+              className="w-full py-3 bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Send className="w-4 h-4 text-terracotta-400" />
-              <span>{t.submitCashEntry}</span>
+              <span>{isSubmittingTxn ? 'Submitting...' : t.submitCashEntry}</span>
             </button>
             <button type="button" onClick={() => { setCashForm((prev) => ({ ...prev, accountNumber: '', borrowerName: '', customerId: '', amount: 4607 })); clearCashDraft(); }} className="w-full py-2 border border-clay bg-white hover:bg-sandstone-100 text-forest-900 font-bold rounded-xl text-xs">Clear Cash Form</button>
           </form>

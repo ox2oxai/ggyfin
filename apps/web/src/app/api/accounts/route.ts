@@ -486,6 +486,33 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: `Nominee registration failed: ${nomErr.message}` }, { status: 500 });
       }
 
+      if (data.accountType === 'LOAN' && data.loanPrincipal && data.tenureMonths) {
+        const roi = Number(data.interestRatePercent ?? 14);
+        const monthlyRate = roi / 12 / 100;
+        const emi =
+          monthlyRate > 0
+            ? Math.round(
+                (data.loanPrincipal * monthlyRate * Math.pow(1 + monthlyRate, data.tenureMonths)) /
+                  (Math.pow(1 + monthlyRate, data.tenureMonths) - 1)
+              )
+            : Math.round(data.loanPrincipal / data.tenureMonths);
+        const { error: loanErr } = await supabase.from('loan_details').insert({
+          account_id: newAcc.id,
+          loan_purpose: data.loanPurpose || 'Micro-Enterprise Facility',
+          principal_amount: data.loanPrincipal,
+          interest_rate_percent: roi,
+          tenure_months: data.tenureMonths,
+          emi_amount: emi,
+          disbursed_amount: 0
+        });
+        if (loanErr) {
+          await supabase.from('account_nominees').delete().eq('account_id', newAcc.id);
+          await supabase.from('accounts').delete().eq('id', newAcc.id);
+          if (createdNewCustomer) await supabase.from('customers').delete().eq('id', customerId);
+          return NextResponse.json({ success: false, message: `Loan details failed: ${loanErr.message}` }, { status: 500 });
+        }
+      }
+
       await supabase.from('audit_logs').insert({
         user_id: makerUuid,
         category: 'ACCOUNT_OPENING',
@@ -950,14 +977,20 @@ export async function POST(request: Request) {
 
       if (decision === 'APPROVED' && isLoanAccount && validatedLoan) {
         const sanctionAmt = validatedLoan.principal_amount;
+        const prevDisbAmt = (validatedLoan as any).disbursed_amount ?? 0;
+        const prevDisbAt = (validatedLoan as any).disbursed_at ?? null;
 
-        await supabase
+        const { error: ldUpdErr } = await supabase
           .from('loan_details')
           .update({
             disbursed_amount: sanctionAmt,
             disbursed_at: nowIso
           })
           .eq('account_id', accountId);
+        if (ldUpdErr) {
+          await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', approved_by_user_id: null, approved_at: null }).eq('id', accountId);
+          return NextResponse.json({ success: false, message: sanitizeDbError(ldUpdErr, 'Failed to update loan disbursement details; sanction rolled back.') }, { status: 500 });
+        }
 
         // Idempotent disbursement check: prevent duplicate DEBIT entry if retried
         const { data: existingDisb } = await supabase
@@ -970,7 +1003,7 @@ export async function POST(request: Request) {
 
         if (!existingDisb) {
           const disburseRef = `DISB-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-          const { error: disbErr } = await supabase.from('transactions').insert({
+          const { data: insertedDisb, error: disbErr } = await supabase.from('transactions').insert({
             account_id: accountId,
             txn_ref_number: disburseRef,
             txn_type: 'DEBIT',
@@ -978,12 +1011,13 @@ export async function POST(request: Request) {
             amount: String(sanctionAmt),
             balance_after: String(sanctionAmt),
             notes: `Loan sanctioned and disbursed by Authorizer (${checkerStaffNumber}). Ref: ${disburseRef}`
-          });
+          }).select('id').single();
           if (disbErr) {
+            await supabase.from('loan_details').update({ disbursed_amount: prevDisbAmt, disbursed_at: prevDisbAt }).eq('account_id', accountId);
             await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', approved_by_user_id: null, approved_at: null }).eq('id', accountId);
             return NextResponse.json({ success: false, message: sanitizeDbError(disbErr, 'Disbursement ledger entry failed; sanction rolled back.') }, { status: 500 });
           }
-          await postBalancedGlBatch(supabase, {
+          const glRes = await postBalancedGlBatch(supabase, {
             sourceModule: 'LOAN_DISBURSEMENT',
             sourceEntityId: targetAcc.account_number,
             narration: `Loan sanctioned & disbursed (${disburseRef})`,
@@ -993,6 +1027,12 @@ export async function POST(request: Request) {
               { glCode: '1002', entryType: 'CREDIT', amount: Number(sanctionAmt), narration: `Bank disbursement ${disburseRef}` }
             ]
           });
+          if (!glRes.ok) {
+            if (insertedDisb?.id) await supabase.from('transactions').delete().eq('id', insertedDisb.id);
+            await supabase.from('loan_details').update({ disbursed_amount: prevDisbAmt, disbursed_at: prevDisbAt }).eq('account_id', accountId);
+            await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', approved_by_user_id: null, approved_at: null }).eq('id', accountId);
+            return NextResponse.json({ success: false, message: `GL batch posting failed (${glRes.error}); sanction rolled back.` }, { status: 500 });
+          }
         }
 
         // Trigger Statutory TRAI DLT & WhatsApp Alert
@@ -1175,11 +1215,32 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'Missing accountId' }, { status: 400 });
       }
 
-      await supabase.from('loan_details').delete().eq('account_id', accountId);
-      const { error: delErr } = await supabase.from('accounts').delete().eq('id', accountId);
+      const { data: existingApp, error: readErr } = await supabase
+        .from('accounts')
+        .select('id, status')
+        .eq('id', accountId)
+        .maybeSingle();
+      if (readErr) {
+        return NextResponse.json({ success: false, message: sanitizeDbError(readErr, 'Failed to read application') }, { status: 500 });
+      }
+      if (!existingApp) {
+        return NextResponse.json({ success: false, message: 'Application not found' }, { status: 404 });
+      }
+      if (!['DRAFT', 'PENDING_APPROVAL'].includes(existingApp.status)) {
+        return NextResponse.json(
+          { success: false, message: `Cannot delete account in ${existingApp.status} status; only DRAFT or PENDING_APPROVAL applications can be deleted.` },
+          { status: 409 }
+        );
+      }
+
+      const { error: delErr } = await supabase
+        .from('accounts')
+        .delete()
+        .eq('id', accountId)
+        .in('status', ['DRAFT', 'PENDING_APPROVAL']);
 
       if (delErr) {
-        return NextResponse.json({ success: false, message: delErr.message }, { status: 500 });
+        return NextResponse.json({ success: false, message: sanitizeDbError(delErr, 'Failed to delete application') }, { status: 500 });
       }
 
       await writeServerAuditLog(supabase, auth.session, request, {
@@ -1246,24 +1307,72 @@ export async function POST(request: Request) {
       const { data: legacyAccs, error: accReadErr } = await fetchAllRows((rFrom, rTo) => supabase.from('accounts').select('id, account_number, customer_id').order('id', { ascending: true }).range(rFrom, rTo));
       if (accReadErr) return NextResponse.json({ success: false, message: sanitizeDbError(accReadErr, 'Failed to scan accounts') }, { status: 500 });
 
+      const retainedCustIds = new Set(
+        (legacyAccs || [])
+          .filter((a: any) => /^\d{16}$/.test(String(a.account_number || '')))
+          .map((a: any) => a.customer_id)
+      );
       const targetAccIds = (legacyAccs || []).filter((a: any) => !/^\d{16}$/.test(String(a.account_number || ''))).map((a: any) => a.id);
       if (targetAccIds.length > 0) {
-        await supabase.from('transactions').delete().in('account_id', targetAccIds);
-        await supabase.from('loan_details').delete().in('account_id', targetAccIds);
-        await supabase.from('account_nominees').delete().in('account_id', targetAccIds);
-        await supabase.from('fixed_deposits').delete().in('account_id', targetAccIds);
-        await supabase.from('recurring_deposits').delete().in('account_id', targetAccIds);
-        await supabase.from('pigmy_accounts').delete().in('account_id', targetAccIds);
-        await supabase.from('accounts').delete().in('id', targetAccIds);
+        const { data: formERows } = await supabase.from('ka_pawn_form_e_register').select('id').in('account_id', targetAccIds);
+        const formEIds = (formERows || []).map((r: any) => r.id);
+        const { data: txRows } = await supabase.from('transactions').select('id').in('account_id', targetAccIds);
+        const txIds = (txRows || []).map((r: any) => r.id);
+
+        const cleanupSteps: Array<PromiseLike<{ error: any }>> = [];
+        if (formEIds.length > 0) {
+          cleanupSteps.push(supabase.from('ka_pawn_form_g_sale_book').delete().in('form_e_id', formEIds));
+        }
+        cleanupSteps.push(
+          supabase.from('ka_pawn_form_e_register').delete().in('account_id', targetAccIds),
+          supabase.from('cash_receipts').delete().in('account_id', targetAccIds),
+          supabase.from('issued_cheques').delete().in('account_id', targetAccIds),
+          supabase.from('rd_installments').delete().in('rd_account_id', targetAccIds)
+        );
+        if (txIds.length > 0) {
+          cleanupSteps.push(
+            supabase.from('gl_journal_entries').delete().in('transaction_id', txIds),
+            supabase.from('pigmy_collections').delete().in('transaction_id', txIds)
+          );
+        }
+        for (const step of cleanupSteps) {
+          const { error: stepErr } = await step;
+          if (stepErr) {
+            return NextResponse.json({ success: false, message: sanitizeDbError(stepErr, 'Legacy child record cleanup failed') }, { status: 500 });
+          }
+        }
+        await supabase.from('fixed_deposits').update({ lien_loan_account_id: null }).in('lien_loan_account_id', targetAccIds);
+        const orderedAccountDeps = [
+          supabase.from('transactions').delete().in('account_id', targetAccIds),
+          supabase.from('loan_details').delete().in('account_id', targetAccIds),
+          supabase.from('account_nominees').delete().in('account_id', targetAccIds),
+          supabase.from('fixed_deposits').delete().in('account_id', targetAccIds),
+          supabase.from('recurring_deposits').delete().in('account_id', targetAccIds),
+          supabase.from('pigmy_accounts').delete().in('account_id', targetAccIds),
+          supabase.from('accounts').delete().in('id', targetAccIds)
+        ];
+        for (const step of orderedAccountDeps) {
+          const { error: stepErr } = await step;
+          if (stepErr) {
+            return NextResponse.json({ success: false, message: sanitizeDbError(stepErr, 'Legacy account cleanup failed') }, { status: 500 });
+          }
+        }
       }
 
-      const { data: legacyCusts } = await fetchAllRows((rFrom, rTo) => supabase.from('customers').select('id, cif_number').order('id', { ascending: true }).range(rFrom, rTo));
-      const targetCustIds = (legacyCusts || []).filter((c: any) => !/^\d{10}$/.test(String(c.cif_number || ''))).map((c: any) => c.id);
+      const { data: legacyCusts, error: custReadErr } = await fetchAllRows((rFrom, rTo) => supabase.from('customers').select('id, cif_number').order('id', { ascending: true }).range(rFrom, rTo));
+      if (custReadErr) return NextResponse.json({ success: false, message: sanitizeDbError(custReadErr, 'Failed to scan customers') }, { status: 500 });
+      const targetCustIds = (legacyCusts || [])
+        .filter((c: any) => !/^\d{10}$/.test(String(c.cif_number || '')) && !retainedCustIds.has(c.id))
+        .map((c: any) => c.id);
       let deletedCusts = 0;
       if (targetCustIds.length > 0) {
-        await supabase.from('kyc_documents').delete().in('customer_id', targetCustIds);
+        const { error: guarErr } = await supabase.from('loan_guarantors').delete().in('guarantor_customer_id', targetCustIds);
+        if (guarErr) return NextResponse.json({ success: false, message: sanitizeDbError(guarErr, 'Failed to clear legacy guarantors') }, { status: 500 });
+        const { error: kycErr } = await supabase.from('kyc_documents').delete().in('customer_id', targetCustIds);
+        if (kycErr) return NextResponse.json({ success: false, message: sanitizeDbError(kycErr, 'Failed to clear legacy KYC records') }, { status: 500 });
         const { error: cDelErr } = await supabase.from('customers').delete().in('id', targetCustIds);
-        if (!cDelErr) deletedCusts = targetCustIds.length;
+        if (cDelErr) return NextResponse.json({ success: false, message: sanitizeDbError(cDelErr, 'Failed to clear legacy customers') }, { status: 500 });
+        deletedCusts = targetCustIds.length;
       }
 
       await writeServerAuditLog(supabase, auth.session, request, {

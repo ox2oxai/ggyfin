@@ -51,6 +51,39 @@ const GATEWAY_CACHE_TTL_MS = 60_000;
 let gatewayCache: { value: GatewayConfig; expiresAt: number } | null = null;
 let gatewayInFlight: Promise<GatewayConfig> | null = null;
 
+/**
+ * Loads persisted gateway config directly from Supabase on the server (with short TTL cache).
+ */
+export async function getServerGatewayConfig(supabase: { from: (t: string) => any }): Promise<GatewayConfig> {
+  if (gatewayCache && Date.now() < gatewayCache.expiresAt) {
+    return gatewayCache.value;
+  }
+  try {
+    const { data: logs, error } = await supabase
+      .from('audit_logs')
+      .select('payload_after')
+      .eq('category', 'INTENDED_ADMIN_UPDATE')
+      .eq('action', 'GATEWAY_CONFIG_UPDATED')
+      .order('created_at', { ascending: false })
+      .limit(1);
+    if (!error && logs && logs.length > 0 && logs[0].payload_after) {
+      const saved = logs[0].payload_after as Partial<GatewayConfig>;
+      const merged: GatewayConfig = {
+        email: { ...DEFAULT_GATEWAY_CONFIG.email, ...(saved.email || {}) },
+        whatsapp: { ...DEFAULT_GATEWAY_CONFIG.whatsapp, ...(saved.whatsapp || {}) },
+        sms: { ...DEFAULT_GATEWAY_CONFIG.sms, ...(saved.sms || {}) },
+        storage: { ...DEFAULT_GATEWAY_CONFIG.storage, ...(saved.storage || {}) },
+        webhooks: { ...DEFAULT_GATEWAY_CONFIG.webhooks, ...(saved.webhooks || {}) }
+      };
+      gatewayCache = { value: merged, expiresAt: Date.now() + GATEWAY_CACHE_TTL_MS };
+      return merged;
+    }
+  } catch {
+    // Fall back to default if DB is unavailable
+  }
+  return DEFAULT_GATEWAY_CONFIG;
+}
+
 export function saveGatewayConfigSync(config: GatewayConfig): void {
   gatewayCache = { value: config, expiresAt: Date.now() + GATEWAY_CACHE_TTL_MS };
   if (typeof window === 'undefined') return;

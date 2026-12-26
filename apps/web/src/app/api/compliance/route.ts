@@ -1,9 +1,34 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
-import { NO_CACHE_HEADERS, writeServerAuditLog } from '../../../lib/api-utils';
+import { NO_CACHE_HEADERS, fetchAllRows, sanitizeDbError, writeServerAuditLog } from '../../../lib/api-utils';
 import { ComplianceEvaluator, NBFC_READINESS_DASHBOARD_SQL } from '../../../lib/compliance-evaluator';
 import { buildKarnatakaRegisterCsv, type ComplianceRuleCode, type ExecutionMode } from '@nbfc/shared';
+
+const VALID_RULE_CODES = [
+  'KA_INTEREST_CAP',
+  'KA_2025_MICROLOAN_GUARD',
+  'KA_STATUTORY_REGISTERS',
+  'SEC_269SS_269T_CASH_LIMIT',
+  'GL_NOF_OPEX_GUARD',
+  'RBI_GOLD_TIERED_LTV',
+  'RBI_GOLD_7DAY_RELEASE_SLA',
+  'RBI_90DPD_NPA_CLASSIFIER',
+  'RBI_DIGITAL_LENDING_2025',
+  'RBI_4CIC_FORTNIGHTLY_PUSH',
+  'RBI_CKYC_SYNC',
+  'RBI_CIMS_REPORTING'
+] as const;
+
+const UpdateRuleModeSchema = z.object({
+  ruleCode: z.enum(VALID_RULE_CODES),
+  executionMode: z.enum(['ENFORCE', 'SHADOW', 'DISABLED'])
+});
+
+const StageExternalSchema = z.object({
+  ruleCode: z.enum(['RBI_4CIC_FORTNIGHTLY_PUSH', 'RBI_CKYC_SYNC', 'RBI_CIMS_REPORTING']).default('RBI_4CIC_FORTNIGHTLY_PUSH')
+});
 
 export const dynamic = 'force-dynamic';
 
@@ -17,16 +42,19 @@ export async function GET(request: Request) {
 
     if (exportType === 'ML_FORM_4_12' || exportType === 'PAWN_FORM_E_F_G_H' || exportType === 'DISTRICT_QUARTERLY_STATEMENT') {
       if (exportType === 'PAWN_FORM_E_F_G_H') {
-        const { data: pledges } = await supabase.from('ka_pawn_form_e_register').select('*').order('pledge_date', { ascending: false }).limit(500);
+        const { data: pledges, error: pErr } = await fetchAllRows((rFrom, rTo) =>
+          supabase.from('ka_pawn_form_e_register').select('*').order('date_of_pawn', { ascending: false }).order('id', { ascending: true }).range(rFrom, rTo)
+        );
+        if (pErr) return NextResponse.json({ success: false, message: sanitizeDbError(pErr, 'Failed to export Pawn register') }, { status: 500, headers: NO_CACHE_HEADERS });
         const rows = (pledges || []).map((p: any) => ({
           pawn_ticket_no: p.pawn_ticket_form_f_no,
           borrower_name: p.pawner_full_name,
           item_description: p.article_desc_en,
-          caratage: 22,
+          caratage: p.caratage ?? 22,
           net_weight_grams: p.net_weight_grams,
           pledge_date: p.date_of_pawn,
           redemption_due_date: p.statutory_redemption_due_date,
-          grace_days: 15,
+          grace_days: p.grace_days ?? 15,
           status: p.status,
           auction_sale_price: ''
         }));
@@ -36,7 +64,17 @@ export async function GET(request: Request) {
           headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="KA_Pawnbroker_Form_EFGH.csv"' }
         });
       }
-      const { data: accs } = await supabase.from('accounts').select('account_number, opening_date, current_balance, status, customers(cif_number, full_name), loan_details(principal_amount, interest_rate_percent)').order('created_at', { ascending: false }).limit(500);
+      const { data: accs, error: aErr } = await fetchAllRows((rFrom, rTo) =>
+        supabase
+          .from('accounts')
+          .select('account_number, opening_date, current_balance, status, customers(cif_number, full_name), loan_details(principal_amount, interest_rate_percent)')
+          .eq('account_type', 'LOAN')
+          .not('account_number', 'like', 'TEST_%')
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(rFrom, rTo)
+      );
+      if (aErr) return NextResponse.json({ success: false, message: sanitizeDbError(aErr, 'Failed to export loan register') }, { status: 500, headers: NO_CACHE_HEADERS });
       const rows = (accs || []).map((a: any) => {
         const cust = Array.isArray(a.customers) ? a.customers[0] : a.customers;
         const loan = Array.isArray(a.loan_details) ? a.loan_details[0] : a.loan_details;
@@ -58,12 +96,27 @@ export async function GET(request: Request) {
       });
     }
 
-    const [{ data: rules }, { data: rateCaps }, { data: shadowLogs }, { data: stagingOutbox }] = await Promise.all([
+    const [
+      { data: rules, error: rErr },
+      { data: rateCaps, error: rcErr },
+      shadowLogsRes,
+      { data: stagingOutbox, error: soErr }
+    ] = await Promise.all([
       supabase.from('compliance_rule_registry').select('*').order('regime', { ascending: true }),
       supabase.from('regulatory_rate_caps').select('*').order('regime', { ascending: true }),
-      supabase.from('shadow_compliance_logs').select('rule_code, passed, evaluated_at').order('evaluated_at', { ascending: false }).limit(500),
+      fetchAllRows((rFrom, rTo) =>
+        supabase.from('shadow_compliance_logs').select('rule_code, passed, evaluated_at').order('evaluated_at', { ascending: false }).order('id', { ascending: true }).range(rFrom, rTo)
+      ),
       supabase.from('regulatory_staging_outbox').select('*').order('created_at', { ascending: false }).limit(25)
     ]);
+
+    if (rErr || rcErr || shadowLogsRes.error || soErr) {
+      return NextResponse.json(
+        { success: false, message: sanitizeDbError(rErr || rcErr || shadowLogsRes.error || soErr, 'Failed to load compliance registry') },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
+    }
+    const shadowLogs = shadowLogsRes.data;
 
     const readinessMap = new Map<string, { ruleCode: string; total: number; passed: number; failed: number }>();
     for (const s of shadowLogs || []) {
@@ -100,16 +153,19 @@ export async function POST(request: Request) {
     const action = String(body.action || '');
 
     if (action === 'UPDATE_RULE_MODE') {
-      const ruleCode = String(body.ruleCode || '') as ComplianceRuleCode;
-      const executionMode = String(body.executionMode || '') as ExecutionMode;
-      if (!ruleCode || !['ENFORCE', 'SHADOW', 'DISABLED'].includes(executionMode)) {
-        return NextResponse.json({ success: false, message: 'Invalid ruleCode or executionMode' }, { status: 400 });
+      const parsed = UpdateRuleModeSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid ruleCode or executionMode' }, { status: 400 });
       }
-      const { error } = await supabase
+      const { ruleCode, executionMode } = parsed.data;
+      const { data: updatedRule, error } = await supabase
         .from('compliance_rule_registry')
         .update({ execution_mode: executionMode, updated_by: auth.session.staffNumber || auth.session.username, updated_at: new Date().toISOString() })
-        .eq('rule_code', ruleCode);
-      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+        .eq('rule_code', ruleCode)
+        .select('rule_code')
+        .maybeSingle();
+      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to update rule mode') }, { status: 500 });
+      if (!updatedRule) return NextResponse.json({ success: false, message: `Compliance rule ${ruleCode} not found` }, { status: 404 });
 
       await writeServerAuditLog(supabase, auth.session, request, {
         category: 'INTENDED_ADMIN_UPDATE',
@@ -123,16 +179,44 @@ export async function POST(request: Request) {
     }
 
     if (action === 'RUN_NIGHTLY_NPA_SHADOW') {
-      const { data: liveLoans } = await supabase
-        .from('accounts')
-        .select('id, account_number, current_balance, opening_date')
-        .eq('account_type', 'LOAN')
-        .eq('status', 'ACTIVE')
-        .limit(200);
+      const { data: liveLoans, error: lErr } = await fetchAllRows((rFrom, rTo) =>
+        supabase
+          .from('accounts')
+          .select('id, account_number, current_balance, opening_date, loan_details(days_past_due)')
+          .eq('account_type', 'LOAN')
+          .eq('status', 'ACTIVE')
+          .not('account_number', 'like', 'TEST_%')
+          .order('id', { ascending: true })
+          .range(rFrom, rTo)
+      );
+      if (lErr) return NextResponse.json({ success: false, message: sanitizeDbError(lErr, 'Failed to read active loans') }, { status: 500 });
+
+      const loanIds = (liveLoans || []).map((l: any) => l.id);
+      const earliestOverdueByAcc = new Map<string, string>();
+      if (loanIds.length > 0) {
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const { data: overdueRows } = await supabase
+          .from('loan_repayment_schedule')
+          .select('account_id, due_date')
+          .in('account_id', loanIds)
+          .in('status', ['PENDING', 'PARTIAL', 'OVERDUE'])
+          .lt('due_date', todayIso)
+          .order('due_date', { ascending: true });
+        for (const row of overdueRows || []) {
+          if (!earliestOverdueByAcc.has(row.account_id)) {
+            earliestOverdueByAcc.set(row.account_id, row.due_date);
+          }
+        }
+      }
+
       let evaluated = 0;
+      const nowMs = Date.now();
       for (const loan of liveLoans || []) {
-        const ageDays = Math.max(0, Math.floor((Date.now() - new Date(loan.opening_date).getTime()) / 86400000));
-        const dpd = Math.max(0, ageDays - 30);
+        const ld = Array.isArray(loan.loan_details) ? loan.loan_details[0] : loan.loan_details;
+        const earliestDue = earliestOverdueByAcc.get(loan.id);
+        const dpd = earliestDue
+          ? Math.max(0, Math.floor((nowMs - new Date(`${String(earliestDue).slice(0, 10)}T00:00:00Z`).getTime()) / 86400000))
+          : Math.max(0, Number(ld?.days_past_due || 0));
         await ComplianceEvaluator.evaluate(supabase, 'RBI_90DPD_NPA_CLASSIFIER', {
           entityType: 'LOAN_ACCOUNT',
           entityId: loan.account_number,
@@ -145,8 +229,15 @@ export async function POST(request: Request) {
     }
 
     if (action === 'STAGE_EXTERNAL_RETURNS') {
-      const ruleCode = (body.ruleCode || 'RBI_4CIC_FORTNIGHTLY_PUSH') as 'RBI_4CIC_FORTNIGHTLY_PUSH' | 'RBI_CKYC_SYNC' | 'RBI_CIMS_REPORTING';
-      const { data: accs } = await supabase.from('accounts').select('account_number, status, current_balance').limit(50);
+      const parsed = StageExternalSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid external return ruleCode' }, { status: 400 });
+      }
+      const { ruleCode } = parsed.data;
+      const { data: accs, error: aErr } = await fetchAllRows((rFrom, rTo) =>
+        supabase.from('accounts').select('account_number, status, current_balance').not('account_number', 'like', 'TEST_%').order('id', { ascending: true }).range(rFrom, rTo)
+      );
+      if (aErr) return NextResponse.json({ success: false, message: sanitizeDbError(aErr, 'Failed to read accounts for staging') }, { status: 500 });
       const res = await ComplianceEvaluator.evaluate(supabase, ruleCode, {
         entityType: 'REGULATORY_BATCH',
         entityId: ruleCode,
