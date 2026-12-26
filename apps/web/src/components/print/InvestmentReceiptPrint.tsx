@@ -232,15 +232,15 @@ export function InvestmentReceiptPrint({
           </div>
 
           {/* Signatures Footer */}
-          <div className="mt-8 grid grid-cols-2 gap-8 pt-2 font-sans text-xs">
-            <div className="text-left">
-              <div className={`h-8 border-b border-dashed ${subBorderColor} w-44`} />
+          <div className="mt-8 grid grid-cols-2 gap-4 sm:gap-8 pt-2 font-sans text-xs">
+            <div className="text-left min-w-0">
+              <div className={`h-8 border-b border-dashed ${subBorderColor} w-full max-w-[11rem]`} />
               <div className={`mt-1 font-bold text-[#8B1E24] uppercase tracking-wider ${staticClass}`}>
                 Member / Depositor Signature
               </div>
             </div>
-            <div className="text-right flex flex-col items-end">
-              <div className={`h-8 border-b border-dashed ${subBorderColor} w-48`} />
+            <div className="text-right flex flex-col items-end min-w-0">
+              <div className={`h-8 border-b border-dashed ${subBorderColor} w-full max-w-[12rem]`} />
               <div className={`mt-1 font-bold text-[#8B1E24] uppercase tracking-wider ${staticClass}`}>
                 Branch Manager / Authorised Signatory
               </div>

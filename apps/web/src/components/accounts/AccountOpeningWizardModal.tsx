@@ -260,6 +260,24 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
     setStep((s) => Math.min(STEPS.length - 1, s + 1));
   };
 
+  const handleStepSelect = (targetIdx: number) => {
+    if (targetIdx <= step) {
+      setErrorMsg('');
+      setStep(targetIdx);
+      return;
+    }
+    for (let s = step; s < targetIdx; s++) {
+      const err = validateStep(s);
+      if (err) {
+        setStep(s);
+        setErrorMsg(err);
+        return;
+      }
+    }
+    setErrorMsg('');
+    setStep(targetIdx);
+  };
+
   const handleSubmit = async () => {
     if (submitLockRef.current || submitting) return;
     submitLockRef.current = true;
@@ -379,7 +397,7 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
                 <button
                   key={label}
                   type="button"
-                  onClick={() => setStep(idx)}
+                  onClick={() => handleStepSelect(idx)}
                   className={`min-h-[36px] rounded-lg text-xs font-bold transition ${
                     idx === step
                       ? 'bg-amber-600 text-white shadow-xs'
@@ -398,7 +416,7 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
               <button
                 key={label}
                 type="button"
-                onClick={() => setStep(idx)}
+                onClick={() => handleStepSelect(idx)}
                 className={`rounded-lg px-2 py-1.5 text-left text-xs font-semibold transition ${
                   idx === step
                     ? 'bg-amber-600 text-white'

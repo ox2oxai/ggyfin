@@ -151,8 +151,8 @@ export function PassbookPrint({
         <p className="mb-2 text-[11px] font-medium text-slate-500 sm:hidden print:hidden">
           Swipe horizontally to view all ledger columns →
         </p>
-        <div className="overflow-x-auto -mx-1 px-1">
-        <table className="w-full min-w-[600px] border-collapse text-xs">
+        <div className="overflow-x-auto -mx-1 px-1 print:overflow-visible print:mx-0 print:px-0">
+        <table className="w-full min-w-[600px] print:min-w-0 border-collapse text-xs">
           <thead>
             <tr
               className={`border-y-2 border-slate-800 bg-slate-100 text-left text-[11px] font-bold uppercase tracking-wider text-slate-700 ${

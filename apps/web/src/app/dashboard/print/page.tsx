@@ -117,6 +117,9 @@ export default function PrintCenterPage() {
     }
     if (qParam) setSearchQuery(qParam);
     fetchPrintData({ q: qParam, accountId: accountIdParam || undefined });
+    return () => {
+      printAbortRef.current?.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
