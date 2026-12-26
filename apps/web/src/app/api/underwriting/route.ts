@@ -105,7 +105,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch underwriting is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
     }
 
-    // Run Dual-Regime Compliance checks (KA rate cap + unsecured guard)
+    // Run Dual-Regime Compliance checks (KA rate cap + unsecured guard + Gold 250k mode)
     const rateEval = await ComplianceEvaluator.evaluate(supabase, 'KA_INTEREST_CAP', {
       entityType: 'UNDERWRITING',
       entityId: customer.cif_number || customer.id,
@@ -116,7 +116,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: rateEval.message }, { status: 422, headers: NO_CACHE_HEADERS });
     }
 
-    const breResult = evaluateUnderwritingBre(input);
+    const microEval = await ComplianceEvaluator.evaluate(supabase, 'KA_2025_MICROLOAN_GUARD', {
+      entityType: 'UNDERWRITING',
+      entityId: customer.cif_number || customer.id,
+      isSecured: input.productTrack === 'GOLD_LOAN',
+      hasCollateral: input.hasCollateral,
+      productCategory: input.loanPurpose
+    });
+    if (microEval.blocked) {
+      return NextResponse.json({ success: false, message: microEval.message }, { status: 422, headers: NO_CACHE_HEADERS });
+    }
+
+    const { data: goldRuleRow } = await supabase
+      .from('compliance_rule_registry')
+      .select('execution_mode')
+      .eq('rule_code', 'RBI_GOLD_250K_INCOME_TRIGGER')
+      .maybeSingle();
+    const goldTriggerMode = goldRuleRow?.execution_mode || 'SHADOW';
+    const breResult = evaluateUnderwritingBre({
+      ...input,
+      enforceGold250kIncomeTrigger: goldTriggerMode === 'ENFORCE'
+    });
     const appRef = `UW-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
     const { data: uwApp, error: uwErr } = await supabase
@@ -152,7 +172,7 @@ export async function POST(request: Request) {
     }
 
     if (['ACCOUNT_AGGREGATOR', 'PDF_BANK_STATEMENT', 'UPI_MERCHANT_SUMMARY'].includes(input.cashflowSourceType.toUpperCase())) {
-      await supabase.from('cashflow_bank_summaries').insert({
+      const { error: cfErr } = await supabase.from('cashflow_bank_summaries').insert({
         application_id: uwApp.id,
         customer_id: customer.id,
         source_type: input.cashflowSourceType.toUpperCase(),
@@ -164,9 +184,12 @@ export async function POST(request: Request) {
         outward_bounces_90d: input.outwardBounces90d,
         self_transfers_excluded_inr: input.selfTransfersExcludedInr
       });
+      if (cfErr) {
+        return NextResponse.json({ success: false, message: sanitizeDbError(cfErr, 'Failed to persist cashflow summary') }, { status: 500, headers: NO_CACHE_HEADERS });
+      }
     }
 
-    await supabase.from('credit_bureau_reports').insert({
+    const { error: brErr } = await supabase.from('credit_bureau_reports').insert({
       application_id: uwApp.id,
       customer_id: customer.id,
       bureau_provider: input.bureauProvider,
@@ -177,8 +200,11 @@ export async function POST(request: Request) {
       is_willful_defaulter: input.isWillfulDefaulter,
       report_ref: `CIC-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
     });
+    if (brErr) {
+      return NextResponse.json({ success: false, message: sanitizeDbError(brErr, 'Failed to persist bureau report') }, { status: 500, headers: NO_CACHE_HEADERS });
+    }
 
-    await supabase.from('bre_decision_logs').insert({
+    const { error: decErr } = await supabase.from('bre_decision_logs').insert({
       application_id: uwApp.id,
       product_track: input.productTrack,
       bre_score: breResult.breScore,
@@ -189,19 +215,40 @@ export async function POST(request: Request) {
       reason_codes: breResult.reasonCodes,
       rule_snapshot: breResult.scoreBreakdown
     });
+    if (decErr) {
+      return NextResponse.json({ success: false, message: sanitizeDbError(decErr, 'Failed to persist BRE decision log') }, { status: 500, headers: NO_CACHE_HEADERS });
+    }
 
-    if (breResult.qualifyingMicrofinanceEligible || breResult.goldIncomeVerificationRequired) {
-      await supabase.from('shadow_compliance_logs').insert({
-        rule_code: breResult.goldIncomeVerificationRequired ? 'RBI_GOLD_250K_INCOME_TRIGGER' : 'RBI_MICROFINANCE_3L_TAG',
+    await supabase.from('ka_borrower_affidavits').insert({
+      customer_id: customer.id,
+      account_id: input.accountId || null,
+      monthly_household_income: input.verifiedMonthlyHouseholdIncomeInr,
+      existing_monthly_debt_emi: input.existingMonthlyEmiInr,
+      existing_total_debt: 0,
+      loan_purpose: input.loanPurpose
+    });
+
+    const shadowRows: Array<Record<string, unknown>> = [];
+    if (breResult.qualifyingMicrofinanceEligible) {
+      shadowRows.push({
+        rule_code: 'RBI_MICROFINANCE_3L_TAG',
         entity_type: 'UNDERWRITING',
         entity_id: appRef,
         passed: true,
-        variance_payload: {
-          qualifyingMicrofinanceEligible: breResult.qualifyingMicrofinanceEligible,
-          goldIncomeVerificationRequired: breResult.goldIncomeVerificationRequired,
-          foirPercent: breResult.foirPercent
-        }
+        variance_payload: { qualifyingMicrofinanceEligible: true, foirPercent: breResult.foirPercent }
       });
+    }
+    if (breResult.goldIncomeVerificationRequired) {
+      shadowRows.push({
+        rule_code: 'RBI_GOLD_250K_INCOME_TRIGGER',
+        entity_type: 'UNDERWRITING',
+        entity_id: appRef,
+        passed: input.verifiedMonthlyHouseholdIncomeInr > 0 && breResult.foirPercent <= 50,
+        variance_payload: { goldIncomeVerificationRequired: true, foirPercent: breResult.foirPercent }
+      });
+    }
+    if (shadowRows.length > 0) {
+      await supabase.from('shadow_compliance_logs').insert(shadowRows);
     }
 
     await writeServerAuditLog(supabase, auth.session, request, {

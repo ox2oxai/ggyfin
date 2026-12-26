@@ -27,6 +27,7 @@ export interface UnderwritingBreInput {
   goldTrailing30dAvgRateInr?: number;
   existingActiveGoldExposureInr?: number;
   goldItemCategory?: 'ORNAMENT' | 'BANK_COIN' | 'BULLION';
+  enforceGold250kIncomeTrigger?: boolean;
   // Cashflow / AA / UPI track
   cashflowSourceType: CashflowSourceType | string;
   avgMonthlyBusinessCreditsInr?: number;
@@ -236,14 +237,15 @@ export function evaluateUnderwritingBre(input: UnderwritingBreInput): Underwriti
     input.tenureMonths
   );
 
-  // For Gold <= 2.5L in Phase 1 without income check, FOIR still recorded; if > 50% on unsecured, downsize/reject
+  // For Gold in Phase 1 (SHADOW mode), FOIR is logged without blocking unless enforceGold250kIncomeTrigger is true
+  const enforceGoldFoir = input.productTrack === 'GOLD_LOAN' && goldIncomeVerificationRequired && Boolean(input.enforceGold250kIncomeTrigger);
   let maxEligibleAmountInr = Math.min(productMaxTicket, foirMaxPrincipal);
-  if (input.productTrack === 'GOLD_LOAN' && !goldIncomeVerificationRequired && monthlyIncome === 0) {
+  if (input.productTrack === 'GOLD_LOAN' && !enforceGoldFoir) {
     maxEligibleAmountInr = productMaxTicket;
   }
 
   if (foirPercent > 50) {
-    if (input.productTrack !== 'GOLD_LOAN' || goldIncomeVerificationRequired) {
+    if (input.productTrack !== 'GOLD_LOAN' || enforceGoldFoir) {
       if (maxEligibleAmountInr < 10000) {
         hardReject = true;
         reasonCodes.push('FOIR_EXCEEDS_50_PERCENT_REJECT');

@@ -23,6 +23,11 @@ interface PendingApplication {
   accountType: string;
   schemeCode: string;
   cifNumber: string;
+  customerUuid: string | null;
+  bankAccountNo: string;
+  bankIfsc: string;
+  pennyDropStatus: string;
+  pennyDropConfidence: number;
   customerName: string;
   phone: string;
   address: string;
@@ -46,6 +51,9 @@ export default function ApprovalsPage() {
   const [currentChecker, setCurrentChecker] = useState('202012');
   const [errorMessage, setErrorMessage] = useState('');
   const [decisionNotice, setDecisionNotice] = useState<{ type: 'APPROVED' | 'REJECTED'; accountNo?: string } | null>(null);
+  const [bankAccInput, setBankAccInput] = useState('');
+  const [bankIfscInput, setBankIfscInput] = useState('');
+  const [isVerifyingPenny, setIsVerifyingPenny] = useState(false);
 
   useEffect(() => {
     try {
@@ -78,6 +86,11 @@ export default function ApprovalsPage() {
           accountType: acc.accountType || 'LOAN',
           schemeCode: acc.schemeCode || 'STANDARD',
           cifNumber: acc.customerId,
+          customerUuid: acc.customerUuid || null,
+          bankAccountNo: acc.bankAccountNo || '',
+          bankIfsc: acc.bankIfsc || '',
+          pennyDropStatus: acc.pennyDropStatus || 'UNVERIFIED',
+          pennyDropConfidence: Number(acc.pennyDropConfidence || 0),
           customerName: acc.borrowerName,
           phone: acc.phone,
           address: acc.address || acc.taluk,
@@ -116,6 +129,41 @@ export default function ApprovalsPage() {
   }, []);
 
   const activeApp = applications.find((a) => a.id === selectedAppId);
+
+  useEffect(() => {
+    setBankAccInput(activeApp?.bankAccountNo || '');
+    setBankIfscInput(activeApp?.bankIfsc || '');
+  }, [activeApp?.id, activeApp?.bankAccountNo, activeApp?.bankIfsc]);
+
+  const handleVerifyPennyDrop = async () => {
+    if (!activeApp?.customerUuid || isVerifyingPenny) return;
+    setIsVerifyingPenny(true);
+    setErrorMessage('');
+    try {
+      const res = await fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'VERIFY_PENNY_DROP',
+          customerId: activeApp.customerUuid,
+          bankAccountNo: bankAccInput,
+          bankIfsc: bankIfscInput,
+          pennyDropConfidence: 95,
+          pennyDropStatus: 'VERIFIED_ACTIVE'
+        })
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setErrorMessage(data.message || 'Penny-drop verification failed.');
+      } else {
+        await fetchPending();
+      }
+    } catch {
+      setErrorMessage('Network error during penny-drop verification.');
+    } finally {
+      setIsVerifyingPenny(false);
+    }
+  };
   const { hasRestoredDraft: hasRemarksDraft, lastSavedAt: remarksSavedAt, clearDraft: clearRemarksDraft } = useFormDraft({
     formKey: `approval_remarks_${selectedAppId || 'none'}`,
     value: remarks,
@@ -406,6 +454,41 @@ export default function ApprovalsPage() {
                   className="w-full p-3 bg-sandstone-100 border border-clay rounded-xl text-xs font-medium text-forest-900 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-forest-800"
                   placeholder="Enter institutional approval/rejection rationale for statutory audit trail..."
                 />
+
+                {activeApp.accountType === 'LOAN' && (
+                  <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${activeApp.pennyDropStatus === 'VERIFIED_ACTIVE' && activeApp.pennyDropConfidence >= 85 ? 'bg-emerald-50/70 border-emerald-200' : 'bg-amber-50/70 border-amber-200'}`}>
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-forest-900">Direct Bank-to-Bank &amp; Penny-Drop Gate</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${activeApp.pennyDropStatus === 'VERIFIED_ACTIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                        {activeApp.pennyDropStatus} ({activeApp.pennyDropConfidence}%)
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Borrower Bank A/C (9-18 digits)"
+                        value={bankAccInput}
+                        onChange={(e) => setBankAccInput(e.target.value.replace(/\D/g, '').slice(0, 18))}
+                        className="px-2.5 py-1.5 rounded-lg border border-clay bg-white text-xs font-mono"
+                      />
+                      <input
+                        type="text"
+                        placeholder="IFSC (e.g. SBIN0002020)"
+                        value={bankIfscInput}
+                        onChange={(e) => setBankIfscInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11))}
+                        className="px-2.5 py-1.5 rounded-lg border border-clay bg-white text-xs font-mono uppercase"
+                      />
+                      <button
+                        type="button"
+                        disabled={isVerifyingPenny || !activeApp.customerUuid}
+                        onClick={handleVerifyPennyDrop}
+                        className="px-3 py-1.5 rounded-lg bg-forest-800 hover:bg-forest-900 text-white font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                      >
+                        {isVerifyingPenny ? 'Verifying...' : 'Verify Penny-Drop'}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Action Buttons */}
                 <div className="grid grid-cols-2 gap-3 pt-2">

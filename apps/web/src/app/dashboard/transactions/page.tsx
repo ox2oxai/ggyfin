@@ -74,9 +74,46 @@ export default function TransactionsPage() {
     }
   }, []);
 
-  const [activeTab, setActiveTab] = useState<'LEDGER' | 'UPI_SIM' | 'CASH_ENTRY' | 'NACH_CLEARING'>('LEDGER');
+  const [activeTab, setActiveTab] = useState<'LEDGER' | 'UPI_SIM' | 'CASH_ENTRY' | 'NACH_CLEARING' | 'SUSPENSE_QUEUE'>('LEDGER');
   const [searchTerm, setSearchTerm] = useState('');
   const [toastMsg, setToastMsg] = useState('');
+  const [suspenseItems, setSuspenseItems] = useState<any[]>([]);
+  const [matchAccMap, setMatchAccMap] = useState<Record<string, string>>({});
+  const [isLoadingSuspense, setIsLoadingSuspense] = useState(false);
+
+  const loadSuspenseQueue = async () => {
+    setIsLoadingSuspense(true);
+    try {
+      const res = await fetch('/api/webhooks/bank?status=SUSPENSE_24H_SLA', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.webhooks)) setSuspenseItems(data.webhooks);
+    } catch {}
+    finally { setIsLoadingSuspense(false); }
+  };
+
+  const handleResolveSuspense = async (webhookId: string, resolution: 'MATCH_TO_LOAN' | 'REFUND_TO_REMITTER') => {
+    try {
+      const res = await fetch('/api/webhooks/bank', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'RESOLVE_SUSPENSE',
+          webhookId,
+          resolution,
+          accountNumber: matchAccMap[webhookId] || ''
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setToastMsg(`Suspense item ${resolution === 'MATCH_TO_LOAN' ? 'matched to loan' : 'refunded to remitter'}.`);
+        await loadSuspenseQueue();
+      } else {
+        setToastMsg(data.message || 'Suspense resolution failed.');
+      }
+    } catch {
+      setToastMsg('Network error resolving suspense.');
+    }
+  };
 
   // e-NACH Batch Clearing State
   const [isRunningNach, setIsRunningNach] = useState(false);
@@ -628,6 +665,17 @@ export default function TransactionsPage() {
           <Building2 className="w-3.5 h-3.5 text-terracotta-400" />
           <span>NPCI e-NACH Clearing Run</span>
         </button>
+        <button
+          onClick={() => { setActiveTab('SUSPENSE_QUEUE'); loadSuspenseQueue(); }}
+          className={`px-4 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 ${
+            activeTab === 'SUSPENSE_QUEUE'
+              ? 'bg-forest-800 text-white shadow-xs'
+              : 'text-forest-800 hover:bg-sandstone-200'
+          }`}
+        >
+          <Webhook className="w-3.5 h-3.5 text-amber-500" />
+          <span>VA Suspense (24h SLA)</span>
+        </button>
       </div>
 
       {/* TAB 1: LEDGER VIEW */}
@@ -1146,6 +1194,50 @@ export default function TransactionsPage() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* TAB 5: VA SUSPENSE (1090_UNRECONCILED_SUSPENSE 24h SLA) */}
+      {activeTab === 'SUSPENSE_QUEUE' && (
+        <div className="bg-sandstone-50 p-6 rounded-3xl border border-clay shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-lg font-bold text-forest-900">1090 Unreconciled Bank Suspense (24h SLA)</h3>
+              <p className="text-xs text-forest-800/80">Unmatched inbound NEFT/IMPS/UPI credits awaiting manual loan match or remitter refund.</p>
+            </div>
+            <button type="button" onClick={loadSuspenseQueue} className="px-3 py-1.5 rounded-xl border border-clay bg-white text-xs font-bold text-forest-900 cursor-pointer">
+              {isLoadingSuspense ? 'Loading...' : 'Refresh'}
+            </button>
+          </div>
+          {suspenseItems.length === 0 ? (
+            <p className="text-xs text-forest-800/70 py-6 text-center">No pending suspense credits in 1090_UNRECONCILED_SUSPENSE.</p>
+          ) : (
+            <div className="space-y-3">
+              {suspenseItems.map((item) => (
+                <div key={item.id} className="p-4 rounded-2xl border border-clay bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div>
+                    <p className="font-mono font-bold text-forest-900">UTR: {item.utr_number} • ₹{Number(item.amount_inr).toLocaleString('en-IN')}</p>
+                    <p className="text-[11px] text-slate-600">VA: {item.virtual_account_no || 'N/A'} • Rail: {item.payment_rail} • SLA Due: {new Date(item.sla_due_at).toLocaleString('en-IN')}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="16-digit Loan A/C"
+                      value={matchAccMap[item.id] || ''}
+                      onChange={(e) => setMatchAccMap((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                      className="px-2.5 py-1.5 rounded-lg border border-clay text-xs font-mono"
+                    />
+                    <button type="button" onClick={() => handleResolveSuspense(item.id, 'MATCH_TO_LOAN')} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-[11px] cursor-pointer">
+                      Match
+                    </button>
+                    <button type="button" onClick={() => handleResolveSuspense(item.id, 'REFUND_TO_REMITTER')} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-bold text-[11px] cursor-pointer">
+                      Refund
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

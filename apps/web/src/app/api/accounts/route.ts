@@ -81,6 +81,10 @@ export async function GET(request: Request) {
           pincode,
           state,
           created_by_user_id,
+          bank_account_no,
+          bank_ifsc,
+          penny_drop_status,
+          penny_drop_confidence,
           kyc_documents (
             doc_type,
             masked_identifier
@@ -180,6 +184,11 @@ export async function GET(request: Request) {
         accountType: acc.account_type || 'LOAN',
         schemeCode: acc.scheme_code || (isLoan ? 'LOAN_STD' : 'SAVINGS_STD'),
         customerId: cust?.cif_number || 'CIF-PENDING',
+        customerUuid: cust?.id || null,
+        bankAccountNo: cust?.bank_account_no || '',
+        bankIfsc: cust?.bank_ifsc || '',
+        pennyDropStatus: cust?.penny_drop_status || 'UNVERIFIED',
+        pennyDropConfidence: Number(cust?.penny_drop_confidence || 0),
         borrowerName: cust?.full_name || 'Borrower',
         phone: cust?.phone || '',
         taluk: cust?.village_taluk || cust?.address_line || 'Karnataka SOL',

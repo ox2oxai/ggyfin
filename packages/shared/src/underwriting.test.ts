@@ -101,6 +101,31 @@ describe('Underwriting & Credit-Scoring Decision Engine (BRE)', () => {
       isWillfulDefaulter: false
     });
     assert.equal(res.goldIncomeVerificationRequired, true);
+    assert.equal(res.decision, 'APPROVE'); // SHADOW mode on Day 1 must not block Phase-1 Gold loan
     assert.ok(res.reasonCodes.includes('RBI_SHADOW_GOLD_EXPOSURE_GT_250K_INCOME_CHECK'));
+
+    const enforcedRes = evaluateUnderwritingBre({
+      productTrack: 'GOLD_LOAN',
+      requestedAmountInr: 200000,
+      tenureMonths: 12,
+      proposedRoiPercent: 14,
+      hasCollateral: true,
+      dpdpConsentLogged: true,
+      loanPurpose: 'Gold pledge agricultural working capital',
+      verifiedMonthlyHouseholdIncomeInr: 10000,
+      existingMonthlyEmiInr: 0,
+      netGoldWeightGrams: 50,
+      goldPrevCloseRateInr: 6800,
+      goldTrailing30dAvgRateInr: 6750,
+      existingActiveGoldExposureInr: 100000,
+      enforceGold250kIncomeTrigger: true,
+      cashflowSourceType: 'PDF_BANK_STATEMENT',
+      bureauScore: -1,
+      activeUnsecuredLenders: 0,
+      writtenOff24mInr: 0,
+      isWillfulDefaulter: false
+    });
+    assert.equal(enforcedRes.decision, 'REFER');
+    assert.ok(enforcedRes.reasonCodes.includes('FOIR_EXCEEDS_50_PERCENT_DOWNSIZED'));
   });
 });
