@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { UserRole } from '@nbfc/shared';
@@ -15,13 +15,10 @@ import {
   CheckCircle2,
   AlertCircle,
   Building2,
-  Sparkles,
   ShieldCheck,
-  Check,
   PhoneCall
 } from 'lucide-react';
 import { GGYBrandMark } from '../../components/brand-mark';
-import { recordAuditLog } from '../../lib/audit';
 import { StaffRecord, getWorkspaceRouteForRole } from '../../lib/staff';
 
 export default function LoginPage() {
@@ -48,12 +45,32 @@ export default function LoginPage() {
   const [forgotFeedback, setForgotFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isForgotSubmitting, setIsForgotSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (!isResetModalOpen && !isForgotModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isForgotModalOpen && !isForgotSubmitting) {
+        setIsForgotModalOpen(false);
+      } else if (isResetModalOpen && !isResetting) {
+        setIsResetModalOpen(false);
+        setPendingUser(null);
+        setResetToken('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setResetError('');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isResetModalOpen, isResetting, isForgotModalOpen, isForgotSubmitting]);
+
   const routeByRole = (role: UserRole) => {
     router.push(getWorkspaceRouteForRole(role));
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setIsLoading(true);
     setErrorMessage('');
 
@@ -103,7 +120,6 @@ export default function LoginPage() {
       routeByRole(user.role);
     } catch {
       setErrorMessage('An unexpected authentication error occurred. Please try again.');
-    } finally {
       setIsLoading(false);
     }
   };
@@ -123,6 +139,11 @@ export default function LoginPage() {
     const hasSpecial = /[^A-Za-z0-9]/.test(newPassword);
     if (!hasUpper || !hasLower || !hasDigit || !hasSpecial) {
       setResetError('Password must contain at least one uppercase letter, one lowercase letter, one digit, and one special character.');
+      return;
+    }
+
+    if (newPassword === password) {
+      setResetError('New password must be different from your current temporary password.');
       return;
     }
 
@@ -149,6 +170,7 @@ export default function LoginPage() {
       const data = await res.json();
       if (!res.ok || !data.success) {
         setResetError(data.message || 'Failed to update password. Please try again.');
+        setIsResetting(false);
         return;
       }
 
@@ -167,12 +189,14 @@ export default function LoginPage() {
         })
       );
 
+      setPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
       setResetToken('');
       setIsResetModalOpen(false);
       routeByRole(pendingUser.role);
     } catch {
       setResetError('Failed to update password. Please try again.');
-    } finally {
       setIsResetting(false);
     }
   };
@@ -195,6 +219,8 @@ export default function LoginPage() {
       if (!res.ok || !data.success) {
         setForgotFeedback({ type: 'error', text: data.message || 'Unable to submit reset request.' });
       } else {
+        setForgotIdentifier('');
+        setForgotReason('');
         setForgotFeedback({ type: 'success', text: data.message });
       }
     } catch {
@@ -321,6 +347,7 @@ export default function LoginPage() {
                 <input
                   type="text"
                   required
+                  autoComplete="username"
                   placeholder="Enter username, staff ID, or email"
                   maxLength={80}
                   value={username}
@@ -355,6 +382,7 @@ export default function LoginPage() {
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
+                  autoComplete="current-password"
                   placeholder="••••••••••••"
                   maxLength={128}
                   value={password}
@@ -364,7 +392,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-600 hover:text-slate-600 cursor-pointer"
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-600 hover:text-slate-900 cursor-pointer"
                   tabIndex={-1}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
@@ -391,13 +419,18 @@ export default function LoginPage() {
       {/* MANDATORY FIRST-TIME PASSWORD RESET MODAL */}
       {/* ======================================================== */}
       {isResetModalOpen && pendingUser && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-password-modal-title"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
+        >
           <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto">
             <div className="text-center space-y-1">
               <div className="w-12 h-12 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-2 font-bold shadow-xs">
                 <KeyRound className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-slate-950">Set Your Private Password</h3>
+              <h3 id="reset-password-modal-title" className="text-lg font-bold text-slate-950">Set Your Private Password</h3>
               <p className="text-[13px] sm:text-sm text-slate-700 leading-relaxed">
                 Welcome, <strong>{pendingUser.fullName}</strong>. As an institutional banking security requirement, please create your own confidential password before continuing.
               </p>
@@ -418,6 +451,7 @@ export default function LoginPage() {
                 <input
                   type="password"
                   required
+                  autoComplete="new-password"
                   placeholder="Enter your new secure password"
                   minLength={8}
                   maxLength={128}
@@ -432,6 +466,7 @@ export default function LoginPage() {
                 <input
                   type="password"
                   required
+                  autoComplete="new-password"
                   placeholder="Retype password"
                   maxLength={128}
                   value={confirmPassword}
@@ -477,13 +512,18 @@ export default function LoginPage() {
       {/* FORGOT PASSWORD / IT-ASSISTED RESET REQUEST MODAL */}
       {/* ======================================================== */}
       {isForgotModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="forgot-password-modal-title"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
+        >
           <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 space-y-5 shadow-2xl border border-slate-200 animate-in zoom-in-95 max-h-[90vh] overflow-y-auto">
             <div className="text-center space-y-1">
               <div className="w-12 h-12 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-2 font-bold shadow-xs">
                 <Shield className="w-6 h-6" />
               </div>
-              <h3 className="text-lg font-bold text-slate-950">Request Password Reset</h3>
+              <h3 id="forgot-password-modal-title" className="text-lg font-bold text-slate-950">Request Password Reset</h3>
               <p className="text-[13px] sm:text-sm text-slate-700 leading-relaxed">
                 For banking security, staff passwords are reset by the IT Super Admin with a one-time temporary password. Submit your identifier below to log a reset request.
               </p>
@@ -537,10 +577,10 @@ export default function LoginPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isForgotSubmitting || !forgotIdentifier.trim()}
+                  disabled={isForgotSubmitting || forgotFeedback?.type === 'success' || !forgotIdentifier.trim()}
                   className="w-full sm:w-2/3 py-3.5 bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold text-xs rounded-xl shadow-md transition-all text-center cursor-pointer min-h-[44px] disabled:opacity-50"
                 >
-                  {isForgotSubmitting ? 'Submitting...' : 'Submit Reset Request'}
+                  {isForgotSubmitting ? 'Submitting...' : forgotFeedback?.type === 'success' ? 'Request Submitted' : 'Submit Reset Request'}
                 </button>
               </div>
             </form>

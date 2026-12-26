@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../../lib/pagination';
+import { writeServerAuditLog, sanitizeDbError } from '../../../../lib/api-utils';
+import { AadhaarMaskRegex, isValidLegalName, isValidMobile } from '@nbfc/shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -89,9 +91,9 @@ export async function GET(request: Request) {
 
     const borrowers = (customers || []).map((c: any) => {
       const kycList = Array.isArray(c.kyc_documents) ? c.kyc_documents : (c.kyc_documents ? [c.kyc_documents] : []);
-      const primaryKyc = kycList[0];
-      const maskedAadhaar = primaryKyc?.masked_identifier || 'XXXX-XXXX-8421';
-      const kycStatus = primaryKyc?.status || 'VERIFIED';
+      const primaryKyc = kycList.find((k: any) => k.doc_type === 'AADHAAR') || kycList[0];
+      const maskedAadhaar = primaryKyc?.masked_identifier || 'NOT_CAPTURED';
+      const kycStatus = primaryKyc?.status || 'PENDING';
 
       const creator = c.created_by_user_id ? staffMap.get(c.created_by_user_id) : null;
       const createdByStaff = creator?.staff_number || creator?.username || 'Branch System';
@@ -108,10 +110,12 @@ export async function GET(request: Request) {
         const principal = Number(loan?.principal_amount || a.current_balance || 0);
         const bal = Number(a.current_balance || 0);
 
-        totalSanctioned += principal;
-        totalBalance += bal;
-        if (a.status === 'ACTIVE') activeLoansCount++;
-        if (a.status === 'CLOSED') closedLoansCount++;
+        if (a.account_type === 'LOAN') {
+          totalSanctioned += principal;
+          totalBalance += bal;
+          if (a.status === 'ACTIVE') activeLoansCount++;
+          if (a.status === 'CLOSED') closedLoansCount++;
+        }
 
         return {
           id: a.id,
@@ -197,15 +201,52 @@ export async function POST(request: Request) {
       } = body;
 
       if (!customerId) {
-        return NextResponse.json({ success: false, message: 'Missing customerId' }, { status: 400 });
+        return NextResponse.json({ success: false, message: 'Missing customerId' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
 
-      // 1. Update customer record
+      const { data: existingCustomer, error: readCustErr } = await supabase
+        .from('customers')
+        .select('id, cif_number, full_name, phone, consent_granted')
+        .eq('id', customerId)
+        .maybeSingle();
+      if (readCustErr) {
+        return NextResponse.json({ success: false, message: sanitizeDbError(readCustErr, 'Failed to read borrower') }, { status: 500, headers: NO_CACHE_HEADERS });
+      }
+      if (!existingCustomer) {
+        return NextResponse.json({ success: false, message: 'Borrower record not found' }, { status: 404, headers: NO_CACHE_HEADERS });
+      }
+
+      // Dual-Layer Input Validation (GEMINI.md Rule 9)
       const updateData: any = {};
-      if (prescribedCifNumber) updateData.cif_number = prescribedCifNumber.trim();
-      if (fullName) updateData.full_name = fullName.trim();
-      if (phone) updateData.phone = phone.trim();
+      if (prescribedCifNumber !== undefined && String(prescribedCifNumber).trim() !== '') {
+        const cifClean = String(prescribedCifNumber).trim();
+        if (!/^[A-Za-z0-9_-]{4,30}$/.test(cifClean)) {
+          return NextResponse.json({ success: false, message: 'Invalid CIF number format' }, { status: 400, headers: NO_CACHE_HEADERS });
+        }
+        updateData.cif_number = cifClean;
+      }
+      if (fullName !== undefined && String(fullName).trim() !== '') {
+        const nameClean = String(fullName).trim();
+        if (!isValidLegalName(nameClean)) {
+          return NextResponse.json({ success: false, message: 'Invalid legal name (2-70 letters/spaces/dots/apostrophes/hyphens only)' }, { status: 400, headers: NO_CACHE_HEADERS });
+        }
+        updateData.full_name = nameClean;
+      }
+      if (phone !== undefined && String(phone).trim() !== '') {
+        const phoneClean = String(phone).trim();
+        if (!isValidMobile(phoneClean)) {
+          return NextResponse.json({ success: false, message: 'Invalid 10-digit Indian mobile number' }, { status: 400, headers: NO_CACHE_HEADERS });
+        }
+        updateData.phone = phoneClean;
+      }
       if (typeof portalEnabled === 'boolean') updateData.consent_granted = portalEnabled;
+
+      if (maskedAadhaar !== undefined && String(maskedAadhaar).trim() !== '') {
+        const cleanAadhaar = String(maskedAadhaar).trim();
+        if (!AadhaarMaskRegex.test(cleanAadhaar)) {
+          return NextResponse.json({ success: false, message: 'Masked Aadhaar must follow XXXX-XXXX-1234 format' }, { status: 400, headers: NO_CACHE_HEADERS });
+        }
+      }
 
       if (Object.keys(updateData).length > 0) {
         const { error: updCustErr } = await supabase
@@ -214,42 +255,56 @@ export async function POST(request: Request) {
           .eq('id', customerId);
 
         if (updCustErr) {
-          return NextResponse.json({ success: false, message: updCustErr.message }, { status: 500 });
+          return NextResponse.json({ success: false, message: sanitizeDbError(updCustErr, 'Failed to update borrower') }, { status: updCustErr.code === '23505' ? 409 : 500, headers: NO_CACHE_HEADERS });
         }
       }
 
       // 2. Update or insert KYC Masked Aadhaar
-      if (maskedAadhaar) {
-        const cleanAadhaar = maskedAadhaar.trim();
-        const { data: existingKyc } = await supabase
+      if (maskedAadhaar !== undefined && String(maskedAadhaar).trim() !== '') {
+        const cleanAadhaar = String(maskedAadhaar).trim();
+        const { data: existingKyc, error: kycSelErr } = await supabase
           .from('kyc_documents')
           .select('id')
           .eq('customer_id', customerId)
+          .eq('doc_type', 'AADHAAR')
           .limit(1)
           .maybeSingle();
 
-        if (existingKyc) {
-          await supabase
-            .from('kyc_documents')
-            .update({ masked_identifier: cleanAadhaar, status: 'VERIFIED' })
-            .eq('id', existingKyc.id);
-        } else {
-          await supabase.from('kyc_documents').insert({
-            customer_id: customerId,
-            doc_type: 'AADHAAR',
-            masked_identifier: cleanAadhaar,
-            storage_path: `vault/kyc/${customerId}/prescribed_aadhaar.enc`,
-            encryption_algorithm: 'AES-256-GCM',
-            status: 'VERIFIED',
-            verification_notes: `Prescribed by Admin Staff ${adminStaffId || '202010'}`
-          });
+        if (kycSelErr) {
+          return NextResponse.json({ success: false, message: sanitizeDbError(kycSelErr, 'Failed to query KYC record') }, { status: 500, headers: NO_CACHE_HEADERS });
+        }
+
+        const actorStaff = auth.session.staffNumber || adminStaffId || auth.session.username;
+        const { error: kycMutErr } = existingKyc
+          ? await supabase.from('kyc_documents').update({ masked_identifier: cleanAadhaar, status: 'VERIFIED' }).eq('id', existingKyc.id)
+          : await supabase.from('kyc_documents').insert({
+              customer_id: customerId,
+              doc_type: 'AADHAAR',
+              masked_identifier: cleanAadhaar,
+              storage_path: `vault/kyc/${customerId}/prescribed_aadhaar.enc`,
+              encryption_algorithm: 'AES-256-GCM',
+              status: 'VERIFIED',
+              verification_notes: `Prescribed by Admin Staff ${actorStaff}`
+            });
+        if (kycMutErr) {
+          return NextResponse.json({ success: false, message: sanitizeDbError(kycMutErr, 'Failed to persist prescribed KYC Aadhaar') }, { status: 500, headers: NO_CACHE_HEADERS });
         }
       }
+
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'BORROWER_PROFILE_PRESCRIBED',
+        entityType: 'CUSTOMER',
+        entityId: updateData.cif_number || existingCustomer.cif_number,
+        payloadBefore: existingCustomer,
+        payloadAfter: { ...updateData, riskCategory: riskCategory || null, maskedAadhaar: maskedAadhaar || null },
+        details: `Admin prescribed borrower profile for ${updateData.cif_number || existingCustomer.cif_number}`
+      });
 
       return NextResponse.json({
         success: true,
         message: 'Borrower profile successfully prescribed and updated in Core Banking System.'
-      });
+      }, { headers: NO_CACHE_HEADERS });
     }
 
     // -----------------------------------------------------------------
@@ -257,26 +312,40 @@ export async function POST(request: Request) {
     // -----------------------------------------------------------------
     if (action === 'TOGGLE_PORTAL_ACCESS') {
       const { customerId, enabled } = body;
-      if (!customerId) {
-        return NextResponse.json({ success: false, message: 'Missing customerId' }, { status: 400 });
+      if (!customerId || typeof enabled !== 'boolean') {
+        return NextResponse.json({ success: false, message: 'customerId and boolean enabled flag are required' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
 
-      const { error: togErr } = await supabase
+      const { data: updatedCust, error: togErr } = await supabase
         .from('customers')
-        .update({ consent_granted: Boolean(enabled) })
-        .eq('id', customerId);
+        .update({ consent_granted: enabled })
+        .eq('id', customerId)
+        .select('id, cif_number')
+        .maybeSingle();
 
       if (togErr) {
-        return NextResponse.json({ success: false, message: togErr.message }, { status: 500 });
+        return NextResponse.json({ success: false, message: sanitizeDbError(togErr, 'Failed to toggle portal access') }, { status: 500, headers: NO_CACHE_HEADERS });
       }
+      if (!updatedCust) {
+        return NextResponse.json({ success: false, message: 'Borrower record not found' }, { status: 404, headers: NO_CACHE_HEADERS });
+      }
+
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'BORROWER_PORTAL_ACCESS_TOGGLED',
+        entityType: 'CUSTOMER',
+        entityId: updatedCust.cif_number,
+        payloadAfter: { portalEnabled: enabled },
+        details: `Borrower ${updatedCust.cif_number} portal access ${enabled ? 'ENABLED' : 'RESTRICTED'}`
+      });
 
       return NextResponse.json({
         success: true,
         message: `Borrower portal access ${enabled ? 'ENABLED' : 'RESTRICTED'}.`
-      });
+      }, { headers: NO_CACHE_HEADERS });
     }
 
-    return NextResponse.json({ success: false, message: 'Unknown action' }, { status: 400 });
+    return NextResponse.json({ success: false, message: 'Unknown action' }, { status: 400, headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/admin/borrowers POST] Internal error:', err);
     return NextResponse.json({ success: false, message: err?.message || 'Server error' }, { status: 500, headers: NO_CACHE_HEADERS });

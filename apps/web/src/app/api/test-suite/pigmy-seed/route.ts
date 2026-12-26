@@ -175,10 +175,17 @@ export async function POST(request: Request) {
 
         if (!colErr) {
           const newTotal = Number(pigmyAcc.total_deposited || 0) + spec.sampleAmount;
-          await supabase
+          const { error: paUpdErr } = await supabase
             .from('pigmy_accounts')
             .update({ total_deposited: String(newTotal) })
             .eq('id', pigmyAcc.id);
+          if (paUpdErr) {
+            return NextResponse.json({ success: false, message: `Failed to update seeded Pigmy balance: ${paUpdErr.message}` }, { status: 500, headers: NO_CACHE_HEADERS });
+          }
+          await supabase
+            .from('accounts')
+            .update({ current_balance: String(newTotal) })
+            .eq('id', acc.id);
         }
       }
 
@@ -191,18 +198,19 @@ export async function POST(request: Request) {
     }
 
     // 5. Audit log
+    const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip')?.trim() || '127.0.0.1';
     await supabase.from('audit_logs').insert({
       category: 'INTENDED_ADMIN_UPDATE',
       action: 'TEST_PIGMY_MOCK_SEEDED',
       entity_type: 'TEST_SUITE_ENGINE',
       entity_id: 'TEST_PGM_MOCK_BATCH',
       user_id: auth.session?.userId || null,
-      ip_address: '127.0.0.1',
+      ip_address: clientIp,
       payload_after: {
         records: createdRecords,
-        actorStaffNumber: auth.session?.staffNumber || '202010',
-        actorUsername: auth.session?.username || 'it_superadmin',
-        actorRole: 'SUPER_ADMIN_IT',
+        actorStaffNumber: auth.session?.staffNumber || 'SYSTEM',
+        actorUsername: auth.session?.username || 'system',
+        actorRole: auth.session?.role || 'SUPER_ADMIN_IT',
         details: 'Seeded 2 isolated Pigmy mock test records (TEST_PGM_01, TEST_PGM_02)'
       }
     });

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
-import { NO_CACHE_HEADERS, writeServerAuditLog } from '../../../../lib/api-utils';
+import { NO_CACHE_HEADERS, writeServerAuditLog, sanitizeDbError } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,10 +13,19 @@ export async function POST(request: Request) {
     const auth = requireStaffSession(request);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { success: false, message: 'Invalid JSON payload.' },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
     const email = String(body.email || '').trim().toLowerCase();
     const phone = String(body.phone || '').replace(/\D/g, '');
-    const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : undefined;
+    const hasFullName = typeof body.fullName === 'string';
+    const fullName = hasFullName ? body.fullName.trim() : undefined;
 
     if (!email || email.length < 5 || email.length > 254 || !EMAIL_REGEX.test(email)) {
       return NextResponse.json(
@@ -38,8 +47,14 @@ export async function POST(request: Request) {
       phone,
       updated_at: new Date().toISOString()
     };
-    if (canEditName && fullName) {
-      if (!/^[a-zA-Z\s.'-]{2,70}$/.test(fullName)) {
+    if (hasFullName) {
+      if (!canEditName) {
+        return NextResponse.json(
+          { success: false, message: 'Forbidden: Only IT or System Admin can modify legal name.' },
+          { status: 403, headers: NO_CACHE_HEADERS }
+        );
+      }
+      if (!fullName || !/^[a-zA-Z\s.'-]{2,70}$/.test(fullName)) {
         return NextResponse.json(
           { success: false, message: 'Full legal name must be 2-70 valid characters.' },
           { status: 400, headers: NO_CACHE_HEADERS }
@@ -49,6 +64,12 @@ export async function POST(request: Request) {
     }
 
     const supabase = getSupabaseAdminClient();
+    const { data: beforeUser } = await supabase
+      .from('users')
+      .select('email, phone, full_name')
+      .eq('id', auth.session.userId)
+      .maybeSingle();
+
     const { data: updated, error } = await supabase
       .from('users')
       .update(updates)
@@ -57,8 +78,14 @@ export async function POST(request: Request) {
       .single();
 
     if (error || !updated) {
+      if (error?.code === '23505') {
+        return NextResponse.json(
+          { success: false, message: 'Email or phone number is already registered to another staff account.' },
+          { status: 409, headers: NO_CACHE_HEADERS }
+        );
+      }
       return NextResponse.json(
-        { success: false, message: 'Unable to update staff profile.' },
+        { success: false, message: sanitizeDbError(error, 'Unable to update staff profile.') },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
@@ -68,6 +95,7 @@ export async function POST(request: Request) {
       action: 'PROFILE_UPDATED',
       entityType: 'STAFF_USER',
       entityId: updated.staff_number || updated.username,
+      payloadBefore: beforeUser || null,
       payloadAfter: { email, phone, ...(updates.full_name ? { fullName: updates.full_name } : {}) },
       details: `Staff member @${updated.username} updated own profile contact details`
     });

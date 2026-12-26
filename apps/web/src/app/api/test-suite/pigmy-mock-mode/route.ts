@@ -1,16 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
+import { writeServerAuditLog, NO_CACHE_HEADERS, sanitizeDbError } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
-
-function extractClientIp(req: Request): string { return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip')?.trim() || '127.0.0.1'; }
-
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0'
-};
 
 export async function GET(request: Request) {
   try {
@@ -23,11 +16,12 @@ export async function GET(request: Request) {
       .select('payload_after')
       .eq('action', 'PIGMY_MOCK_MODE_UPDATED')
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(1);
 
     if (error) {
       return NextResponse.json(
-        { success: false, message: error.message },
+        { success: false, message: sanitizeDbError(error, 'Failed to read Pigmy mock mode') },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
@@ -47,29 +41,30 @@ export async function POST(request: Request) {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT']);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const body = await request.json().catch(() => ({}));
-    const enabled = Boolean(body?.enabled);
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON payload' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    if (typeof body?.enabled !== 'boolean') {
+      return NextResponse.json({ success: false, message: 'Boolean enabled flag is required' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const enabled = body.enabled;
     const supabase = getSupabaseAdminClient();
 
-    const { error } = await supabase.from('audit_logs').insert({
+    const auditRes = await writeServerAuditLog(supabase, auth.session, request, {
       category: 'INTENDED_ADMIN_UPDATE',
       action: 'PIGMY_MOCK_MODE_UPDATED',
-      entity_type: 'TEST_SUITE_ENGINE',
-      entity_id: 'PIGMY_MOCK_MODE',
-      user_id: auth.session?.userId || null,
-      ip_address: extractClientIp(request),
-      payload_after: {
-        enabled,
-        actorStaffNumber: auth.session?.staffNumber || '202010',
-        actorUsername: auth.session?.username || 'it_superadmin',
-        actorRole: 'SUPER_ADMIN_IT',
-        details: `Super Admin IT turned Pigmy mock data visibility ${enabled ? 'ON (maintenance/testing)' : 'OFF (production only)'}`
-      }
+      entityType: 'TEST_SUITE_ENGINE',
+      entityId: 'PIGMY_MOCK_MODE',
+      payloadAfter: { enabled },
+      details: `Super Admin IT turned Pigmy mock data visibility ${enabled ? 'ON (maintenance/testing)' : 'OFF (production only)'}`
     });
 
-    if (error) {
+    if (!auditRes.ok) {
       return NextResponse.json(
-        { success: false, message: error.message },
+        { success: false, message: auditRes.error || 'Failed to update Pigmy mock mode' },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }

@@ -12,7 +12,15 @@ export async function POST(request: Request) {
     if (!rl.allowed) {
       return NextResponse.json({ success: false, message: `Too many reset requests. Please wait ${rl.retryAfterSeconds}s.` }, { status: 429, headers: NO_CACHE_HEADERS });
     }
-    const body = await request.json();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { success: false, message: 'Invalid JSON payload.' },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
     const rawIdentifier = String(body.identifier || '').trim().toLowerCase();
     const identifier = rawIdentifier.replace(/[^a-z0-9@._+-]/g, '');
     const reason = String(body.reason || '').replace(/[<>]/g, '').trim().slice(0, 240);
@@ -41,9 +49,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (user && user.is_active) {
+    if (user) {
       const { error: auditErr } = await supabase.from('audit_logs').insert({
-        action: 'PASSWORD_RESET_REQUESTED',
+        action: user.is_active ? 'PASSWORD_RESET_REQUESTED' : 'SUSPENDED_ACCOUNT_RESET_ATTEMPT',
         entity_type: 'STAFF_USER',
         entity_id: user.staff_number || user.username,
         user_id: user.id,
@@ -52,6 +60,7 @@ export async function POST(request: Request) {
           userRole: user.role,
           targetUsername: user.username,
           targetStaffNumber: user.staff_number,
+          isActive: Boolean(user.is_active),
           reason: reason || 'Staff requested IT-assisted password reset from /login',
           details: `Password reset requested for @${user.username} (${user.staff_number || 'N/A'})`
         },
