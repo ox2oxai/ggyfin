@@ -78,6 +78,10 @@ const getInitialWizardForm = () => ({
   modeOfOperation: 'SELF' as (typeof ModeOfOperationValues)[number],
   openingDate: new Date().toISOString().slice(0, 10),
   legacyAccountNumber: '',
+  loanPurpose: 'Micro-Enterprise Facility',
+  loanPrincipal: 25000,
+  interestRatePercent: 14,
+  tenureMonths: 12,
   nomineeOptOut: false,
   nomineeName: '',
   relationship: 'Spouse',
@@ -255,6 +259,14 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
     modeOfOperation: form.modeOfOperation,
     openingDate: form.openingDate,
     legacyAccountNumber: form.legacyAccountNumber,
+    ...(form.accountType === 'LOAN'
+      ? {
+          loanPurpose: form.loanPurpose.trim() || 'Micro-Enterprise Facility',
+          loanPrincipal: Number(form.loanPrincipal),
+          interestRatePercent: Number(form.interestRatePercent),
+          tenureMonths: Number(form.tenureMonths)
+        }
+      : {}),
     nominee: {
       nomineeOptOut: form.nomineeOptOut,
       nomineeName: form.nomineeOptOut ? '' : normalizeTitleCase(form.nomineeName),
@@ -288,6 +300,17 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
     if (targetStep === 2) {
       if (!form.schemeCode.trim()) return 'Scheme code is required.';
       if (!form.openingDate) return 'Account opening date is required.';
+      if (form.accountType === 'LOAN') {
+        if (!Number(form.loanPrincipal) || Number(form.loanPrincipal) <= 0) {
+          return 'Loan Principal must be greater than zero.';
+        }
+        if (!Number(form.tenureMonths) || Number(form.tenureMonths) <= 0) {
+          return 'Loan Tenure (months) must be greater than zero.';
+        }
+        if (!Number(form.interestRatePercent) || Number(form.interestRatePercent) <= 0) {
+          return 'Interest Rate (% p.a.) must be greater than zero.';
+        }
+      }
     }
     if (targetStep === 3) {
       if (!form.nomineeOptOut) {
@@ -791,6 +814,54 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
+              {form.accountType === 'LOAN' && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Loan Purpose*</label>
+                    <input
+                      type="text"
+                      value={form.loanPurpose}
+                      onChange={(e) => setForm({ ...form, loanPurpose: e.target.value })}
+                      placeholder="Micro-Enterprise Facility"
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Loan Principal (₹)*</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000000}
+                      value={form.loanPrincipal}
+                      onChange={(e) => setForm({ ...form, loanPrincipal: Number(e.target.value) })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Interest Rate (% p.a.)*</label>
+                    <input
+                      type="number"
+                      min={0.1}
+                      max={36}
+                      step="0.1"
+                      value={form.interestRatePercent}
+                      onChange={(e) => setForm({ ...form, interestRatePercent: Number(e.target.value) })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Tenure (Months)*</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={360}
+                      value={form.tenureMonths}
+                      onChange={(e) => setForm({ ...form, tenureMonths: Number(e.target.value) })}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                </>
+              )}
             </div>
           )}
 

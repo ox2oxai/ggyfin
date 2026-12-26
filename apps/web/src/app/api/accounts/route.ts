@@ -1316,6 +1316,8 @@ export async function POST(request: Request) {
       if (targetAccIds.length > 0) {
         const { data: formERows } = await supabase.from('ka_pawn_form_e_register').select('id').in('account_id', targetAccIds);
         const formEIds = (formERows || []).map((r: any) => r.id);
+        const { data: rdRows } = await supabase.from('recurring_deposits').select('id').in('account_id', targetAccIds);
+        const rdIds = (rdRows || []).map((r: any) => r.id);
         const { data: txRows } = await supabase.from('transactions').select('id').in('account_id', targetAccIds);
         const txIds = (txRows || []).map((r: any) => r.id);
 
@@ -1323,14 +1325,17 @@ export async function POST(request: Request) {
         if (formEIds.length > 0) {
           cleanupSteps.push(supabase.from('ka_pawn_form_g_sale_book').delete().in('form_e_id', formEIds));
         }
+        if (rdIds.length > 0) {
+          cleanupSteps.push(supabase.from('rd_installments').delete().in('rd_id', rdIds));
+        }
         cleanupSteps.push(
           supabase.from('ka_pawn_form_e_register').delete().in('account_id', targetAccIds),
           supabase.from('cash_receipts').delete().in('account_id', targetAccIds),
-          supabase.from('issued_cheques').delete().in('account_id', targetAccIds),
-          supabase.from('rd_installments').delete().in('rd_account_id', targetAccIds)
+          supabase.from('issued_cheques').delete().in('account_id', targetAccIds)
         );
         if (txIds.length > 0) {
           cleanupSteps.push(
+            supabase.from('rd_installments').delete().in('transaction_id', txIds),
             supabase.from('gl_journal_entries').delete().in('transaction_id', txIds),
             supabase.from('pigmy_collections').delete().in('transaction_id', txIds)
           );

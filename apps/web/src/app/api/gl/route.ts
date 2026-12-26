@@ -129,29 +129,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'One or more GL account IDs do not exist.' }, { status: 400 });
       }
 
-      const batchRes = await postBalancedGlBatch(supabase, {
-        sourceModule: String(body.sourceModule || 'MANUAL_JOURNAL'),
-        sourceEntityId: String(body.sourceEntityId || body.transactionId || 'MANUAL'),
-        narration: legs[0]?.narration || 'CBS Manual Journal Entry',
-        postedByUserId: auth.session.userId || null,
-        isOpexSoftware: Boolean(body.isOpexSoftware),
-        legs: legs.map((l) => ({
-          glCode: idToCode.get(l.glAccountId)!,
-          entryType: l.entryType,
-          amount: Number(l.amount),
-          narration: l.narration || 'CBS Journal Entry'
-        }))
-      });
-      if (!batchRes.ok) {
-        return NextResponse.json({ success: false, message: batchRes.error || 'Failed to post GL batch' }, { status: 400 });
-      }
-
       const rows = legs.map((l) => ({
         transaction_id: body.transactionId || null,
         gl_account_id: l.glAccountId,
         entry_type: l.entryType,
         amount: Number(l.amount),
-        narration: l.narration || `CBS Journal Entry (${batchRes.batchRef})`,
+        narration: l.narration || 'CBS Manual Journal Entry',
         posted_by_user_id: auth.session.userId || null
       }));
 
@@ -159,6 +142,17 @@ export async function POST(request: Request) {
       if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'GL operation failed') }, { status: 500 });
 
       const appliedAdjustments: Array<{ glAccountId: string; delta: number }> = [];
+      const rollbackEntriesAndBalances = async () => {
+        for (const adj of appliedAdjustments) {
+          const { data: curGl } = await supabase.from('gl_accounts').select('current_balance').eq('id', adj.glAccountId).single();
+          if (curGl) {
+            await supabase.from('gl_accounts').update({ current_balance: roundInr(Number(curGl.current_balance || 0) - adj.delta) }).eq('id', adj.glAccountId);
+          }
+        }
+        const insertedIds = (data || []).map((r: any) => r.id).filter(Boolean);
+        if (insertedIds.length > 0) await supabase.from('gl_journal_entries').delete().in('id', insertedIds);
+      };
+
       for (const leg of legs) {
         const amt = Number(leg.amount);
         let applied = false;
@@ -176,27 +170,38 @@ export async function POST(request: Request) {
           }
         }
         if (!applied) {
-          for (const adj of appliedAdjustments) {
-            const { data: curGl } = await supabase.from('gl_accounts').select('current_balance').eq('id', adj.glAccountId).single();
-            if (curGl) {
-              await supabase.from('gl_accounts').update({ current_balance: roundInr(Number(curGl.current_balance || 0) - adj.delta) }).eq('id', adj.glAccountId);
-            }
-          }
-          const insertedIds = (data || []).map((r: any) => r.id).filter(Boolean);
-          if (insertedIds.length > 0) await supabase.from('gl_journal_entries').delete().in('id', insertedIds);
+          await rollbackEntriesAndBalances();
           return NextResponse.json({ success: false, message: 'Concurrent GL account balance update conflict; journal entry rolled back.' }, { status: 409, headers: NO_CACHE_HEADERS });
         }
+      }
+
+      const batchRes = await postBalancedGlBatch(supabase, {
+        sourceModule: String(body.sourceModule || 'MANUAL_JOURNAL'),
+        sourceEntityId: String(body.sourceEntityId || body.transactionId || 'MANUAL'),
+        narration: legs[0]?.narration || 'CBS Manual Journal Entry',
+        postedByUserId: auth.session.userId || null,
+        isOpexSoftware: Boolean(body.isOpexSoftware),
+        legs: legs.map((l) => ({
+          glCode: idToCode.get(l.glAccountId)!,
+          entryType: l.entryType,
+          amount: Number(l.amount),
+          narration: l.narration || 'CBS Journal Entry'
+        }))
+      });
+      if (!batchRes.ok) {
+        await rollbackEntriesAndBalances();
+        return NextResponse.json({ success: false, message: batchRes.error || 'Failed to post GL batch; journal entry rolled back.' }, { status: 400 });
       }
       await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
         action: 'GL_JOURNAL_POSTED',
         entityType: 'GL_JOURNAL',
         entityId: data?.[0]?.id || 'JOURNAL',
-        payloadAfter: { legCount: legs.length, totalAmount: debits },
-        details: `Balanced GL journal posted (₹${debits.toLocaleString('en-IN')}, ${legs.length} legs)`
+        payloadAfter: { legCount: legs.length, totalAmount: debits, batchRef: batchRes.batchRef },
+        details: `Balanced GL journal posted (₹${debits.toLocaleString('en-IN')}, ${legs.length} legs, Batch: ${batchRes.batchRef})`
       });
 
-      return NextResponse.json({ success: true, entries: data, message: `Balanced journal posted (₹${debits.toLocaleString('en-IN')}).` });
+      return NextResponse.json({ success: true, entries: data, batchRef: batchRes.batchRef, message: `Balanced journal posted (₹${debits.toLocaleString('en-IN')}).` });
     }
 
     return NextResponse.json({ success: false, message: 'Unsupported action' }, { status: 400 });

@@ -195,16 +195,19 @@ export async function POST(request: Request) {
       const earliestOverdueByAcc = new Map<string, string>();
       if (loanIds.length > 0) {
         const todayIso = new Date().toISOString().slice(0, 10);
-        const { data: overdueRows } = await supabase
+        const { data: overdueRows, error: overdueErr } = await supabase
           .from('loan_repayment_schedule')
-          .select('account_id, due_date')
-          .in('account_id', loanIds)
+          .select('loan_account_id, due_date')
+          .in('loan_account_id', loanIds)
           .in('status', ['PENDING', 'PARTIAL', 'OVERDUE'])
           .lt('due_date', todayIso)
           .order('due_date', { ascending: true });
+        if (overdueErr) {
+          return NextResponse.json({ success: false, message: sanitizeDbError(overdueErr, 'Failed to read loan repayment schedule') }, { status: 500 });
+        }
         for (const row of overdueRows || []) {
-          if (!earliestOverdueByAcc.has(row.account_id)) {
-            earliestOverdueByAcc.set(row.account_id, row.due_date);
+          if (!earliestOverdueByAcc.has(row.loan_account_id)) {
+            earliestOverdueByAcc.set(row.loan_account_id, row.due_date);
           }
         }
       }

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
 import { writeServerAuditLog } from '../../../../lib/api-utils';
-import { DEFAULT_GATEWAY_CONFIG, GatewayConfig } from '../../../../lib/gateway-config';
+import { DEFAULT_GATEWAY_CONFIG, GatewayConfig, invalidateServerGatewayCache } from '../../../../lib/gateway-config';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,6 +99,8 @@ export async function POST(request: Request) {
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
+
+    invalidateServerGatewayCache();
 
     return NextResponse.json(
       { success: true, message: 'Gateway configurations saved successfully', config: merged },

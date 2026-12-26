@@ -51,6 +51,10 @@ const GATEWAY_CACHE_TTL_MS = 60_000;
 let gatewayCache: { value: GatewayConfig; expiresAt: number } | null = null;
 let gatewayInFlight: Promise<GatewayConfig> | null = null;
 
+export function invalidateServerGatewayCache(): void {
+  gatewayCache = null;
+}
+
 /**
  * Loads persisted gateway config directly from Supabase on the server (with short TTL cache).
  */

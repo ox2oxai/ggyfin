@@ -59,7 +59,8 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- 5. Recreate vw_ka_ml_form5_debtor_ledger with loan_details + opening_date + indexed joins
-CREATE OR REPLACE VIEW vw_ka_ml_form5_debtor_ledger AS
+DROP VIEW IF EXISTS vw_ka_ml_form5_debtor_ledger CASCADE;
+CREATE VIEW vw_ka_ml_form5_debtor_ledger AS
 WITH resolved_batches AS (
   SELECT b.id AS batch_id, b.batch_ref, b.posted_at, a_num.id AS account_id
   FROM gl_journal_batches b
@@ -147,4 +148,4 @@ LEFT JOIN LATERAL (
   WHERE b.source_entity_id = a.account_number OR b.source_entity_id = a.id::text
 ) gl_agg ON true
 WHERE a.account_type = 'LOAN'
-  AND a.account_number NOT LIKE 'TEST\_%';
+  AND a.account_number NOT LIKE 'TEST\_%' ESCAPE '\';
