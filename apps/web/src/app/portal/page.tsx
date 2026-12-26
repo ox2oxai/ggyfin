@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '../../components/language-context';
 import { GGYBrandMark } from '../../components/brand-mark';
+import { parseJsonSafe } from '../../lib/safe-fetch';
 import {
   User,
   KeyRound,
@@ -118,20 +119,35 @@ export default function BorrowerPortalPage() {
   });
   const [isSavingMandate, setIsSavingMandate] = useState(false);
   const [mandateFeedback, setMandateFeedback] = useState<{ type: 'SUCCESS' | 'ERROR'; message: string } | null>(null);
+  const [mandateError, setMandateError] = useState('');
+  const mandateAbortRef = React.useRef<AbortController | null>(null);
+  const repayLockRef = React.useRef(false);
+  const mandateLockRef = React.useRef(false);
+  const toggleMandateLockRef = React.useRef(false);
 
   const fetchMandates = async (cif: string, accNo: string) => {
+    mandateAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    mandateAbortRef.current = ctrl;
+    setMandateError('');
     try {
-      const res = await fetch(`/api/mandates?customerId=${cif}&accountNumber=${accNo}`);
-      const data = await res.json();
-      if (data.success && Array.isArray(data.mandates)) {
+      const res = await fetch(`/api/mandates?customerId=${encodeURIComponent(cif)}&accountNumber=${encodeURIComponent(accNo)}`, { signal: ctrl.signal });
+      const data = await parseJsonSafe(res);
+      if (ctrl.signal.aborted) return;
+      if (res.ok && data.success && Array.isArray(data.mandates)) {
         setMandates(data.mandates);
+      } else if (!res.ok || !data.success) {
+        setMandateError(data.message || 'Unable to load e-NACH mandates.');
       }
-    } catch (err) {
-      console.error('Failed to load mandates:', err);
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        setMandateError('Network error loading e-NACH mandates.');
+      }
     }
   };
 
   React.useEffect(() => {
+    let mounted = true;
     const handleConfigUpdate = () => {
       setInstConfig(getInstitutionConfigSync());
     };
@@ -141,9 +157,11 @@ export default function BorrowerPortalPage() {
     window.addEventListener('nbfc_config_updated', handleConfigUpdate);
     window.addEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
     window.addEventListener('storage', handleGatewayUpdate);
-    getInstitutionConfigAsync().then(setInstConfig).catch(() => {});
-    getGatewayConfigAsync().then(setGatewayConfig).catch(() => {});
+    getInstitutionConfigAsync().then((c) => { if (mounted) setInstConfig(c); }).catch(() => {});
+    getGatewayConfigAsync().then((g) => { if (mounted) setGatewayConfig(g); }).catch(() => {});
     return () => {
+      mounted = false;
+      mandateAbortRef.current?.abort();
       window.removeEventListener('nbfc_config_updated', handleConfigUpdate);
       window.removeEventListener('nbfc_gateway_config_updated', handleGatewayUpdate);
       window.removeEventListener('storage', handleGatewayUpdate);
@@ -265,7 +283,7 @@ export default function BorrowerPortalPage() {
 
   const handleConfirmRepayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeLoan) return;
+    if (!activeLoan || repayLockRef.current || isSubmittingRepay) return;
 
     setRepayErrorMsg('');
     setRepaySuccessMsg('');
@@ -277,11 +295,12 @@ export default function BorrowerPortalPage() {
     }
 
     const amt = Number(repayAmount);
-    if (isNaN(amt) || amt < 1 || amt > 100000) {
+    if (!Number.isFinite(amt) || amt < 1 || amt > 100000) {
       setRepayErrorMsg('Repayment amount must be between ₹1 and ₹1,00,000 (Statutory UPI Cap).');
       return;
     }
 
+    repayLockRef.current = true;
     setIsSubmittingRepay(true);
     try {
       // Find UUID for active loan account
@@ -297,9 +316,8 @@ export default function BorrowerPortalPage() {
           notes: `Borrower Self-Repayment via UPI. UTR: ${cleanUtr}`
         })
       });
-
-      const data = await res.json();
-      if (data.success) {
+      const data = await parseJsonSafe(res);
+      if (res.ok && data.success) {
         const newBal = data.transaction?.balance_after !== undefined
           ? Number(data.transaction.balance_after)
           : Math.max(0, activeLoan.balance - amt);
@@ -350,6 +368,7 @@ export default function BorrowerPortalPage() {
     } catch {
       setRepayErrorMsg('Network error confirming payment. Please retry.');
     } finally {
+      repayLockRef.current = false;
       setIsSubmittingRepay(false);
     }
   };
@@ -388,7 +407,7 @@ export default function BorrowerPortalPage() {
 
   const handleRegisterMandate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeLoan) return;
+    if (!activeLoan || mandateLockRef.current || isSavingMandate) return;
 
     const rawAcc = mandateForm.accountNumberRaw.replace(/\D/g, '');
     if (!rawAcc || rawAcc.length < 9) {
@@ -402,6 +421,13 @@ export default function BorrowerPortalPage() {
       return;
     }
 
+    const ceilingNum = Number(mandateForm.maxCeiling);
+    if (!Number.isFinite(ceilingNum) || ceilingNum < 5000) {
+      setMandateFeedback({ type: 'ERROR', message: 'Maximum mandate ceiling must be at least ₹5,000.' });
+      return;
+    }
+
+    mandateLockRef.current = true;
     try {
       setIsSavingMandate(true);
       setMandateFeedback(null);
@@ -415,12 +441,12 @@ export default function BorrowerPortalPage() {
           bankName: mandateForm.bankName,
           accountNumberRaw: rawAcc,
           ifsc: cleanIfsc,
-          maxCeiling: Number(mandateForm.maxCeiling)
+          maxCeiling: ceilingNum
         })
       });
 
-      const data = await res.json();
-      if (data.success) {
+      const data = await parseJsonSafe(res);
+      if (res.ok && data.success) {
         setMandateFeedback({ type: 'SUCCESS', message: data.message });
         await fetchMandates(currentBorrower.customerId, activeLoan.accountNumber);
         setTimeout(() => {
@@ -433,13 +459,16 @@ export default function BorrowerPortalPage() {
     } catch {
       setMandateFeedback({ type: 'ERROR', message: 'Network error registering mandate. Please retry.' });
     } finally {
+      mandateLockRef.current = false;
       setIsSavingMandate(false);
     }
   };
 
   const handleToggleMandate = async (mandate: any) => {
-    if (isTogglingMandate) return;
+    if (toggleMandateLockRef.current || isTogglingMandate) return;
+    toggleMandateLockRef.current = true;
     setIsTogglingMandate(true);
+    setMandateError('');
     try {
       const nextStatus = mandate.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
       const res = await fetch('/api/mandates', {
@@ -452,13 +481,16 @@ export default function BorrowerPortalPage() {
           status: nextStatus
         })
       });
-      const data = await res.json();
-      if (data.success && activeLoan) {
+      const data = await parseJsonSafe(res);
+      if (res.ok && data.success && activeLoan) {
         await fetchMandates(currentBorrower.customerId, activeLoan.accountNumber);
+      } else if (!res.ok || !data.success) {
+        setMandateError(data.message || 'Failed to update mandate status.');
       }
-    } catch (err) {
-      console.error('Failed to toggle mandate:', err);
+    } catch {
+      setMandateError('Network error updating mandate status.');
     } finally {
+      toggleMandateLockRef.current = false;
       setIsTogglingMandate(false);
     }
   };
@@ -758,12 +790,26 @@ export default function BorrowerPortalPage() {
                     </span>
                     <button
                       type="button"
+                      disabled={isTogglingMandate}
                       onClick={() => handleToggleMandate(activeMandate)}
-                      className="text-[11px] font-bold text-forest-800 hover:text-forest-900 underline mt-2 cursor-pointer"
+                      className="text-[11px] font-bold text-forest-800 hover:text-forest-900 underline mt-2 cursor-pointer disabled:opacity-50"
                     >
-                      {activeMandate.status === 'ACTIVE' ? 'Pause Auto-Debit' : 'Resume Auto-Debit'}
+                      {isTogglingMandate ? 'Updating...' : activeMandate.status === 'ACTIVE' ? 'Pause Auto-Debit' : 'Resume Auto-Debit'}
                     </button>
                   </div>
+                </div>
+              ) : mandateError ? (
+                <div className="p-4 bg-red-50 rounded-2xl border border-red-200 text-xs text-red-900 flex items-center justify-between gap-3">
+                  <span>{mandateError}</span>
+                  {activeLoan && (
+                    <button
+                      type="button"
+                      onClick={() => fetchMandates(currentBorrower.customerId, activeLoan.accountNumber)}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-red-300 text-red-800 font-bold text-[11px] cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">

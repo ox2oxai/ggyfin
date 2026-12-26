@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { PaginationMeta } from '@nbfc/shared';
 import { PaginationControls } from '../../../components/PaginationControls';
 import { useFormDraft } from '../../../lib/use-form-draft';
+import { parseJsonSafe } from '../../../lib/safe-fetch';
 import {
   CalendarDays,
   CheckCircle2,
@@ -134,7 +135,7 @@ export default function PigmyPage() {
       if (searchTerm.trim()) qs.set('search', searchTerm.trim());
 
       const res = await fetch(`/api/pigmy?${qs.toString()}`, { signal: ctrl.signal });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (ctrl.signal.aborted) return;
       if (res.ok && data.success) {
         const rows = data.matrix || [];
@@ -190,7 +191,7 @@ export default function PigmyPage() {
           })
         });
         clearTimeout(timer);
-        const data = await res.json();
+        const data = await parseJsonSafe(res);
         if (res.ok && data.success) {
           syncedCount++;
           settledIds.add(item.offlineClientId);
@@ -286,7 +287,7 @@ export default function PigmyPage() {
           }
         })
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (res.ok && data.success) {
         setToast(data.message);
         // Immediately remove from Collect Queue view if collecting for active date

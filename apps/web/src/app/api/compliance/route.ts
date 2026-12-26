@@ -61,7 +61,7 @@ export async function GET(request: Request) {
         const csv = buildKarnatakaRegisterCsv('PAWN_FORM_E_F_G_H', rows);
         return new NextResponse(csv, {
           status: 200,
-          headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="KA_Pawnbroker_Form_EFGH.csv"' }
+          headers: { ...NO_CACHE_HEADERS, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="KA_Pawnbroker_Form_EFGH.csv"' }
         });
       }
       const { data: accs, error: aErr } = await fetchAllRows((rFrom, rTo) =>
@@ -92,7 +92,7 @@ export async function GET(request: Request) {
       const csv = buildKarnatakaRegisterCsv(exportType, rows);
       return new NextResponse(csv, {
         status: 200,
-        headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${exportType}.csv"` }
+        headers: { ...NO_CACHE_HEADERS, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${exportType}.csv"` }
       });
     }
 
@@ -149,13 +149,18 @@ export async function POST(request: Request) {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
-    const body = await request.json();
-    const action = String(body.action || '');
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const action = String(body?.action || '');
 
     if (action === 'UPDATE_RULE_MODE') {
       const parsed = UpdateRuleModeSchema.safeParse(body);
       if (!parsed.success) {
-        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid ruleCode or executionMode' }, { status: 400 });
+        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid ruleCode or executionMode' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
       const { ruleCode, executionMode } = parsed.data;
       const { data: updatedRule, error } = await supabase
@@ -164,8 +169,8 @@ export async function POST(request: Request) {
         .eq('rule_code', ruleCode)
         .select('rule_code')
         .maybeSingle();
-      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to update rule mode') }, { status: 500 });
-      if (!updatedRule) return NextResponse.json({ success: false, message: `Compliance rule ${ruleCode} not found` }, { status: 404 });
+      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to update rule mode') }, { status: 500, headers: NO_CACHE_HEADERS });
+      if (!updatedRule) return NextResponse.json({ success: false, message: `Compliance rule ${ruleCode} not found` }, { status: 404, headers: NO_CACHE_HEADERS });
 
       await writeServerAuditLog(supabase, auth.session, request, {
         category: 'INTENDED_ADMIN_UPDATE',
@@ -175,7 +180,7 @@ export async function POST(request: Request) {
         payloadAfter: { ruleCode, executionMode },
         details: `Compliance rule ${ruleCode} switched to ${executionMode}`
       });
-      return NextResponse.json({ success: true, message: `Rule ${ruleCode} updated to ${executionMode}.` });
+      return NextResponse.json({ success: true, message: `Rule ${ruleCode} updated to ${executionMode}.` }, { headers: NO_CACHE_HEADERS });
     }
 
     if (action === 'RUN_NIGHTLY_NPA_SHADOW') {
@@ -189,25 +194,29 @@ export async function POST(request: Request) {
           .order('id', { ascending: true })
           .range(rFrom, rTo)
       );
-      if (lErr) return NextResponse.json({ success: false, message: sanitizeDbError(lErr, 'Failed to read active loans') }, { status: 500 });
+      if (lErr) return NextResponse.json({ success: false, message: sanitizeDbError(lErr, 'Failed to read active loans') }, { status: 500, headers: NO_CACHE_HEADERS });
 
       const loanIds = (liveLoans || []).map((l: any) => l.id);
       const earliestOverdueByAcc = new Map<string, string>();
       if (loanIds.length > 0) {
         const todayIso = new Date().toISOString().slice(0, 10);
-        const { data: overdueRows, error: overdueErr } = await supabase
-          .from('loan_repayment_schedule')
-          .select('loan_account_id, due_date')
-          .in('loan_account_id', loanIds)
-          .in('status', ['PENDING', 'PARTIAL', 'OVERDUE'])
-          .lt('due_date', todayIso)
-          .order('due_date', { ascending: true });
-        if (overdueErr) {
-          return NextResponse.json({ success: false, message: sanitizeDbError(overdueErr, 'Failed to read loan repayment schedule') }, { status: 500 });
-        }
-        for (const row of overdueRows || []) {
-          if (!earliestOverdueByAcc.has(row.loan_account_id)) {
-            earliestOverdueByAcc.set(row.loan_account_id, row.due_date);
+        const BATCH_SIZE = 200;
+        for (let i = 0; i < loanIds.length; i += BATCH_SIZE) {
+          const chunk = loanIds.slice(i, i + BATCH_SIZE);
+          const { data: overdueRows, error: overdueErr } = await supabase
+            .from('loan_repayment_schedule')
+            .select('loan_account_id, due_date')
+            .in('loan_account_id', chunk)
+            .in('status', ['PENDING', 'PARTIAL', 'OVERDUE'])
+            .lt('due_date', todayIso)
+            .order('due_date', { ascending: true });
+          if (overdueErr) {
+            return NextResponse.json({ success: false, message: sanitizeDbError(overdueErr, 'Failed to read loan repayment schedule') }, { status: 500, headers: NO_CACHE_HEADERS });
+          }
+          for (const row of overdueRows || []) {
+            if (!earliestOverdueByAcc.has(row.loan_account_id)) {
+              earliestOverdueByAcc.set(row.loan_account_id, row.due_date);
+            }
           }
         }
       }
@@ -228,30 +237,46 @@ export async function POST(request: Request) {
         });
         evaluated++;
       }
-      return NextResponse.json({ success: true, evaluated, message: `Shadow 90-DPD NPA classifier evaluated ${evaluated} live loan(s).` });
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: 'NIGHTLY_NPA_SHADOW_RUN',
+        entityType: 'COMPLIANCE_ENGINE',
+        entityId: 'RBI_90DPD_NPA_CLASSIFIER',
+        payloadAfter: { evaluated },
+        details: `Shadow 90-DPD NPA classifier evaluated ${evaluated} live loan(s)`
+      });
+      return NextResponse.json({ success: true, evaluated, message: `Shadow 90-DPD NPA classifier evaluated ${evaluated} live loan(s).` }, { headers: NO_CACHE_HEADERS });
     }
 
     if (action === 'STAGE_EXTERNAL_RETURNS') {
       const parsed = StageExternalSchema.safeParse(body);
       if (!parsed.success) {
-        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid external return ruleCode' }, { status: 400 });
+        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid external return ruleCode' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
       const { ruleCode } = parsed.data;
       const { data: accs, error: aErr } = await fetchAllRows((rFrom, rTo) =>
         supabase.from('accounts').select('account_number, status, current_balance').not('account_number', 'like', 'TEST_%').order('id', { ascending: true }).range(rFrom, rTo)
       );
-      if (aErr) return NextResponse.json({ success: false, message: sanitizeDbError(aErr, 'Failed to read accounts for staging') }, { status: 500 });
+      if (aErr) return NextResponse.json({ success: false, message: sanitizeDbError(aErr, 'Failed to read accounts for staging') }, { status: 500, headers: NO_CACHE_HEADERS });
       const res = await ComplianceEvaluator.evaluate(supabase, ruleCode, {
         entityType: 'REGULATORY_BATCH',
         entityId: ruleCode,
         stagingRecords: accs || []
       });
-      return NextResponse.json({ success: true, result: res, message: res.message });
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: 'EXTERNAL_RETURN_STAGED',
+        entityType: 'COMPLIANCE_ENGINE',
+        entityId: ruleCode,
+        payloadAfter: { ruleCode, recordCount: (accs || []).length },
+        details: `Staged external regulatory return ${ruleCode} (${(accs || []).length} records)`
+      });
+      return NextResponse.json({ success: true, result: res, message: res.message }, { headers: NO_CACHE_HEADERS });
     }
 
-    return NextResponse.json({ success: false, message: 'Unsupported compliance action' }, { status: 400 });
+    return NextResponse.json({ success: false, message: 'Unsupported compliance action' }, { status: 400, headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/compliance POST] Error:', err);
-    return NextResponse.json({ success: false, message: 'Compliance action failed' }, { status: 500 });
+    return NextResponse.json({ success: false, message: 'Compliance action failed' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }

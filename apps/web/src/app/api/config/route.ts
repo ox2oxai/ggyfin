@@ -112,17 +112,41 @@ export async function GET(request: Request) {
     console.error('[API /api/config] Supabase read error:', err);
   }
 
-  return NextResponse.json({ success: true, config: DEFAULT_CONFIG }, { headers: NO_CACHE_HEADERS });
+  const publicFallback = {
+    organizationName: DEFAULT_CONFIG.organizationName,
+    platformTagline: DEFAULT_CONFIG.platformTagline,
+    registrationNumber: DEFAULT_CONFIG.registrationNumber,
+    supportEmail: DEFAULT_CONFIG.supportEmail,
+    supportPhone: DEFAULT_CONFIG.supportPhone,
+    nodalOfficerName: DEFAULT_CONFIG.nodalOfficerName,
+    nodalOfficerContact: DEFAULT_CONFIG.nodalOfficerContact,
+    headOfficeAddress: DEFAULT_CONFIG.headOfficeAddress,
+    logoUrl: DEFAULT_CONFIG.logoUrl,
+    upiVpa: DEFAULT_CONFIG.upiVpa,
+    upiPayeeName: DEFAULT_CONFIG.upiPayeeName,
+    qrImageUrl: DEFAULT_CONFIG.qrImageUrl,
+    enablePublicQr: DEFAULT_CONFIG.enablePublicQr,
+    collectionInstructions: DEFAULT_CONFIG.collectionInstructions,
+    enableSavingsAccounts: false,
+    enableFixedDeposits: false,
+    enableRecurringDeposits: false
+  };
+  return NextResponse.json({ success: true, config: publicFallback }, { headers: NO_CACHE_HEADERS });
 }
 
 export async function POST(request: Request) {
   try {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
-    const body = await request.json();
-    const config = body.config;
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const config = body?.config;
 
-    if (!config || typeof config !== 'object') {
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
       return NextResponse.json(
         { success: false, message: 'Invalid configuration payload' },
         { status: 400, headers: NO_CACHE_HEADERS }

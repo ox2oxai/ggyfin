@@ -27,23 +27,27 @@ export async function POST(request: Request) {
     const summary = await purgeTestData(testRunId);
 
     const supabase = getSupabaseAdminClient();
-    await writeServerAuditLog(supabase, auth.session, request, {
-      category: 'INTENDED_ADMIN_UPDATE',
-      action: 'PIGMY_MOCK_MODE_UPDATED',
-      entityType: 'TEST_SUITE_ENGINE',
-      entityId: 'PIGMY_MOCK_MODE',
-      payloadAfter: { enabled: false },
-      details: 'Auto-disabled Pigmy mock visibility after maintenance purge'
-    });
-
-    await writeServerAuditLog(supabase, auth.session, request, {
-      category: 'INTENDED_ADMIN_UPDATE',
-      action: 'TEST_DATA_PURGED',
-      entityType: 'TEST_SUITE_ENGINE',
-      entityId: testRunId || 'ALL_TEST_DATA',
-      payloadAfter: summary,
-      details: 'Tech Admin triggered test residue purge: ' + summary.message
-    });
+    const [mockAudit, purgeAudit] = await Promise.all([
+      writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'PIGMY_MOCK_MODE_UPDATED',
+        entityType: 'TEST_SUITE_ENGINE',
+        entityId: 'PIGMY_MOCK_MODE',
+        payloadAfter: { enabled: false },
+        details: 'Auto-disabled Pigmy mock visibility after maintenance purge'
+      }),
+      writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'TEST_DATA_PURGED',
+        entityType: 'TEST_SUITE_ENGINE',
+        entityId: testRunId || 'ALL_TEST_DATA',
+        payloadAfter: summary,
+        details: 'Tech Admin triggered test residue purge: ' + summary.message
+      })
+    ]);
+    if (!mockAudit.ok || !purgeAudit.ok) {
+      console.warn('[API /api/test-suite/purge] Audit log warning:', mockAudit.error || purgeAudit.error);
+    }
 
     return NextResponse.json(
       {

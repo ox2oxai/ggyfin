@@ -133,7 +133,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'Cash receipt is already verified and settled.' }, { status: 409, headers: NO_CACHE_HEADERS });
       }
 
-      // Four-Eyes Check: prevent collector from self-verifying their own cash receipt
+      // Branch & Four-Eyes Check: prevent collector from self-verifying their own cash receipt
+      if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode) {
+        const { data: txnAcc } = await supabase.from('accounts').select('branch_code').eq('id', txn.account_id).maybeSingle();
+        if (txnAcc?.branch_code && txnAcc.branch_code !== auth.session.branchCode) {
+          return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch cash verification is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
+        }
+      }
       const checkerStaff = auth.session.staffNumber || '';
       const checkerUsername = auth.session.username || '';
       const { data: stagedAudit } = await supabase
@@ -148,8 +154,9 @@ export async function POST(request: Request) {
       const makerStaff = (stagedAudit?.payload_after as any)?.actorStaffNumber || '';
       const noteText = String(txn.notes || '');
       const sameActorByStaff = Boolean(checkerStaff && (makerStaff === checkerStaff || noteText.includes(`by ${checkerStaff}`) || noteText.includes(`#${checkerStaff}`)));
+      const sameActorByUsername = Boolean(checkerUsername && (noteText.includes(`by ${checkerUsername}`) || noteText.includes(`@${checkerUsername}`)));
       const sameActorByUser = Boolean(auth.session.userId && makerUserId && auth.session.userId === makerUserId);
-      if (sameActorByStaff || sameActorByUser) {
+      if (sameActorByStaff || sameActorByUsername || sameActorByUser) {
         return NextResponse.json(
           { success: false, message: 'Four-Eyes Violation: The staff member who collected cash cannot self-verify the receipt.' },
           { status: 403, headers: NO_CACHE_HEADERS }
@@ -179,13 +186,26 @@ export async function POST(request: Request) {
     // -------------------------------------------------------------
     const { accountNumber, amount, mode, utrNumber, remarks, makerId, isPendingCash } = body;
 
-    const payAmt = Number(amount);
+    const rawPayAmt = Number(amount);
+    const payAmt = Number.isFinite(rawPayAmt) ? Number(rawPayAmt.toFixed(2)) : NaN;
     if (typeof accountNumber !== 'string' || !accountNumber.trim() || !Number.isFinite(payAmt) || payAmt <= 0) {
-      return NextResponse.json({ success: false, message: 'Invalid repayment details' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Invalid repayment details' }, { status: 400, headers: NO_CACHE_HEADERS });
     }
-    const paymentMode = (mode || 'UPI').toUpperCase();
+    const paymentMode = String(mode || 'UPI').toUpperCase();
     const validModes = ['UPI', 'CASH', 'NEFT_IMPS', 'BANK_TRANSFER'];
-    const assignedMode = validModes.includes(paymentMode) ? paymentMode : 'UPI';
+    if (!validModes.includes(paymentMode)) {
+      return NextResponse.json(
+        { success: false, message: `Unsupported payment mode '${paymentMode}'. Allowed: ${validModes.join(', ')}.` },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    const assignedMode = paymentMode;
+    if (assignedMode === 'UPI' && utrNumber && !/^\d{12}$/.test(String(utrNumber).trim())) {
+      return NextResponse.json(
+        { success: false, message: 'UPI repayment requires a valid 12-digit UTR number.' },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
     const cashEval = await ComplianceEvaluator.evaluate(supabase, 'SEC_269SS_269T_CASH_LIMIT', {
       entityType: 'TRANSACTION',
       entityId: accountNumber.trim(),
@@ -206,12 +226,24 @@ export async function POST(request: Request) {
     // 1. Fetch target account first so idempotency replay can validate account & amount
     const { data: acc, error: accErr } = await supabase
       .from('accounts')
-      .select('id, account_number, current_balance, status, customers(id, cif_number, phone, full_name)')
+      .select('id, account_number, account_type, branch_code, current_balance, status, customers(id, cif_number, phone, full_name)')
       .eq('account_number', accountNumber.trim())
       .single();
 
     if (accErr || !acc) {
       return NextResponse.json({ success: false, message: 'Account not found' }, { status: 404, headers: NO_CACHE_HEADERS });
+    }
+    if (acc.account_type !== 'LOAN') {
+      return NextResponse.json(
+        { success: false, message: `Repayments are only permitted on LOAN accounts (target is ${acc.account_type}).` },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode && acc.branch_code && acc.branch_code !== auth.session.branchCode) {
+      return NextResponse.json(
+        { success: false, message: 'Forbidden: Cross-branch repayment is not permitted.' },
+        { status: 403, headers: NO_CACHE_HEADERS }
+      );
     }
 
     // 2. Idempotency Check: Guard against duplicate webhook retries / double submissions
@@ -283,7 +315,7 @@ export async function POST(request: Request) {
     if (!updatedAcc) {
       return NextResponse.json(
         { success: false, message: 'Concurrent balance update detected. Please retry the transaction.' },
-        { status: 409 }
+        { status: 409, headers: NO_CACHE_HEADERS }
       );
     }
 
@@ -335,11 +367,14 @@ export async function POST(request: Request) {
     });
     if (!glRes.ok) {
       if (txn?.id) await supabase.from('transactions').delete().eq('id', txn.id);
-      await supabase
+      const { error: glRbErr } = await supabase
         .from('accounts')
         .update({ current_balance: lastFreshAcc.current_balance, status: lastFreshAcc.status })
         .eq('id', acc.id)
         .eq('current_balance', String(computedBal));
+      if (glRbErr) {
+        console.error('[API /api/transactions] GL failure balance rollback error:', glRbErr);
+      }
       return NextResponse.json({ success: false, message: `GL batch posting failed (${glRes.error}); repayment rolled back.` }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 

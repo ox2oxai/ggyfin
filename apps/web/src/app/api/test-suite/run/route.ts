@@ -50,6 +50,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const auth = requireStaffSession(request, ['SUPER_ADMIN_IT']);
+  if (auth.errorResponse) return auth.errorResponse;
   if (isRegressionRunning) {
     return NextResponse.json(
       { success: false, message: 'A regression suite run is already in progress. Please wait for it to finish.' },
@@ -58,8 +60,6 @@ export async function POST(request: Request) {
   }
   isRegressionRunning = true;
   try {
-    const auth = requireStaffSession(request, ['SUPER_ADMIN_IT']);
-    if (auth.errorResponse) return auth.errorResponse;
     let body: any = {};
     try {
       body = await request.json();
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
       autoPurge: autoPurge !== false
     });
 
-    await writeServerAuditLog(getSupabaseAdminClient(), auth.session, request, {
+    const auditRes = await writeServerAuditLog(getSupabaseAdminClient(), auth.session, request, {
       category: 'INTENDED_ADMIN_UPDATE',
       action: 'REGRESSION_SUITE_EXECUTED',
       entityType: 'TEST_SUITE_ENGINE',
@@ -88,6 +88,9 @@ export async function POST(request: Request) {
       payloadAfter: { suiteId: suiteId || 'ALL', autoPurge: autoPurge !== false },
       details: `Executed regression suite ${suiteId || 'ALL'}`
     });
+    if (!auditRes.ok) {
+      console.warn('[API /api/test-suite/run] Audit log failed:', auditRes.error);
+    }
 
     return NextResponse.json(
       {

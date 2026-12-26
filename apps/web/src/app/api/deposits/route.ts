@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
-import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { writeServerAuditLog, sanitizeDbError, NO_CACHE_HEADERS } from '../../../lib/api-utils';
 import { getProductPermissions, checkProductPermission } from '../../../lib/product-permissions';
 import { postBalancedGlBatch } from '../../../lib/gl-poster';
 import {
@@ -16,17 +16,6 @@ import {
 } from '@nbfc/shared';
 
 export const dynamic = 'force-dynamic';
-
-const NO_CACHE = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate',
-  Pragma: 'no-cache'
-};
-
-function addMonthsIso(startIso: string, months: number): string {
-  const dt = new Date(`${startIso}T00:00:00Z`);
-  dt.setUTCMonth(dt.getUTCMonth() + months);
-  return dt.toISOString().slice(0, 10);
-}
 
 export async function GET(request: Request) {
   try {
@@ -44,7 +33,7 @@ export async function GET(request: Request) {
       supabase
         .from('recurring_deposits')
         .select('*', { count: 'exact' })
-        .not('rd_account_number', 'like', 'TEST_%')
+        .not('rd_certificate_number', 'like', 'TEST_%')
         .order('opening_date', { ascending: false })
         .range(from, to)
     ]);
@@ -52,7 +41,7 @@ export async function GET(request: Request) {
     if (fdErr || rdErr) {
       return NextResponse.json(
         { success: false, message: fdErr?.message || rdErr?.message || 'Failed to load deposits' },
-        { status: 500, headers: NO_CACHE }
+        { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
 
@@ -63,7 +52,7 @@ export async function GET(request: Request) {
     if (accountIds.length > 0) {
       const { data: accRows } = await supabase
         .from('accounts')
-        .select('id, account_number, legacy_account_number, customer_id')
+        .select('id, account_number, legacy_account_number, branch_code, customer_id')
         .in('id', accountIds);
       const custIds = Array.from(new Set((accRows || []).map((a: any) => a.customer_id).filter(Boolean)));
       const custMap = new Map<string, any>();
@@ -78,13 +67,19 @@ export async function GET(request: Request) {
         accountMap.set(a.id, {
           account_number: a.account_number,
           legacy_account_number: a.legacy_account_number,
+          branch_code: a.branch_code,
           customers: custMap.get(a.customer_id) || null
         });
       }
     }
 
-    const hydratedFds = (fds || []).map((d: any) => ({ ...d, accounts: accountMap.get(d.account_id) || null }));
-    const hydratedRds = (rds || []).map((d: any) => ({ ...d, accounts: accountMap.get(d.account_id) || null }));
+    const isScopedBranch = auth.session.role !== 'SYSTEM_ADMIN' && Boolean(auth.session.branchCode);
+    const hydratedFds = (fds || [])
+      .map((d: any) => ({ ...d, accounts: accountMap.get(d.account_id) || null }))
+      .filter((d: any) => !isScopedBranch || !d.accounts?.branch_code || d.accounts.branch_code === auth.session.branchCode);
+    const hydratedRds = (rds || [])
+      .map((d: any) => ({ ...d, accounts: accountMap.get(d.account_id) || null }))
+      .filter((d: any) => !isScopedBranch || !d.accounts?.branch_code || d.accounts.branch_code === auth.session.branchCode);
 
     return NextResponse.json(
       {
@@ -94,11 +89,11 @@ export async function GET(request: Request) {
         fdPagination: buildPaginationMeta(page, pageSize, fdCount ?? hydratedFds.length),
         rdPagination: buildPaginationMeta(page, pageSize, rdCount ?? hydratedRds.length)
       },
-      { headers: NO_CACHE }
+      { headers: NO_CACHE_HEADERS }
     );
   } catch (err: any) {
     console.error('[API /api/deposits GET] Error:', err);
-    return NextResponse.json({ success: false, message: 'Failed to fetch deposits' }, { status: 500, headers: NO_CACHE });
+    return NextResponse.json({ success: false, message: 'Failed to fetch deposits' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -252,7 +247,11 @@ export async function POST(request: Request) {
         updated_at: new Date().toISOString()
       };
       if (action === 'CLOSE_FD') {
-        updates.closed_date = body.closedDate || getIndianIsoDate();
+        const rawClosedDate = body.closedDate ? String(body.closedDate).trim() : getIndianIsoDate();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(rawClosedDate)) {
+          return NextResponse.json({ success: false, message: 'Invalid closedDate format (expected YYYY-MM-DD).' }, { status: 400, headers: NO_CACHE_HEADERS });
+        }
+        updates.closed_date = rawClosedDate;
         updates.is_premature_closure = Boolean(body.isPremature);
       }
 
@@ -269,12 +268,46 @@ export async function POST(request: Request) {
         .select()
         .maybeSingle();
 
-      if (uErr) return NextResponse.json({ success: false, message: uErr.message }, { status: 500 });
+      if (uErr) return NextResponse.json({ success: false, message: uErr.message }, { status: 500, headers: NO_CACHE_HEADERS });
       if (!updated) {
         return NextResponse.json(
           { success: false, message: 'Concurrent payout detected on this FD. Refresh and retry.' },
-          { status: 409 }
+          { status: 409, headers: NO_CACHE_HEADERS }
         );
+      }
+
+      if (payoutAmount > 0 && !String(fd.fd_receipt_number || '').startsWith('TEST_')) {
+        const prevPaid = Number(fd.amount_paid || 0);
+        const principalAlreadyPaid = Math.min(Number(fd.principal_amount || 0), prevPaid);
+        const principalPortion = Math.min(roundInr(Number(fd.principal_amount || 0) - principalAlreadyPaid), roundInr(payoutAmount));
+        const interestPortion = Math.max(0, roundInr(payoutAmount - principalPortion));
+        const legs: Array<{ glCode: string; entryType: 'DEBIT' | 'CREDIT'; amount: number; narration: string }> = [];
+        if (principalPortion > 0) {
+          legs.push({ glCode: '2001', entryType: 'DEBIT', amount: principalPortion, narration: `FD principal payout ${fd.fd_receipt_number}` });
+        }
+        if (interestPortion > 0) {
+          legs.push({ glCode: '5001', entryType: 'DEBIT', amount: interestPortion, narration: `FD interest payout ${fd.fd_receipt_number}` });
+        }
+        legs.push({ glCode: '1002', entryType: 'CREDIT', amount: roundInr(payoutAmount), narration: `Bank FD payout ${fd.fd_receipt_number}` });
+
+        const glRes = await postBalancedGlBatch(supabase, {
+          sourceModule: action === 'CLOSE_FD' ? 'FD_CLOSURE' : 'FD_PAYOUT',
+          sourceEntityId: fd.fd_receipt_number,
+          narration: `FD ${action === 'CLOSE_FD' ? 'closure' : 'payout'} ${fd.fd_receipt_number}`,
+          postedByUserId: auth.session.userId,
+          legs
+        });
+        if (!glRes.ok) {
+          await supabase
+            .from('fixed_deposits')
+            .update({ amount_paid: fd.amount_paid, balance_payable: fd.balance_payable, closed_date: null, is_premature_closure: fd.is_premature_closure })
+            .eq('id', fdId)
+            .eq('amount_paid', newPaid);
+          return NextResponse.json(
+            { success: false, message: `GL posting failed (${glRes.error}); FD payout rolled back.` },
+            { status: 500, headers: NO_CACHE_HEADERS }
+          );
+        }
       }
 
       await writeServerAuditLog(supabase, auth.session, request, {
@@ -286,7 +319,7 @@ export async function POST(request: Request) {
         payloadAfter: { amountPaid: newPaid, balancePayable: newBalance, closedDate: updates.closed_date || null },
         details: `FD ${fd.fd_receipt_number} ${action === 'CLOSE_FD' ? 'closed' : 'payout recorded'} (₹${payoutAmount.toLocaleString('en-IN')})`
       });
-      return NextResponse.json({ success: true, fixedDeposit: updated, message: `FD ${fd.fd_receipt_number} updated. Remaining balance: ₹${newBalance.toLocaleString('en-IN')}.` });
+      return NextResponse.json({ success: true, fixedDeposit: updated, message: `FD ${fd.fd_receipt_number} updated. Remaining balance: ₹${newBalance.toLocaleString('en-IN')}.` }, { headers: NO_CACHE_HEADERS });
     }
 
     if (action === 'CREATE_RD') {

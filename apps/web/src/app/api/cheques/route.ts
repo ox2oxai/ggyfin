@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
-import { getIstToday, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { getIstToday, writeServerAuditLog, sanitizeDbError, NO_CACHE_HEADERS } from '../../../lib/api-utils';
 import { postBalancedGlBatch } from '../../../lib/gl-poster';
 import {
   IssueChequeSchema,
@@ -13,11 +13,6 @@ import {
 } from '@nbfc/shared';
 
 export const dynamic = 'force-dynamic';
-
-const NO_CACHE = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate',
-  Pragma: 'no-cache'
-};
 
 export async function GET(request: Request) {
   try {
@@ -50,7 +45,7 @@ export async function GET(request: Request) {
     if (cErr || bErr) {
       return NextResponse.json(
         { success: false, message: cErr?.message || bErr?.message || 'Failed to load cheque register' },
-        { status: 500, headers: NO_CACHE }
+        { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
 
@@ -67,11 +62,11 @@ export async function GET(request: Request) {
         chequeBooks: books || [],
         pagination: buildPaginationMeta(page, pageSize, count ?? enrichedCheques.length)
       },
-      { headers: NO_CACHE }
+      { headers: NO_CACHE_HEADERS }
     );
   } catch (err: any) {
     console.error('[API /api/cheques GET] Error:', err);
-    return NextResponse.json({ success: false, message: 'Failed to fetch cheque register' }, { status: 500, headers: NO_CACHE });
+    return NextResponse.json({ success: false, message: 'Failed to fetch cheque register' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -171,23 +166,45 @@ export async function POST(request: Request) {
         }
       }
 
-      // Optional link by account number / legacy account number
+      // Optional link by account number / legacy account number, and verify direct accountId
       let resolvedAccountId: string | null = p.accountId || null;
       let resolvedCustomerId: string | null = p.customerId || null;
-      if (!resolvedAccountId && body.accountRef) {
+      if (resolvedAccountId) {
+        const { data: directAcc } = await supabase
+          .from('accounts')
+          .select('id, customer_id, status, branch_code')
+          .eq('id', resolvedAccountId)
+          .maybeSingle();
+        if (!directAcc) {
+          return NextResponse.json({ success: false, message: 'Target account not found.' }, { status: 404, headers: NO_CACHE_HEADERS });
+        }
+        if (directAcc.status !== 'ACTIVE') {
+          return NextResponse.json({ success: false, message: `Target account is ${directAcc.status}; cheque issuance requires ACTIVE account.` }, { status: 409, headers: NO_CACHE_HEADERS });
+        }
+        if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode && directAcc.branch_code && directAcc.branch_code !== auth.session.branchCode) {
+          return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch cheque issuance is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
+        }
+        resolvedCustomerId = resolvedCustomerId || directAcc.customer_id;
+      } else if (body.accountRef) {
         const ref = String(body.accountRef).trim().replace(/[^a-zA-Z0-9_-]/g, '');
         if (ref) {
           const { data: acc } = await supabase
             .from('accounts')
-            .select('id, customer_id')
+            .select('id, customer_id, status, branch_code')
             .or(`account_number.eq.${ref},legacy_account_number.eq.${ref}`)
             .limit(1)
             .maybeSingle();
           if (acc) {
+            if (acc.status !== 'ACTIVE') {
+              return NextResponse.json({ success: false, message: `Target account is ${acc.status}; cheque issuance requires ACTIVE account.` }, { status: 409, headers: NO_CACHE_HEADERS });
+            }
+            if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode && acc.branch_code && acc.branch_code !== auth.session.branchCode) {
+              return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch cheque issuance is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
+            }
             resolvedAccountId = acc.id;
             resolvedCustomerId = acc.customer_id;
           } else {
-            return NextResponse.json({ success: false, message: `Account reference '${ref}' not found.` }, { status: 404 });
+            return NextResponse.json({ success: false, message: `Account reference '${ref}' not found.` }, { status: 404, headers: NO_CACHE_HEADERS });
           }
         }
       }
@@ -276,12 +293,17 @@ export async function POST(request: Request) {
         if (!existing.authorized_by_user_id) {
           return NextResponse.json(
             { success: false, message: 'RBI Four-Eyes Violation: Cheque must be authorized by a Checker before marking CLEARED.' },
-            { status: 409 }
+            { status: 409, headers: NO_CACHE_HEADERS }
           );
         }
+        const rawClearedDate = body.clearedDate ? String(body.clearedDate).trim() : getIstToday();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(rawClearedDate)) {
+          return NextResponse.json({ success: false, message: 'Invalid clearedDate format (expected YYYY-MM-DD).' }, { status: 400, headers: NO_CACHE_HEADERS });
+        }
+        const rawClearingRef = body.bankClearingRef ? String(body.bankClearingRef).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : `CTS-${Date.now()}`;
         updates.status = 'CLEARED';
-        updates.cleared_date = body.clearedDate || getIstToday();
-        updates.bank_clearing_ref = body.bankClearingRef || `CTS-${Date.now()}`;
+        updates.cleared_date = rawClearedDate;
+        updates.bank_clearing_ref = rawClearingRef || `CTS-${Date.now()}`;
       } else if (action === 'STOP_PAYMENT') {
         updates.status = 'STOP_PAYMENT';
         updates.notes = body.reason || 'Stop payment requested';
@@ -305,26 +327,43 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (updErr) {
-        return NextResponse.json({ success: false, message: sanitizeDbError(updErr, 'Failed to update cheque status') }, { status: 500 });
+        return NextResponse.json({ success: false, message: sanitizeDbError(updErr, 'Failed to update cheque status') }, { status: 500, headers: NO_CACHE_HEADERS });
       }
       if (!updated) {
         return NextResponse.json(
           { success: false, message: 'Concurrent modification detected on this cheque. Please refresh and retry.' },
-          { status: 409 }
+          { status: 409, headers: NO_CACHE_HEADERS }
         );
       }
 
       if (action === 'MARK_CLEARED' && !String(existing.cheque_number || '').startsWith('TEST_')) {
-        await postBalancedGlBatch(supabase, {
+        const purposeStr = String(existing.purpose || '').toUpperCase();
+        const debitGlCode = purposeStr.includes('FD') || purposeStr.includes('DEPOSIT')
+          ? '2001'
+          : (purposeStr.includes('VENDOR') || purposeStr.includes('OPEX') || purposeStr.includes('EXPENSE'))
+            ? '5002'
+            : '1101';
+        const glRes = await postBalancedGlBatch(supabase, {
           sourceModule: 'CHEQUE_CLEARING',
           sourceEntityId: existing.account_id || existing.cheque_number,
           narration: `Cheque #${existing.cheque_number} cleared (${updates.bank_clearing_ref})`,
           postedByUserId: checkerUuid,
           legs: [
-            { glCode: '1101', entryType: 'DEBIT', amount: Number(existing.amount), narration: `Cheque #${existing.cheque_number} to ${existing.payee_name}` },
+            { glCode: debitGlCode, entryType: 'DEBIT', amount: Number(existing.amount), narration: `Cheque #${existing.cheque_number} to ${existing.payee_name}` },
             { glCode: '1002', entryType: 'CREDIT', amount: Number(existing.amount), narration: `Bank clearing ${updates.bank_clearing_ref}` }
           ]
         });
+        if (!glRes.ok) {
+          await supabase
+            .from('issued_cheques')
+            .update({ status: existing.status, cleared_date: existing.cleared_date, bank_clearing_ref: existing.bank_clearing_ref })
+            .eq('id', chequeId)
+            .eq('status', 'CLEARED');
+          return NextResponse.json(
+            { success: false, message: `GL batch posting failed (${glRes.error}); cheque clearance rolled back.` },
+            { status: 500, headers: NO_CACHE_HEADERS }
+          );
+        }
       }
 
       await writeServerAuditLog(supabase, auth.session, request, {
@@ -337,7 +376,7 @@ export async function POST(request: Request) {
         details: `Cheque #${existing.cheque_number} updated (${action})`
       });
 
-      return NextResponse.json({ success: true, cheque: updated, message: `Cheque #${existing.cheque_number} updated (${action}).` });
+      return NextResponse.json({ success: true, cheque: updated, message: `Cheque #${existing.cheque_number} updated (${action}).` }, { headers: NO_CACHE_HEADERS });
     }
 
     return NextResponse.json({ success: false, message: 'Unsupported action' }, { status: 400 });

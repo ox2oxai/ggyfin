@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { ShieldCheck, RefreshCw, Download, AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
+import { parseJsonSafe } from '../../../lib/safe-fetch';
+import { useFormDraft } from '../../../lib/use-form-draft';
 
 export default function ComplianceDashboardPage() {
   const [rules, setRules] = useState<any[]>([]);
@@ -30,7 +32,18 @@ export default function ComplianceDashboardPage() {
   });
   const abortRef = useRef<AbortController | null>(null);
   const actionAbortRef = useRef<AbortController | null>(null);
+  const previewAbortRef = useRef<AbortController | null>(null);
   const actionLockRef = useRef(false);
+  const [previewBusy, setPreviewBusy] = useState(false);
+
+  const { clearDraft: clearAuctionDraft } = useFormDraft({
+    formKey: 'compliance_form_g_auction',
+    value: auctionForm,
+    enabled: Boolean(auctionForm.formEId || auctionForm.buyerName || auctionForm.grossSaleProceedsInr),
+    onRestore: (d: any) => {
+      if (d && typeof d === 'object') setAuctionForm((prev) => ({ ...prev, ...d }));
+    }
+  });
 
   const canMutateCompliance = staffRole === 'SUPER_ADMIN_IT' || staffRole === 'SYSTEM_ADMIN';
 
@@ -80,6 +93,7 @@ export default function ComplianceDashboardPage() {
     return () => {
       abortRef.current?.abort();
       actionAbortRef.current?.abort();
+      previewAbortRef.current?.abort();
     };
   }, []);
 
@@ -121,17 +135,23 @@ export default function ComplianceDashboardPage() {
   };
 
   const handlePreviewDoc = async (kind: 'KFS' | 'FORM_F') => {
+    if (previewBusy) return;
     const id = kind === 'KFS' ? docAccountId.trim() : docFormEId.trim();
     if (!id) {
       setErrorMsg(kind === 'KFS' ? 'Enter a Loan Account UUID to preview KFS.' : 'Enter a Form-E Pledge UUID to preview Form-F.');
       return;
     }
+    previewAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    previewAbortRef.current = ctrl;
+    setPreviewBusy(true);
     setErrorMsg('');
     setToast('');
     try {
       const qs = kind === 'KFS' ? `action=RENDER_KFS&accountId=${encodeURIComponent(id)}` : `action=RENDER_FORM_F&formEId=${encodeURIComponent(id)}`;
-      const res = await fetch(`/api/compliance/statutory?${qs}`, { cache: 'no-store' });
-      const data = await res.json();
+      const res = await fetch(`/api/compliance/statutory?${qs}`, { cache: 'no-store', signal: ctrl.signal });
+      const data = await parseJsonSafe(res);
+      if (ctrl.signal.aborted) return;
       if (!res.ok || !data.success) {
         setErrorMsg(data.message || `Failed to render ${kind}`);
       } else {
@@ -141,8 +161,10 @@ export default function ComplianceDashboardPage() {
           html: data.html || ''
         });
       }
-    } catch {
-      setErrorMsg(`Network error rendering ${kind}`);
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') setErrorMsg(`Network error rendering ${kind}`);
+    } finally {
+      if (!ctrl.signal.aborted) setPreviewBusy(false);
     }
   };
 
@@ -347,7 +369,9 @@ export default function ComplianceDashboardPage() {
                 onChange={(e) => setDocAccountId(e.target.value)}
                 className="flex-1 min-w-[180px] rounded-xl border border-clay px-3 py-2 font-mono text-xs"
               />
-              <button type="button" onClick={() => handlePreviewDoc('KFS')} className="rounded-xl bg-forest-800 px-3 py-2 font-bold text-white">Preview KFS</button>
+              <button type="button" disabled={previewBusy} onClick={() => handlePreviewDoc('KFS')} className="rounded-xl bg-forest-800 px-3 py-2 font-bold text-white disabled:opacity-50">
+                {previewBusy ? 'Loading...' : 'Preview KFS'}
+              </button>
             </div>
             <div className="flex flex-wrap gap-2">
               <input
@@ -357,7 +381,9 @@ export default function ComplianceDashboardPage() {
                 onChange={(e) => setDocFormEId(e.target.value)}
                 className="flex-1 min-w-[180px] rounded-xl border border-clay px-3 py-2 font-mono text-xs"
               />
-              <button type="button" onClick={() => handlePreviewDoc('FORM_F')} className="rounded-xl bg-terracotta-600 px-3 py-2 font-bold text-white">Preview Form-F</button>
+              <button type="button" disabled={previewBusy} onClick={() => handlePreviewDoc('FORM_F')} className="rounded-xl bg-terracotta-600 px-3 py-2 font-bold text-white disabled:opacity-50">
+                {previewBusy ? 'Loading...' : 'Preview Form-F'}
+              </button>
             </div>
           </div>
           {previewDoc && (
@@ -397,9 +423,29 @@ export default function ComplianceDashboardPage() {
             <input type="number" required min="1" step="0.01" placeholder="Gross Sale Proceeds (₹)*" value={auctionForm.grossSaleProceedsInr} onChange={(e) => setAuctionForm({ ...auctionForm, grossSaleProceedsInr: e.target.value })} className="rounded-xl border border-clay px-3 py-2" />
             <input type="number" required min="0" step="0.01" placeholder="Principal + Interest Due (₹)*" value={auctionForm.principalPlusInterestDueInr} onChange={(e) => setAuctionForm({ ...auctionForm, principalPlusInterestDueInr: e.target.value })} className="rounded-xl border border-clay px-3 py-2" />
           </div>
-          <button type="submit" disabled={Boolean(busyAction)} className="rounded-xl bg-forest-800 px-4 py-2 font-bold text-white disabled:opacity-50">
-            {busyAction === 'Record Form-G Auction' ? 'Recording...' : 'Record Form-G Auction'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" disabled={Boolean(busyAction)} className="rounded-xl bg-forest-800 px-4 py-2 font-bold text-white disabled:opacity-50">
+              {busyAction === 'Record Form-G Auction' ? 'Recording...' : 'Record Form-G Auction'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuctionForm({
+                  formEId: '',
+                  auctionDate: new Date().toISOString().slice(0, 10),
+                  buyerName: '',
+                  buyerAddress: '',
+                  grossSaleProceedsInr: '',
+                  principalPlusInterestDueInr: '',
+                  auctionExpensesInr: '0'
+                });
+                clearAuctionDraft();
+              }}
+              className="rounded-xl border border-clay px-3 py-2 font-bold text-slate-700 hover:bg-sandstone-50"
+            >
+              Clear Form
+            </button>
+          </div>
         </form>
       </div>
 

@@ -1,16 +1,10 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
-import { writeServerAuditLog } from '../../../../lib/api-utils';
+import { writeServerAuditLog, NO_CACHE_HEADERS } from '../../../../lib/api-utils';
 import { DEFAULT_GATEWAY_CONFIG, GatewayConfig, invalidateServerGatewayCache } from '../../../../lib/gateway-config';
 
 export const dynamic = 'force-dynamic';
-
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0'
-};
 
 export async function GET(request: Request) {
   try {
@@ -61,25 +55,38 @@ export async function POST(request: Request) {
   try {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
-    const body = await request.json();
-    const config = body.config as GatewayConfig;
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const config = body?.config as GatewayConfig;
 
-    if (!config || typeof config !== 'object') {
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
       return NextResponse.json(
         { success: false, message: 'Invalid gateway configuration payload' },
         { status: 400, headers: NO_CACHE_HEADERS }
       );
     }
 
-    const merged: GatewayConfig = {
-      email: { ...DEFAULT_GATEWAY_CONFIG.email, ...(config.email || {}) },
-      whatsapp: { ...DEFAULT_GATEWAY_CONFIG.whatsapp, ...(config.whatsapp || {}) },
-      sms: { ...DEFAULT_GATEWAY_CONFIG.sms, ...(config.sms || {}) },
-      storage: { ...DEFAULT_GATEWAY_CONFIG.storage, ...(config.storage || {}) },
-      webhooks: { ...DEFAULT_GATEWAY_CONFIG.webhooks, ...(config.webhooks || {}) }
-    };
-
     const supabase = getSupabaseAdminClient();
+    const { data: latestLogs } = await supabase
+      .from('audit_logs')
+      .select('payload_after')
+      .eq('category', 'INTENDED_ADMIN_UPDATE')
+      .eq('action', 'GATEWAY_CONFIG_UPDATED')
+      .order('created_at', { ascending: false })
+      .limit(1);
+    const existing = (latestLogs?.[0]?.payload_after || {}) as Partial<GatewayConfig>;
+
+    const merged: GatewayConfig = {
+      email: { ...DEFAULT_GATEWAY_CONFIG.email, ...(existing.email || {}), ...(config.email || {}) },
+      whatsapp: { ...DEFAULT_GATEWAY_CONFIG.whatsapp, ...(existing.whatsapp || {}), ...(config.whatsapp || {}) },
+      sms: { ...DEFAULT_GATEWAY_CONFIG.sms, ...(existing.sms || {}), ...(config.sms || {}) },
+      storage: { ...DEFAULT_GATEWAY_CONFIG.storage, ...(existing.storage || {}), ...(config.storage || {}) },
+      webhooks: { ...DEFAULT_GATEWAY_CONFIG.webhooks, ...(existing.webhooks || {}), ...(config.webhooks || {}) }
+    };
 
     const auditRes = await writeServerAuditLog(supabase, auth.session, request, {
       category: 'INTENDED_ADMIN_UPDATE',

@@ -17,6 +17,7 @@ import {
   isValidAadhaarInput
 } from '@nbfc/shared';
 import { recordAuditLog } from '../../../lib/audit';
+import { parseJsonSafe } from '../../../lib/safe-fetch';
 import {
   Users,
   PlusCircle,
@@ -72,6 +73,7 @@ export default function AccountsPage() {
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [statusCounts, setStatusCounts] = useState<{ all: number; active: number; pendingApproval: number; closed: number } | null>(null);
+  const [accountsError, setAccountsError] = useState('');
   const cursorStackRef = React.useRef<string[]>([]);
   const nextCursorRef = React.useRef<string | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
@@ -82,15 +84,16 @@ export default function AccountsPage() {
     abortRef.current = ctrl;
     try {
       setIsLoading(true);
+      setAccountsError('');
       const qs = new URLSearchParams({ page: String(targetPage), pageSize: '15' });
       const activeCursor = targetPage > 1 ? cursorStackRef.current[targetPage - 2] : null;
       if (activeCursor) qs.set('cursor', activeCursor);
       if (statusFilter && statusFilter !== 'ALL') qs.set('status', statusFilter);
       if (searchTerm.trim()) qs.set('search', searchTerm.trim());
       const res = await fetch(`/api/accounts?${qs.toString()}`, { signal: ctrl.signal });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (ctrl.signal.aborted) return;
-      if (data.success && Array.isArray(data.accounts)) {
+      if (res.ok && data.success && Array.isArray(data.accounts)) {
         if (data.accounts.length === 0 && targetPage > 1 && data.pagination?.totalCount > 0) {
           setPage(Math.max(1, data.pagination.totalPages));
           return;
@@ -99,9 +102,13 @@ export default function AccountsPage() {
         setPagination(data.pagination || null);
         nextCursorRef.current = data.nextCursor || null;
         if (data.statusCounts) setStatusCounts(data.statusCounts);
+      } else {
+        setAccountsError(data.message || `Failed to load CBS accounts (HTTP ${res.status}).`);
       }
     } catch (err: any) {
-      if (err?.name !== 'AbortError') console.error('Failed to fetch CBS accounts:', err);
+      if (err?.name !== 'AbortError') {
+        setAccountsError('Network error loading CBS accounts. Please retry.');
+      }
     } finally {
       if (!ctrl.signal.aborted) setIsLoading(false);
     }
@@ -762,11 +769,14 @@ export default function AccountsPage() {
                       </button>
                       {acc.status === 'ACTIVE' && (
                         <button
+                          type="button"
+                          disabled={isUpdatingStatus}
                           onClick={() => {
                             setSelectedAccount(acc);
+                            setSuspensionReason('');
                             setShowSuspendModal(true);
                           }}
-                          className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-bold transition-all"
+                          className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-bold transition-all disabled:opacity-50"
                         >
                           {t.suspendAction}
                         </button>
@@ -774,8 +784,10 @@ export default function AccountsPage() {
 
                       {acc.status === 'SUSPENDED' && (
                         <button
+                          type="button"
+                          disabled={isUpdatingStatus}
                           onClick={() => handleReactivate(acc)}
-                          className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-[11px] font-bold transition-all"
+                          className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-[11px] font-bold transition-all disabled:opacity-50"
                         >
                           {t.reactivateAction}
                         </button>
@@ -783,8 +795,10 @@ export default function AccountsPage() {
 
                       {acc.status !== 'CLOSED' && acc.status !== 'PENDING_APPROVAL' && (
                         <button
+                          type="button"
+                          disabled={isUpdatingStatus}
                           onClick={() => handleCloseAttempt(acc)}
-                          className="px-2.5 py-1 bg-forest-800 hover:bg-forest-900 text-white rounded-lg text-[11px] font-bold transition-all"
+                          className="px-2.5 py-1 bg-forest-800 hover:bg-forest-900 text-white rounded-lg text-[11px] font-bold transition-all disabled:opacity-50"
                         >
                           {t.closeAction}
                         </button>

@@ -3,18 +3,12 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { requireStaffSession } from '../../../lib/server-auth';
-import { fetchAllRows, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { fetchAllRows, writeServerAuditLog, sanitizeDbError, NO_CACHE_HEADERS, getIstToday } from '../../../lib/api-utils';
 import { postBalancedGlBatch } from '../../../lib/gl-poster';
 import { NotificationEventType } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 
 export const dynamic = 'force-dynamic';
-
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0'
-};
 
 export interface NachMandateRecord {
   id: string;
@@ -143,15 +137,18 @@ export async function POST(request: Request) {
       } = body;
 
       if (!accountNumber) {
-        return NextResponse.json({ success: false, message: 'Loan account number is required' }, { status: 400 });
+        return NextResponse.json({ success: false, message: 'Loan account number is required' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
 
-      // Verify account exists
+      // Verify account exists, is ACTIVE LOAN, and belongs to caller's branch
       const { data: acc, error: accErr } = await supabase
         .from('accounts')
         .select(`
           id,
           account_number,
+          account_type,
+          status,
+          branch_code,
           current_balance,
           customers (
             id,
@@ -164,7 +161,16 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (accErr || !acc) {
-        return NextResponse.json({ success: false, message: 'Loan account not found' }, { status: 404 });
+        return NextResponse.json({ success: false, message: 'Loan account not found' }, { status: 404, headers: NO_CACHE_HEADERS });
+      }
+      if (acc.account_type !== 'LOAN' || acc.status !== 'ACTIVE') {
+        return NextResponse.json(
+          { success: false, message: `e-NACH mandate requires an ACTIVE LOAN account (got ${acc.account_type} / ${acc.status}).` },
+          { status: 409, headers: NO_CACHE_HEADERS }
+        );
+      }
+      if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode && acc.branch_code && acc.branch_code !== auth.session.branchCode) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch mandate registration is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
       }
 
       const cust = acc.customers ? (Array.isArray(acc.customers) ? acc.customers[0] : acc.customers) : null;
@@ -191,8 +197,8 @@ export async function POST(request: Request) {
         );
       }
 
-      const serialSeed = crypto.randomInt(1000, 9999);
-      const umrn = body.umrn || generateUmrn('2020', serialSeed);
+      const serialSeed = crypto.randomInt(10000000, 99999999);
+      const umrn = body.umrn || generateUmrn(acc.branch_code || '2020', serialSeed);
       const registeredAt = new Date().toISOString();
 
       const mandatePayload = {
@@ -219,7 +225,7 @@ export async function POST(request: Request) {
       });
 
       if (!auditRes.ok) {
-        return NextResponse.json({ success: false, message: auditRes.error || 'Failed to register mandate' }, { status: 500 });
+        return NextResponse.json({ success: false, message: auditRes.error || 'Failed to register mandate' }, { status: 500, headers: NO_CACHE_HEADERS });
       }
 
       return NextResponse.json({
@@ -239,17 +245,19 @@ export async function POST(request: Request) {
       const { umrn, accountNumber, status } = body;
       const newStatus = status === 'PAUSED' ? 'PAUSED' : 'ACTIVE';
 
-      const targetId = umrn || accountNumber;
+      const cleanUmrn = umrn ? String(umrn).trim().replace(/[^A-Za-z0-9_-]/g, '') : '';
+      const cleanAccNo = accountNumber ? String(accountNumber).trim().replace(/[^A-Za-z0-9_-]/g, '') : '';
+      const targetId = cleanUmrn || cleanAccNo;
       if (!targetId) {
-        return NextResponse.json({ success: false, message: 'UMRN or Account Number required' }, { status: 400 });
+        return NextResponse.json({ success: false, message: 'UMRN or Account Number required' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
 
-      // Fetch existing mandate directly by UMRN or accountNumber
-      const orFilter = umrn && accountNumber
-        ? `entity_id.eq.${umrn},payload_after->>umrn.eq.${umrn},payload_after->>accountNumber.eq.${accountNumber}`
-        : umrn
-          ? `entity_id.eq.${umrn},payload_after->>umrn.eq.${umrn}`
-          : `payload_after->>accountNumber.eq.${accountNumber}`;
+      // Fetch existing mandate directly by sanitized UMRN or accountNumber
+      const orFilter = cleanUmrn && cleanAccNo
+        ? `entity_id.eq.${cleanUmrn},payload_after->>umrn.eq.${cleanUmrn},payload_after->>accountNumber.eq.${cleanAccNo}`
+        : cleanUmrn
+          ? `entity_id.eq.${cleanUmrn},payload_after->>umrn.eq.${cleanUmrn}`
+          : `payload_after->>accountNumber.eq.${cleanAccNo}`;
 
       const { data: logs, error: logErr } = await supabase
         .from('audit_logs')
@@ -260,11 +268,11 @@ export async function POST(request: Request) {
         .limit(1);
 
       if (logErr) {
-        return NextResponse.json({ success: false, message: sanitizeDbError(logErr, 'Failed to read mandate') }, { status: 500 });
+        return NextResponse.json({ success: false, message: sanitizeDbError(logErr, 'Failed to read mandate') }, { status: 500, headers: NO_CACHE_HEADERS });
       }
       const existing = logs?.[0];
       if (!existing?.payload_after) {
-        return NextResponse.json({ success: false, message: `Mandate ${targetId} not found` }, { status: 404 });
+        return NextResponse.json({ success: false, message: `Mandate ${targetId} not found` }, { status: 404, headers: NO_CACHE_HEADERS });
       }
       const oldPayload = existing.payload_after;
 
@@ -284,7 +292,7 @@ export async function POST(request: Request) {
         details: `e-NACH mandate ${oldPayload.umrn || targetId} set to ${newStatus}`
       });
       if (!toggleAudit.ok) {
-        return NextResponse.json({ success: false, message: toggleAudit.error || 'Failed to update mandate' }, { status: 500 });
+        return NextResponse.json({ success: false, message: toggleAudit.error || 'Failed to update mandate' }, { status: 500, headers: NO_CACHE_HEADERS });
       }
 
       return NextResponse.json({
@@ -298,16 +306,17 @@ export async function POST(request: Request) {
     // -----------------------------------------------------------------
     if (action === 'EXECUTE_BATCH_AUTODEBIT') {
       const batchRef = `NACH-BATCH-${Date.now().toString().slice(-8)}`;
-      const currentCycleMonth = new Date().toISOString().slice(0, 7);
+      const currentCycleMonth = getIstToday().slice(0, 7);
 
-      // 1. Fetch all ACTIVE non-test loan accounts
-      const { data: activeAccounts, error: accErr } = await supabase
+      // 1. Fetch all ACTIVE non-test loan accounts (branch-scoped for non-SYSTEM_ADMIN)
+      let accBatchQuery = supabase
         .from('accounts')
         .select(`
           id,
           account_number,
           current_balance,
           status,
+          branch_code,
           customers (
             id,
             cif_number,
@@ -324,8 +333,14 @@ export async function POST(request: Request) {
         .not('account_number', 'like', 'TEST_%')
         .gt('current_balance', '0');
 
+      if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode) {
+        accBatchQuery = accBatchQuery.eq('branch_code', auth.session.branchCode);
+      }
+
+      const { data: activeAccounts, error: accErr } = await accBatchQuery;
+
       if (accErr) {
-        return NextResponse.json({ success: false, message: sanitizeDbError(accErr, 'Failed to read active loan accounts') }, { status: 500 });
+        return NextResponse.json({ success: false, message: sanitizeDbError(accErr, 'Failed to read active loan accounts') }, { status: 500, headers: NO_CACHE_HEADERS });
       }
 
       // 2. Fetch latest active mandates
@@ -381,6 +396,18 @@ export async function POST(request: Request) {
         const newStatus = newBal === 0 ? 'CLOSED' : 'ACTIVE';
         const txnRef = `NACH-${acc.account_number.slice(-4)}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
 
+        const { data: cycleTxn } = await supabase
+          .from('transactions')
+          .select('id')
+          .eq('account_id', acc.id)
+          .like('notes', `%Cycle: ${currentCycleMonth}%`)
+          .limit(1)
+          .maybeSingle();
+        if (cycleTxn) {
+          skippedCount++;
+          continue;
+        }
+
         const { data: upAcc, error: upErr } = await supabase
           .from('accounts')
           .update({ current_balance: String(newBal), status: newStatus })
@@ -402,7 +429,7 @@ export async function POST(request: Request) {
           mode: 'BANK_TRANSFER',
           amount: String(debitAmt),
           balance_after: String(newBal),
-          notes: `NPCI e-NACH automated monthly auto-debit clearance. UMRN: ${effectiveUmrn}. Batch: ${batchRef}`
+          notes: `NPCI e-NACH automated monthly auto-debit clearance. UMRN: ${effectiveUmrn}. Batch: ${batchRef}. Cycle: ${currentCycleMonth}`
         }).select('id').single();
         if (txnInsErr) {
           await supabase.from('accounts').update({ current_balance: acc.current_balance, status: acc.status }).eq('id', acc.id).eq('current_balance', String(newBal));

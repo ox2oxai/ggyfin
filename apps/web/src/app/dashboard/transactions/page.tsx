@@ -7,6 +7,7 @@ import { useFormDraft } from '../../../lib/use-form-draft';
 import { DraftBanner } from '../../../components/DraftBanner';
 import { useLanguage } from '../../../components/language-context';
 import { recordAuditLog } from '../../../lib/audit';
+import { parseJsonSafe } from '../../../lib/safe-fetch';
 import {
   ArrowLeftRight,
   QrCode,
@@ -81,8 +82,12 @@ export default function TransactionsPage() {
   const [isRunningNach, setIsRunningNach] = useState(false);
   const [nachBatchResult, setNachBatchResult] = useState<any | null>(null);
   const [gatewayConfig, setGatewayConfig] = useState<GatewayConfig>(DEFAULT_GATEWAY_CONFIG);
+  const nachLockRef = React.useRef(false);
+  const txnLockRef = React.useRef(false);
 
   const handleExecuteNachBatch = async () => {
+    if (nachLockRef.current || isRunningNach) return;
+    nachLockRef.current = true;
     setIsRunningNach(true);
     try {
       let staffId = '202012';
@@ -103,7 +108,7 @@ export default function TransactionsPage() {
         })
       });
 
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (data.success && data.summary) {
         setNachBatchResult(data.summary);
         await fetchData();
@@ -346,7 +351,7 @@ export default function TransactionsPage() {
         })
       });
 
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (data.success) {
         await fetchData();
         recordAuditLog({
@@ -372,13 +377,14 @@ export default function TransactionsPage() {
       setToastMsg('');
       setErrorMsg('Network error processing UPI payment');
     } finally {
+      txnLockRef.current = false;
       setIsSubmittingTxn(false);
     }
   };
 
   const handleRecordCash = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmittingTxn) return;
+    if (txnLockRef.current || isSubmittingTxn) return;
     if (!cashForm.accountNumber || !cashForm.borrowerName) {
       setToastMsg('');
       setErrorMsg('Please specify a valid borrower account and name.');
@@ -392,6 +398,7 @@ export default function TransactionsPage() {
       return;
     }
 
+    txnLockRef.current = true;
     setErrorMsg('');
     setIsSubmittingTxn(true);
     try {
@@ -409,7 +416,7 @@ export default function TransactionsPage() {
         })
       });
 
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (data.success) {
         await fetchData();
         recordAuditLog({

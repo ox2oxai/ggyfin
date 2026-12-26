@@ -3,14 +3,11 @@ import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { isTestRecord } from '@nbfc/shared';
 import { escapePostgrestLike } from '../../../lib/server-auth';
-import { writeServerAuditLog, fetchAllRows } from '../../../lib/api-utils';
+import { writeServerAuditLog, fetchAllRows, NO_CACHE_HEADERS } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
-const NO_CACHE = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate',
-  Pragma: 'no-cache'
-};
+const NO_CACHE = NO_CACHE_HEADERS;
 
 function sanitizeSearchToken(raw: string): string {
   return escapePostgrestLike(raw.replace(/[,()]/g, ' ').trim());
@@ -270,16 +267,31 @@ export async function POST(request: Request) {
     const auth = requireStaffSession(request, ['BRANCH_MANAGER', 'AUTHORIZER', 'SYSTEM_ADMIN']);
     if (auth.errorResponse) return auth.errorResponse;
 
-    const body = await request.json();
-    const printType = String(body.printType || '').toUpperCase();
-    const entityId = String(body.entityId || '').trim();
-    const accountNumber = String(body.accountNumber || '').trim();
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const printType = String(body?.printType || '').toUpperCase();
+    const entityId = String(body?.entityId || '').trim();
+    const accountNumber = String(body?.accountNumber || '').trim();
 
     if (!['RECEIPT', 'PASSBOOK'].includes(printType) || !entityId) {
-      return NextResponse.json({ success: false, message: 'Valid printType and entityId required' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Valid printType and entityId required' }, { status: 400, headers: NO_CACHE_HEADERS });
     }
 
     const supabase = getSupabaseAdminClient();
+    if (accountNumber && auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode) {
+      const { data: accBranch } = await supabase
+        .from('accounts')
+        .select('branch_code')
+        .eq('account_number', accountNumber)
+        .maybeSingle();
+      if (accBranch?.branch_code && accBranch.branch_code !== auth.session.branchCode) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch print operation is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
+      }
+    }
     const action = printType === 'RECEIPT' ? 'PHYSICAL_RECEIPT_PRINTED' : 'PASSBOOK_PRINTED';
 
     const auditRes = await writeServerAuditLog(supabase, auth.session, request, {

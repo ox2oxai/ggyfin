@@ -13,19 +13,13 @@ import {
 } from '@nbfc/shared';
 import { getCbsSeedConfig, getNextCbsAccountSerial, getNextCbsCifSerial } from '../../../lib/cbs-numbering';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
-import { writeServerAuditLog, sanitizeDbError, fetchAllRows } from '../../../lib/api-utils';
+import { writeServerAuditLog, sanitizeDbError, fetchAllRows, NO_CACHE_HEADERS } from '../../../lib/api-utils';
 import { ComplianceEvaluator } from '../../../lib/compliance-evaluator';
 import { postBalancedGlBatch } from '../../../lib/gl-poster';
 import { getProductPermissions, checkProductPermission } from '../../../lib/product-permissions';
 import { isValidKycDataUrl } from '../../../lib/kyc-capture';
 
 export const dynamic = 'force-dynamic';
-
-const NO_CACHE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-  Pragma: 'no-cache',
-  Expires: '0'
-};
 
 const STATUS_COUNTS_TTL_MS = 30_000;
 let cachedStatusCounts: { value: { all: number; active: number; pendingApproval: number; closed: number }; expiresAt: number } | null = null;
@@ -447,14 +441,7 @@ export async function POST(request: Request) {
 
       if (data.accountType === 'LOAN' && data.loanPrincipal && data.tenureMonths) {
         const roi = Number(data.interestRatePercent ?? 14);
-        const monthlyRate = roi / 12 / 100;
-        const emi =
-          monthlyRate > 0
-            ? Math.round(
-                (data.loanPrincipal * monthlyRate * Math.pow(1 + monthlyRate, data.tenureMonths)) /
-                  (Math.pow(1 + monthlyRate, data.tenureMonths) - 1)
-              )
-            : Math.round(data.loanPrincipal / data.tenureMonths);
+        const emi = calculateEMI(data.loanPrincipal, roi, data.tenureMonths);
         const { error: loanErr } = await supabase.from('loan_details').insert({
           account_id: newAcc.id,
           loan_purpose: data.loanPurpose || 'Micro-Enterprise Facility',
@@ -472,27 +459,28 @@ export async function POST(request: Request) {
         }
       }
 
-      await supabase.from('audit_logs').insert({
-        user_id: makerUuid,
-        category: 'ACCOUNT_OPENING',
+      cachedStatusCounts = null;
+
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
         action: 'STANDARD_ACCOUNT_SUBMITTED',
-        entity_type: 'ACCOUNT',
-        entity_id: accountNumber,
-        ip_address: '127.0.0.1',
-        payload_after: {
+        entityType: 'ACCOUNT',
+        entityId: accountNumber,
+        payloadAfter: {
           cifNumber,
           accountNumber,
           legacyAccountNumber: data.legacyAccountNumber || null,
           accountType: data.accountType,
           branchCode: data.branchCode
-        }
+        },
+        details: `Account ${accountNumber} (CIF: ${cifNumber}) submitted for Checker approval.`
       });
 
       return NextResponse.json({
         success: true,
         message: `Account ${accountNumber} (CIF: ${cifNumber}) submitted for Checker approval.`,
         account: { ...newAcc, cifNumber, fullName }
-      });
+      }, { headers: NO_CACHE_HEADERS });
     }
 
     // -----------------------------------------------------------------
@@ -549,9 +537,32 @@ export async function POST(request: Request) {
       if (idProofDataUrl && !isValidKycDataUrl(idProofDataUrl, true)) {
         return NextResponse.json(
           { success: false, message: 'Invalid or oversized masked ID proof attachment.' },
-          { status: 400 }
+          { status: 400, headers: NO_CACHE_HEADERS }
         );
       }
+
+      // Validate Aadhaar mask and loan terms BEFORE creating Customer / KYC rows
+      const rawMaskedAadhaar = body.maskedAadhaar || body.aadhaarMasked || (body.aadhaarLast4 ? `XXXX-XXXX-${body.aadhaarLast4}` : 'XXXX-XXXX-8421');
+      const cleanMaskedAadhaar = String(rawMaskedAadhaar).trim();
+      if (!AadhaarMaskRegex.test(cleanMaskedAadhaar)) {
+        return NextResponse.json(
+          { success: false, message: 'UIDAI Compliance: Aadhaar must be masked as XXXX-XXXX-1234.' },
+          { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
+
+      const safePrincipal = Number(principal);
+      if (!Number.isFinite(safePrincipal) || safePrincipal < 10000 || safePrincipal > 200000) {
+        return NextResponse.json(
+          { success: false, message: 'Principal sanction must be between ₹10,000 and ₹2,00,000.' },
+          { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
+      const hasExplicitInterest = interestRate !== '' && interestRate !== null && interestRate !== undefined;
+      const parsedInterest = Number(interestRate);
+      const safeInterest = hasExplicitInterest && Number.isFinite(parsedInterest) && parsedInterest >= 0 ? parsedInterest : 12.0;
+      const parsedTenure = Number(tenureMonths);
+      const safeTenure = Number.isFinite(parsedTenure) && parsedTenure > 0 ? Math.floor(parsedTenure) : 12;
 
       // Resolve Maker User UUID from staff number, username, or id
       let creatorUuid: string | null = null;
@@ -589,10 +600,8 @@ export async function POST(request: Request) {
         targetCust = existingCust;
       } else {
         isNewCustomer = true;
-        // Calculate next monotonic CIF from configured CBS Seed
         const cifSeedCfg = await getCbsSeedConfig(supabase);
-        const nextSeq = await getNextCbsCifSerial(supabase, cifSeedCfg.seedCifSerial);
-        const cifNumber = generateCustomerId(cifSeedCfg.bankCode, nextSeq);
+        const baseCifSeq = await getNextCbsCifSerial(supabase, cifSeedCfg.seedCifSerial);
 
         const cleanTaluk = String(taluk || '').replace(/[<>]/g, '').trim().slice(0, 100);
         const cleanGender = ['MALE', 'FEMALE', 'OTHER'].includes(String(gender || '').toUpperCase())
@@ -601,36 +610,39 @@ export async function POST(request: Request) {
         const cleanDob = dob && /^\d{4}-\d{2}-\d{2}$/.test(String(dob)) ? String(dob) : '1988-06-15';
         const cleanPincode = pincode && /^\d{6}$/.test(String(pincode).trim()) ? String(pincode).trim() : '571428';
         const cleanState = String(state || 'Karnataka').replace(/[<>]/g, '').trim().slice(0, 60) || 'Karnataka';
-        const { data: newCust, error: custErr } = await supabase.from('customers').insert({
-          cif_number: cifNumber,
-          full_name: borrowerName.trim(),
-          phone: cleanPhone,
-          dob: cleanDob,
-          gender: cleanGender,
-          address_line: address || (cleanTaluk ? `${cleanTaluk}, ${cleanState}` : `${cleanState} Rural Operational Zone`),
-          village_taluk: cleanTaluk || null,
-          pincode: cleanPincode,
-          state: cleanState,
-          consent_granted: true,
-          created_by_user_id: creatorUuid
-        }).select().single();
 
-        if (custErr || !newCust) {
-          return NextResponse.json({ success: false, message: custErr?.message || 'Customer creation failed' }, { status: 500 });
+        let custErr: any = null;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const cifNumber = generateCustomerId(cifSeedCfg.bankCode, baseCifSeq + attempt);
+          const { data: newCust, error } = await supabase.from('customers').insert({
+            cif_number: cifNumber,
+            full_name: borrowerName.trim(),
+            phone: cleanPhone,
+            dob: cleanDob,
+            gender: cleanGender,
+            address_line: address || (cleanTaluk ? `${cleanTaluk}, ${cleanState}` : `${cleanState} Rural Operational Zone`),
+            village_taluk: cleanTaluk || null,
+            pincode: cleanPincode,
+            state: cleanState,
+            consent_granted: true,
+            created_by_user_id: creatorUuid
+          }).select().single();
+
+          if (!error && newCust) {
+            targetCust = newCust;
+            custErr = null;
+            break;
+          }
+          custErr = error;
+          if (error?.code !== '23505') break;
         }
-        targetCust = newCust;
+
+        if (custErr || !targetCust) {
+          return NextResponse.json({ success: false, message: custErr?.message || 'Customer creation failed' }, { status: 500, headers: NO_CACHE_HEADERS });
+        }
       }
 
       // Persist / Update KYC National ID (Masked Aadhaar / NIC)
-      const rawMaskedAadhaar = body.maskedAadhaar || body.aadhaarMasked || (body.aadhaarLast4 ? `XXXX-XXXX-${body.aadhaarLast4}` : 'XXXX-XXXX-8421');
-      const cleanMaskedAadhaar = String(rawMaskedAadhaar).trim();
-      if (!AadhaarMaskRegex.test(cleanMaskedAadhaar)) {
-        return NextResponse.json(
-          { success: false, message: 'UIDAI Compliance: Aadhaar must be masked as XXXX-XXXX-1234.' },
-          { status: 400 }
-        );
-      }
-
       const safeProofName = String(idProofFileName || 'masked_id_proof').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 64);
 
       // Check if Aadhaar KYC document already exists for this customer
@@ -737,15 +749,9 @@ export async function POST(request: Request) {
       }
 
       // Generate pure 16-digit CBS Core Banking Account Number from configured seed
-      const sol = branchCode || '2020';
+      const sol = branchCode || auth.session.branchCode || '2020';
       const cbsSeed = await getCbsSeedConfig(supabase);
       const nextAccSerial = await getNextCbsAccountSerial(supabase, cbsSeed.seedAccountSerial);
-      const safePrincipal = Number(principal);
-      const safeInterest = Number.isFinite(Number(interestRate)) && Number(interestRate) >= 0 ? Number(interestRate) : 12.0;
-      const safeTenure = Number.isFinite(Number(tenureMonths)) && Number(tenureMonths) > 0 ? Math.floor(Number(tenureMonths)) : 12;
-      if (!Number.isFinite(safePrincipal) || safePrincipal < 10000 || safePrincipal > 200000) {
-        return NextResponse.json({ success: false, message: 'Principal sanction must be between ₹10,000 and ₹2,00,000.' }, { status: 400 });
-      }
 
       let cbsAccountNo = '';
       let newAcc: any = null;
@@ -755,6 +761,7 @@ export async function POST(request: Request) {
         const { data: insAcc, error: insErr } = await supabase.from('accounts').insert({
           account_number: cbsAccountNo,
           customer_id: targetCust.id,
+          branch_code: sol,
           account_type: 'LOAN',
           status: 'PENDING_APPROVAL',
           current_balance: String(safePrincipal),
@@ -877,11 +884,11 @@ export async function POST(request: Request) {
       }
 
       const isLoanAccount = targetAcc.account_type === 'LOAN';
-      let validatedLoan: { principal_amount: any; emi_amount: any; tenure_months: any; interest_rate_percent?: any; loan_purpose?: any } | null = null;
+      let validatedLoan: { principal_amount: any; emi_amount: any; tenure_months: any; interest_rate_percent?: any; loan_purpose?: any; disbursed_amount?: any; disbursed_at?: any } | null = null;
       if (decision === 'APPROVED' && isLoanAccount) {
         const { data: loan } = await supabase
           .from('loan_details')
-          .select('principal_amount, emi_amount, tenure_months, interest_rate_percent, loan_purpose')
+          .select('principal_amount, emi_amount, tenure_months, interest_rate_percent, loan_purpose, disbursed_amount, disbursed_at')
           .eq('account_id', accountId)
           .maybeSingle();
 
@@ -955,8 +962,18 @@ export async function POST(request: Request) {
 
       if (decision === 'APPROVED' && isLoanAccount && validatedLoan) {
         const sanctionAmt = validatedLoan.principal_amount;
-        const prevDisbAmt = (validatedLoan as any).disbursed_amount ?? 0;
-        const prevDisbAt = (validatedLoan as any).disbursed_at ?? null;
+        const prevDisbAmt = validatedLoan.disbursed_amount ?? 0;
+        const prevDisbAt = validatedLoan.disbursed_at ?? null;
+        const prevBalance = updated.current_balance ?? '0';
+
+        const { error: balUpdErr } = await supabase
+          .from('accounts')
+          .update({ current_balance: String(sanctionAmt) })
+          .eq('id', accountId);
+        if (balUpdErr) {
+          await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', approved_by_user_id: null, approved_at: null }).eq('id', accountId);
+          return NextResponse.json({ success: false, message: sanitizeDbError(balUpdErr, 'Failed to set loan principal balance; sanction rolled back.') }, { status: 500, headers: NO_CACHE_HEADERS });
+        }
 
         const { error: ldUpdErr } = await supabase
           .from('loan_details')
@@ -966,8 +983,8 @@ export async function POST(request: Request) {
           })
           .eq('account_id', accountId);
         if (ldUpdErr) {
-          await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', approved_by_user_id: null, approved_at: null }).eq('id', accountId);
-          return NextResponse.json({ success: false, message: sanitizeDbError(ldUpdErr, 'Failed to update loan disbursement details; sanction rolled back.') }, { status: 500 });
+          await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', current_balance: prevBalance, approved_by_user_id: null, approved_at: null }).eq('id', accountId);
+          return NextResponse.json({ success: false, message: sanitizeDbError(ldUpdErr, 'Failed to update loan disbursement details; sanction rolled back.') }, { status: 500, headers: NO_CACHE_HEADERS });
         }
 
         // Idempotent disbursement check: prevent duplicate DEBIT entry if retried
@@ -979,6 +996,7 @@ export async function POST(request: Request) {
           .limit(1)
           .maybeSingle();
 
+        let insertedDisbId: string | null = null;
         if (!existingDisb) {
           const disburseRef = `DISB-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
           const { data: insertedDisb, error: disbErr } = await supabase.from('transactions').insert({
@@ -992,9 +1010,10 @@ export async function POST(request: Request) {
           }).select('id').single();
           if (disbErr) {
             await supabase.from('loan_details').update({ disbursed_amount: prevDisbAmt, disbursed_at: prevDisbAt }).eq('account_id', accountId);
-            await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', approved_by_user_id: null, approved_at: null }).eq('id', accountId);
-            return NextResponse.json({ success: false, message: sanitizeDbError(disbErr, 'Disbursement ledger entry failed; sanction rolled back.') }, { status: 500 });
+            await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', current_balance: prevBalance, approved_by_user_id: null, approved_at: null }).eq('id', accountId);
+            return NextResponse.json({ success: false, message: sanitizeDbError(disbErr, 'Disbursement ledger entry failed; sanction rolled back.') }, { status: 500, headers: NO_CACHE_HEADERS });
           }
+          insertedDisbId = insertedDisb?.id || null;
           const glRes = await postBalancedGlBatch(supabase, {
             sourceModule: 'LOAN_DISBURSEMENT',
             sourceEntityId: targetAcc.account_number,
@@ -1006,10 +1025,10 @@ export async function POST(request: Request) {
             ]
           });
           if (!glRes.ok) {
-            if (insertedDisb?.id) await supabase.from('transactions').delete().eq('id', insertedDisb.id);
+            if (insertedDisbId) await supabase.from('transactions').delete().eq('id', insertedDisbId);
             await supabase.from('loan_details').update({ disbursed_amount: prevDisbAmt, disbursed_at: prevDisbAt }).eq('account_id', accountId);
-            await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', approved_by_user_id: null, approved_at: null }).eq('id', accountId);
-            return NextResponse.json({ success: false, message: `GL batch posting failed (${glRes.error}); sanction rolled back.` }, { status: 500 });
+            await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', current_balance: prevBalance, approved_by_user_id: null, approved_at: null }).eq('id', accountId);
+            return NextResponse.json({ success: false, message: `GL batch posting failed (${glRes.error}); sanction rolled back.` }, { status: 500, headers: NO_CACHE_HEADERS });
           }
         }
 
@@ -1036,7 +1055,10 @@ export async function POST(request: Request) {
             .from('loan_repayment_schedule')
             .upsert(schedRows, { onConflict: 'loan_account_id,installment_number' });
           if (schedErr) {
-            console.error('[API /api/accounts] Repayment schedule generation error:', schedErr.message);
+            if (insertedDisbId) await supabase.from('transactions').delete().eq('id', insertedDisbId);
+            await supabase.from('loan_details').update({ disbursed_amount: prevDisbAmt, disbursed_at: prevDisbAt }).eq('account_id', accountId);
+            await supabase.from('accounts').update({ status: 'PENDING_APPROVAL', current_balance: prevBalance, approved_by_user_id: null, approved_at: null }).eq('id', accountId);
+            return NextResponse.json({ success: false, message: sanitizeDbError(schedErr, 'Repayment schedule generation failed; sanction rolled back.') }, { status: 500, headers: NO_CACHE_HEADERS });
           }
         }
         cachedStatusCounts = null;
@@ -1114,17 +1136,17 @@ export async function POST(request: Request) {
       }
 
       // State transition & Four-Eyes bypass guard
-      if (currentAcc.status === 'PENDING_APPROVAL' && status === 'ACTIVE') {
+      if (currentAcc.status === 'PENDING_APPROVAL') {
         return NextResponse.json({
           success: false,
           message: 'Four-Eyes Governance: PENDING_APPROVAL accounts must be adjudicated via DECIDE_APPROVAL.'
-        }, { status: 409 });
+        }, { status: 409, headers: NO_CACHE_HEADERS });
       }
       if (currentAcc.status === 'CLOSED' && status !== 'CLOSED') {
         return NextResponse.json({
           success: false,
           message: 'Closed accounts cannot be reopened via UPDATE_STATUS.'
-        }, { status: 409 });
+        }, { status: 409, headers: NO_CACHE_HEADERS });
       }
 
       // Statutory Zero-Balance Rule Enforcement
@@ -1134,7 +1156,7 @@ export async function POST(request: Request) {
           return NextResponse.json({
             success: false,
             message: `Zero-Balance Rule Violation: Cannot close loan account with a non-zero balance of ₹${outstanding.toLocaleString('en-IN')}.`
-          }, { status: 400 });
+          }, { status: 400, headers: NO_CACHE_HEADERS });
         }
       }
 
@@ -1143,7 +1165,7 @@ export async function POST(request: Request) {
         .update({ status })
         .eq('id', accountId)
         .eq('status', currentAcc.status);
-      if (status === 'CLOSED') statusUpdQuery = statusUpdQuery.eq('current_balance', '0');
+      if (status === 'CLOSED') statusUpdQuery = statusUpdQuery.eq('current_balance', currentAcc.current_balance);
       const { data: updated, error: updErr } = await statusUpdQuery
         .select(`
           id,
@@ -1250,8 +1272,9 @@ export async function POST(request: Request) {
         .in('status', ['DRAFT', 'PENDING_APPROVAL']);
 
       if (delErr) {
-        return NextResponse.json({ success: false, message: sanitizeDbError(delErr, 'Failed to delete application') }, { status: 500 });
+        return NextResponse.json({ success: false, message: sanitizeDbError(delErr, 'Failed to delete application') }, { status: 500, headers: NO_CACHE_HEADERS });
       }
+      cachedStatusCounts = null;
 
       await writeServerAuditLog(supabase, auth.session, request, {
         category: 'INTENDED_ADMIN_UPDATE',

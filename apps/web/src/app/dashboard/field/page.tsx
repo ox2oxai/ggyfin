@@ -632,7 +632,7 @@ export default function FieldOfficerPage() {
       setFieldError('Please enter or select a valid 16-digit CBS Account Number.'); window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (collAmount <= 0) {
+    if (!Number.isFinite(collAmount) || collAmount <= 0) {
       setFieldError('Please enter a positive collection amount.'); window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }

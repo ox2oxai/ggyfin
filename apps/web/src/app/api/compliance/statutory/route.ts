@@ -163,7 +163,6 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: true, sha256, html }, { headers: NO_CACHE_HEADERS });
     }
 
-    const cronPreview = await runDailyStatutoryCron(supabase);
     const [{ data: licenses, error: licErr }, { data: snapshots, error: snapErr }] = await Promise.all([
       supabase.from('branch_licenses').select('*').order('branch_code', { ascending: true }),
       supabase.from('ka_statutory_filing_snapshots').select('*').order('due_date', { ascending: false }).limit(20)
@@ -174,7 +173,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
-      cron: cronPreview,
+      cron: { alerts: [], snapshotsCreated: 0 },
       branchLicenses: licenses || [],
       filingSnapshots: snapshots || []
     }, { headers: NO_CACHE_HEADERS });
@@ -189,27 +188,40 @@ export async function POST(request: Request) {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT', 'SYSTEM_ADMIN', 'BRANCH_MANAGER']);
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
-    const body = await request.json();
-    const action = String(body.action || '');
+    let body: any;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ success: false, message: 'Invalid JSON request body.' }, { status: 400, headers: NO_CACHE_HEADERS });
+    }
+    const action = String(body?.action || '');
 
     if (action === 'RUN_STATUTORY_CRON') {
       const parsed = RunStatutoryCronSchema.safeParse(body);
       if (!parsed.success) {
-        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid asOfDate' }, { status: 400 });
+        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid asOfDate' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
       const result = await runDailyStatutoryCron(supabase, parsed.data.asOfDate);
-      return NextResponse.json({ success: true, ...result });
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: 'STATUTORY_CRON_EXECUTED',
+        entityType: 'STATUTORY_CRON',
+        entityId: parsed.data.asOfDate || 'TODAY',
+        payloadAfter: { snapshotsCompiled: result.snapshotsCompiled, alertCount: result.alerts?.length || 0 },
+        details: `Daily Karnataka statutory cron executed (${result.snapshotsCompiled} snapshot(s) compiled)`
+      });
+      return NextResponse.json({ success: true, ...result }, { headers: NO_CACHE_HEADERS });
     }
 
     if (action === 'RECORD_FORM_G_AUCTION') {
       const parsed = RecordFormGAuctionSchema.safeParse(body);
       if (!parsed.success) {
-        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid Form-G auction payload' }, { status: 400 });
+        return NextResponse.json({ success: false, message: parsed.error.issues[0]?.message || 'Invalid Form-G auction payload' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
       const { formEId, auctionDate, buyerName, buyerAddress, grossSaleProceedsInr, principalPlusInterestDueInr, auctionExpensesInr } = parsed.data;
       const { data: pledge, error: pErr } = await supabase.from('ka_pawn_form_e_register').select('*').eq('id', formEId).maybeSingle();
-      if (pErr) return NextResponse.json({ success: false, message: sanitizeDbError(pErr, 'Failed to read Form-E pledge') }, { status: 500 });
-      if (!pledge) return NextResponse.json({ success: false, message: 'Form-E pledge not found' }, { status: 404 });
+      if (pErr) return NextResponse.json({ success: false, message: sanitizeDbError(pErr, 'Failed to read Form-E pledge') }, { status: 500, headers: NO_CACHE_HEADERS });
+      if (!pledge) return NextResponse.json({ success: false, message: 'Form-E pledge not found' }, { status: 404, headers: NO_CACHE_HEADERS });
 
       const guard = validatePawnAuctionEligibility({
         statutoryRedemptionDueDate: String(pledge.statutory_redemption_due_date),
@@ -218,7 +230,7 @@ export async function POST(request: Request) {
         status: pledge.status
       });
       if (!guard.allowed) {
-        return NextResponse.json({ success: false, message: guard.reason }, { status: 409 });
+        return NextResponse.json({ success: false, message: guard.reason }, { status: 409, headers: NO_CACHE_HEADERS });
       }
 
       const { surplusPayableToPawnerInr } = calculatePawnSurplus({
@@ -245,10 +257,22 @@ export async function POST(request: Request) {
         })
         .select()
         .single();
-      if (sErr) return NextResponse.json({ success: false, message: sanitizeDbError(sErr, 'Failed to record Form-G auction') }, { status: 500 });
+      if (sErr) return NextResponse.json({ success: false, message: sanitizeDbError(sErr, 'Failed to record Form-G auction') }, { status: 500, headers: NO_CACHE_HEADERS });
 
-      const { error: uErr } = await supabase.from('ka_pawn_form_e_register').update({ status: 'AUCTIONED' }).eq('id', formEId);
-      if (uErr) return NextResponse.json({ success: false, message: sanitizeDbError(uErr, 'Auction recorded but failed to mark Form-E status AUCTIONED') }, { status: 500 });
+      const { data: updFormE, error: uErr } = await supabase
+        .from('ka_pawn_form_e_register')
+        .update({ status: 'AUCTIONED' })
+        .eq('id', formEId)
+        .eq('status', pledge.status)
+        .select('id')
+        .maybeSingle();
+      if (uErr || !updFormE) {
+        await supabase.from('ka_pawn_form_g_sale_book').delete().eq('id', saleRow.id);
+        return NextResponse.json(
+          { success: false, message: uErr ? sanitizeDbError(uErr, 'Failed to mark Form-E status AUCTIONED; auction rolled back') : 'Concurrent Form-E update detected; auction rolled back' },
+          { status: uErr ? 500 : 409, headers: NO_CACHE_HEADERS }
+        );
+      }
       await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
         action: 'KA_PAWN_FORM_G_AUCTIONED',
@@ -257,12 +281,12 @@ export async function POST(request: Request) {
         payloadAfter: { saleId: saleRow.id, surplusPayableToPawnerInr },
         details: `Form-G auction recorded for ${pledge.pawn_ticket_form_f_no}; surplus ₹${surplusPayableToPawnerInr}`
       });
-      return NextResponse.json({ success: true, sale: saleRow, surplusPayableToPawnerInr });
+      return NextResponse.json({ success: true, sale: saleRow, surplusPayableToPawnerInr }, { headers: NO_CACHE_HEADERS });
     }
 
-    return NextResponse.json({ success: false, message: 'Unsupported statutory action' }, { status: 400 });
+    return NextResponse.json({ success: false, message: 'Unsupported statutory action' }, { status: 400, headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/compliance/statutory POST] Error:', err);
-    return NextResponse.json({ success: false, message: 'Statutory operation failed' }, { status: 500 });
+    return NextResponse.json({ success: false, message: 'Statutory operation failed' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }

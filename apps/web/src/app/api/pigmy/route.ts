@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
-import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { writeServerAuditLog, sanitizeDbError, NO_CACHE_HEADERS, getIstToday, fetchAllRows } from '../../../lib/api-utils';
 import { ComplianceEvaluator } from '../../../lib/compliance-evaluator';
 import { postBalancedGlBatch } from '../../../lib/gl-poster';
+import { getProductPermissions, checkProductPermission } from '../../../lib/product-permissions';
 import {
   CreatePigmyAccountSchema,
   RecordPigmyCollectionSchema,
@@ -16,29 +17,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const NO_CACHE = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate',
-  Pragma: 'no-cache'
-};
-
-function getIstToday(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
-}
-
-async function fetchAllRows<T = any>(
-  buildPageQuery: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>
-): Promise<{ data: T[]; error: any }> {
-  const all: T[] = [];
-  const CHUNK = 1000;
-  for (let offset = 0; offset < 50000; offset += CHUNK) {
-    const { data, error } = await buildPageQuery(offset, offset + CHUNK - 1);
-    if (error) return { data: all, error };
-    if (!data || data.length === 0) break;
-    all.push(...data);
-    if (data.length < CHUNK) break;
-  }
-  return { data: all, error: null };
-}
+const NO_CACHE = NO_CACHE_HEADERS;
 
 /**
  * GET /api/pigmy?month=YYYY-MM&place=...&search=...&collectionDate=YYYY-MM-DD&dateStatus=PENDING_ON_DATE|COLLECTED_ON_DATE|ALL&includeMatrix=true|false
@@ -276,13 +255,33 @@ export async function POST(request: Request) {
     const supabase = getSupabaseAdminClient();
 
     if (action === 'CREATE_PIGMY_ACCOUNT') {
+      const perms = await getProductPermissions(supabase);
+      const permCheck = checkProductPermission('PIGMY', perms);
+      if (!permCheck.allowed) {
+        return NextResponse.json({ success: false, message: permCheck.message }, { status: 403, headers: NO_CACHE_HEADERS });
+      }
       const parsed = CreatePigmyAccountSchema.safeParse(body.payload);
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
-        return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400 });
+        return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400, headers: NO_CACHE_HEADERS });
       }
 
       const p = parsed.data;
+      const { data: targetAcc, error: targetAccErr } = await supabase
+        .from('accounts')
+        .select('id, status, branch_code')
+        .eq('id', p.accountId)
+        .maybeSingle();
+      if (targetAccErr || !targetAcc) {
+        return NextResponse.json({ success: false, message: 'Target member account not found.' }, { status: 404, headers: NO_CACHE_HEADERS });
+      }
+      if (targetAcc.status !== 'ACTIVE') {
+        return NextResponse.json({ success: false, message: `Account is ${targetAcc.status}; Pigmy requires an ACTIVE account.` }, { status: 409, headers: NO_CACHE_HEADERS });
+      }
+      if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode && targetAcc.branch_code && targetAcc.branch_code !== auth.session.branchCode) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch Pigmy activation is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
+      }
+
       const maturityDate = addMonthsClamped(p.openingDate, p.tenureMonths);
 
       const { data, error } = await supabase
@@ -299,7 +298,7 @@ export async function POST(request: Request) {
         .select()
         .single();
 
-      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to activate Pigmy account') }, { status: 500 });
+      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to activate Pigmy account') }, { status: 500, headers: NO_CACHE_HEADERS });
       await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
         action: 'PIGMY_ACCOUNT_CREATED',
@@ -308,7 +307,7 @@ export async function POST(request: Request) {
         payloadAfter: { accountId: p.accountId, expectedDailyAmount: p.expectedDailyAmount, tenureMonths: p.tenureMonths, roiPercent: p.roiPercent },
         details: `Pigmy account ${data.id} activated (₹${p.expectedDailyAmount}/day, ${p.tenureMonths} months)`
       });
-      return NextResponse.json({ success: true, pigmyAccount: data, message: 'Pigmy account activated.' });
+      return NextResponse.json({ success: true, pigmyAccount: data, message: 'Pigmy account activated.' }, { headers: NO_CACHE_HEADERS });
     }
 
     if (action === 'RECORD_COLLECTION') {
@@ -342,7 +341,7 @@ export async function POST(request: Request) {
       }
       const { data: targetPa } = await supabase
         .from('pigmy_accounts')
-        .select('id, closed_date, accounts ( account_number, legacy_account_number, status )')
+        .select('id, account_id, closed_date, accounts ( account_number, legacy_account_number, status )')
         .eq('id', p.pigmyAccountId)
         .maybeSingle();
 
@@ -379,15 +378,21 @@ export async function POST(request: Request) {
             .eq('offline_client_id', p.offlineClientId)
             .maybeSingle();
           if (existingCol) {
+            if (existingCol.pigmy_account_id !== p.pigmyAccountId || Math.abs(Number(existingCol.amount) - p.amount) >= 0.01) {
+              return NextResponse.json(
+                { success: false, message: 'Idempotency conflict: offlineClientId belongs to another Pigmy account or amount.' },
+                { status: 409, headers: NO_CACHE_HEADERS }
+              );
+            }
             return NextResponse.json({
               success: true,
               idempotentReplay: true,
               collection: existingCol,
               message: `Collection already synced (Receipt #${existingCol.receipt_number}).`
-            });
+            }, { headers: NO_CACHE_HEADERS });
           }
         }
-        return NextResponse.json({ success: false, message: colErr.message }, { status: 500, headers: NO_CACHE });
+        return NextResponse.json({ success: false, message: colErr.message }, { status: 500, headers: NO_CACHE_HEADERS });
       }
 
       let updatedTotal: number | null = null;
@@ -434,11 +439,42 @@ export async function POST(request: Request) {
         });
         if (!glRes.ok) {
           await supabase.from('pigmy_collections').delete().eq('id', col.id);
-          await supabase.from('pigmy_accounts').update({ total_deposited: roundInr(updatedTotal - p.amount).toFixed(2) }).eq('id', p.pigmyAccountId);
+          await supabase
+            .from('pigmy_accounts')
+            .update({ total_deposited: roundInr(updatedTotal - p.amount).toFixed(2) })
+            .eq('id', p.pigmyAccountId)
+            .eq('total_deposited', updatedTotal.toFixed(2));
           return NextResponse.json(
             { success: false, message: `GL batch posting failed (${glRes.error}); Pigmy collection rolled back.` },
-            { status: 500, headers: NO_CACHE }
+            { status: 500, headers: NO_CACHE_HEADERS }
           );
+        }
+
+        // Sync parent account balance & ledger transaction for non-test records
+        const parentAccountId = (targetPa as any)?.account_id;
+        if (parentAccountId) {
+          const { data: parentAcc } = await supabase
+            .from('accounts')
+            .select('id, current_balance')
+            .eq('id', parentAccountId)
+            .maybeSingle();
+          if (parentAcc) {
+            const newAccBal = roundInr(Number(parentAcc.current_balance || 0) + p.amount).toFixed(2);
+            await supabase
+              .from('accounts')
+              .update({ current_balance: newAccBal })
+              .eq('id', parentAcc.id)
+              .eq('current_balance', parentAcc.current_balance);
+            await supabase.from('transactions').insert({
+              account_id: parentAcc.id,
+              txn_ref_number: receiptNumber,
+              txn_type: 'CREDIT',
+              mode: p.paymentMode,
+              amount: p.amount.toFixed(2),
+              balance_after: newAccBal,
+              notes: `Pigmy collection for ${p.collectionDate} (${receiptNumber})`
+            });
+          }
         }
       }
 
