@@ -204,12 +204,25 @@ export default function HomePage() {
     };
   }, []);
 
-  const handleCopyUpi = () => {
+  const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const handleCopyUpi = async () => {
     const vpa = instConfig.upiVpa || 'ggycollect@icici';
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(vpa);
-      setCopiedUpi(true);
-      setTimeout(() => setCopiedUpi(false), 2500);
+      try {
+        await navigator.clipboard.writeText(vpa);
+        setCopiedUpi(true);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => setCopiedUpi(false), 2500);
+      } catch {
+        setCopiedUpi(false);
+      }
     }
   };
 
@@ -347,7 +360,9 @@ export default function HomePage() {
 
       investmentBannerBadge: 'Rural Wealth Initiative',
       investmentBannerTitle: 'From Disciplined Borrowers to Confident Wealth Creators',
-      investmentBannerDesc: 'Disciplined wealth generation through SEBI-regulated micro-SIPs, high-yield fixed deposits, and daily doorstep Piggy savings.',
+      investmentBannerDesc: instConfig.enableFixedDeposits
+        ? 'Disciplined wealth generation through SEBI-regulated micro-SIPs, high-yield fixed deposits, and daily doorstep Piggy savings.'
+        : 'Disciplined wealth generation through SEBI-regulated micro-SIPs and daily doorstep Piggy savings.',
       btnExploreInvestments: 'Explore Investments & Daily Piggy',
       btnWhatsappAdvisor: 'Chat with Investment Advisor',
       pillMf: 'SEBI & AMFI Regulated Micro-SIP',
@@ -1137,10 +1152,12 @@ export default function HomePage() {
                 <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{t.pillMf}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 bg-emerald-950/80 text-emerald-200 border border-emerald-700/80 px-3 py-1.5 rounded-xl text-xs font-bold">
-                <Award className="w-3.5 h-3.5 text-orange-400" />
-                <span>{t.pillFd}</span>
-              </span>
+              {instConfig.enableFixedDeposits && (
+                <span className="inline-flex items-center gap-1.5 bg-emerald-950/80 text-emerald-200 border border-emerald-700/80 px-3 py-1.5 rounded-xl text-xs font-bold">
+                  <Award className="w-3.5 h-3.5 text-orange-400" />
+                  <span>{t.pillFd}</span>
+                </span>
+              )}
             </div>
 
             <div className="pt-4 flex flex-col sm:flex-row gap-4">

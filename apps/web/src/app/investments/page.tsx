@@ -1,10 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { PublicHeader } from '../../components/public-header';
 import { PublicFooter } from '../../components/public-footer';
 import { useLanguage } from '../../components/language-context';
+import {
+  DEFAULT_INSTITUTION_CONFIG,
+  getInstitutionConfigAsync,
+  getInstitutionConfigSync,
+  type InstitutionConfig
+} from '../../lib/institution';
+import { parseJsonSafe } from '../../lib/safe-fetch';
 import {
   TrendingUp,
   ShieldCheck,
@@ -29,6 +36,36 @@ import {
 export default function InvestmentsPage() {
   const { lang } = useLanguage();
   const [activeTab, setActiveTab] = useState<'mf' | 'fd' | 'piggy'>('mf');
+  const [instConfig, setInstConfig] = useState<InstitutionConfig>(DEFAULT_INSTITUTION_CONFIG);
+  const [callbackError, setCallbackError] = useState('');
+  const [callbackTicketRef, setCallbackTicketRef] = useState('');
+  const [isSubmittingCallback, setIsSubmittingCallback] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const syncCfg = () => {
+      const cfg = getInstitutionConfigSync();
+      setInstConfig(cfg);
+      if (!cfg.enableFixedDeposits) {
+        setActiveTab((prev) => (prev === 'fd' ? 'mf' : prev));
+      }
+    };
+    syncCfg();
+    getInstitutionConfigAsync()
+      .then((cfg) => {
+        if (!mounted) return;
+        setInstConfig(cfg);
+        if (!cfg.enableFixedDeposits) {
+          setActiveTab((prev) => (prev === 'fd' ? 'mf' : prev));
+        }
+      })
+      .catch(() => {});
+    window.addEventListener('nbfc_config_updated', syncCfg);
+    return () => {
+      mounted = false;
+      window.removeEventListener('nbfc_config_updated', syncCfg);
+    };
+  }, []);
 
   // SIP Calculator State
   const [sipMonthly, setSipMonthly] = useState<number>(500);
@@ -196,10 +233,46 @@ export default function InvestmentsPage() {
     }
   }[lang];
 
-  const handleCallbackSubmit = (e: React.FormEvent) => {
+  const handleCallbackSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clientName.trim() || !clientPhone.trim()) return;
-    setIsSubmitted(true);
+    if (isSubmittingCallback) return;
+    setCallbackError('');
+    const cleanName = clientName.trim();
+    const cleanPhone = clientPhone.replace(/\D/g, '');
+    if (cleanName.length < 2) {
+      setCallbackError('Please enter your full legal name.');
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setCallbackError('Please enter a valid 10-digit Indian mobile number starting with 6-9.');
+      return;
+    }
+    setIsSubmittingCallback(true);
+    try {
+      const res = await fetch('/api/mutual-funds/inquire', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: cleanName,
+          phone: cleanPhone,
+          schemeName: activeTab === 'fd' ? 'Fixed Deposit Advisory' : activeTab === 'piggy' ? 'Daily Piggy Savings' : 'Rural Micro-SIP',
+          message: clientTaluk.trim() ? `Village/Taluk: ${clientTaluk.trim()}` : undefined,
+          consentGranted: true,
+          sourcePage: '/investments'
+        })
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok || !data.success) {
+        setCallbackError(data.message || 'Unable to submit callback request. Please retry.');
+        return;
+      }
+      setCallbackTicketRef(data.ticketRef || '');
+      setIsSubmitted(true);
+    } catch {
+      setCallbackError('Network error submitting callback request.');
+    } finally {
+      setIsSubmittingCallback(false);
+    }
   };
 
   return (
@@ -252,17 +325,20 @@ export default function InvestmentsPage() {
             <span>{t.tabMf}</span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('fd')}
-            className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all min-h-[44px] flex items-center justify-center gap-2 ${
-              activeTab === 'fd'
-                ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-md'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            <Lock className="w-4 h-4" />
-            <span>{t.tabFd}</span>
-          </button>
+          {instConfig.enableFixedDeposits && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('fd')}
+              className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-bold transition-all min-h-[44px] flex items-center justify-center gap-2 ${
+                activeTab === 'fd'
+                  ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-md'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <Lock className="w-4 h-4" />
+              <span>{t.tabFd}</span>
+            </button>
+          )}
 
           <button
             onClick={() => setActiveTab('piggy')}
@@ -818,14 +894,19 @@ export default function InvestmentsPage() {
             {isSubmitted ? (
               <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-3 text-xs">
                 <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
-                <p className="font-bold text-emerald-950">{t.formSuccess}</p>
+                <p className="font-bold text-emerald-950">
+                  {callbackTicketRef ? `Thank you! Your reference is ${callbackTicketRef}. Our investment advisor will call you within 4 hours.` : t.formSuccess}
+                </p>
                 <div>
                   <button
                     type="button"
                     onClick={() => {
                       setIsSubmitted(false);
+                      setCallbackTicketRef('');
+                      setCallbackError('');
                       setClientName('');
                       setClientPhone('');
+                      setClientTaluk('');
                     }}
                     className="text-xs font-bold text-orange-600 hover:text-orange-700 underline cursor-pointer"
                   >
@@ -835,6 +916,11 @@ export default function InvestmentsPage() {
               </div>
             ) : (
               <form onSubmit={handleCallbackSubmit} className="space-y-4 text-xs font-bold">
+                {callbackError && (
+                  <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-800 text-xs font-semibold">
+                    {callbackError}
+                  </div>
+                )}
                 <div>
                   <label className="block text-slate-800 mb-1">{t.formName}</label>
                   <input
@@ -853,9 +939,10 @@ export default function InvestmentsPage() {
                     <input
                       type="tel"
                       required
+                      maxLength={10}
                       placeholder="9845012345"
                       value={clientPhone}
-                      onChange={(e) => setClientPhone(e.target.value)}
+                      onChange={(e) => setClientPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
                       className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-orange-500 font-mono font-normal"
                     />
                   </div>

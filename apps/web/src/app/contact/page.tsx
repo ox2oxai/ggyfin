@@ -114,10 +114,30 @@ export default function ContactPage() {
     }
   }[lang];
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim() || !phone.trim()) return;
-    setIsSubmitted(true);
+    const cleanName = fullName.trim();
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (cleanName.length < 2 || !/^[6-9]\d{9}$/.test(cleanPhone)) return;
+    try {
+      const res = await fetch('/api/mutual-funds/inquire', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: cleanName,
+          phone: cleanPhone,
+          schemeName: queryType || 'General Support',
+          message: message.trim() || undefined,
+          consentGranted: true,
+          sourcePage: '/contact'
+        })
+      });
+      if (res.ok) {
+        setIsSubmitted(true);
+      }
+    } catch {
+      // ignore network error
+    }
   };
 
   return (

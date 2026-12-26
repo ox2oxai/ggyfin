@@ -80,7 +80,14 @@ export async function POST(request: Request) {
       .limit(1)
       .maybeSingle();
 
-    if (error || !user) {
+    if (error) {
+      return NextResponse.json(
+        { success: false, message: 'Failed to look up staff record.' },
+        { status: 500, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (!user) {
       return NextResponse.json(
         { success: false, message: 'Staff record not found.' },
         { status: 404, headers: NO_CACHE_HEADERS }
