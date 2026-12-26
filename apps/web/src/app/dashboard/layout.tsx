@@ -222,6 +222,14 @@ const ALL_TABS: NavTab[] = [
     roles: [UserRole.BRANCH_MANAGER, UserRole.SYSTEM_ADMIN]
   },
   {
+    href: '/dashboard/investors',
+    label: 'Partner / Investor Capital',
+    group: 'Lending & Deposits',
+    keywords: 'investor partner capital dividend interest passive',
+    icon: Briefcase,
+    roles: [UserRole.BRANCH_MANAGER, UserRole.SYSTEM_ADMIN]
+  },
+  {
     href: '/dashboard/cheques',
     label: 'Cheques & Recon',
     group: 'Lending & Deposits',

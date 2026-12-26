@@ -22,9 +22,12 @@ const STANDARD_COA_DEFAULTS: Record<string, { gl_name: string; gl_category: stri
   '2001': { gl_name: 'Fixed Deposits (FD) Liability', gl_category: 'LIABILITY' },
   '2002': { gl_name: 'Recurring Deposits (RD) Liability', gl_category: 'LIABILITY' },
   '2003': { gl_name: 'Pigmy Daily Deposits Liability', gl_category: 'LIABILITY' },
+  '2101': { gl_name: 'Passive Partner Capital & Unsecured Loan Liability', gl_category: 'LIABILITY' },
+  '3001': { gl_name: 'Partner Equity Capital (NOF Eligible)', gl_category: 'EQUITY' },
   '4001': { gl_name: 'Loan Interest & Processing Fee Income', gl_category: 'INCOME' },
   '4002': { gl_name: 'Flat Delayed Penal Charge Income (Non-Compounding)', gl_category: 'INCOME' },
   '5001': { gl_name: 'Deposit Interest Expense (FD/RD/Pigmy)', gl_category: 'EXPENSE' },
+  '5002': { gl_name: 'Partner Interest & Dividend Distribution Expense', gl_category: 'EXPENSE' },
   '5101': { gl_name: 'Software & Cloud Operating Expense (NOF-Safe OPEX)', gl_category: 'EXPENSE' }
 };
 
