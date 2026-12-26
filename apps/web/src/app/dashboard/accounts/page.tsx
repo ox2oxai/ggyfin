@@ -264,7 +264,7 @@ export default function AccountsPage() {
       closed: 'Closed',
       colAcc: 'Account Number',
       colBorrower: 'Borrower & Taluk',
-      colProduct: 'Product & Principal',
+      colProduct: 'Product',
       colBalance: 'Outstanding Balance',
       colStatus: 'Status',
       colActions: 'Lifecycle Actions',
@@ -307,7 +307,7 @@ export default function AccountsPage() {
       closed: 'ಮುಕ್ತಾಯಗೊಂಡಿದೆ',
       colAcc: 'ಖಾತೆ ಸಂಖ್ಯೆ',
       colBorrower: 'ಸಾಲಗಾರರು & ತಾಲೂಕು',
-      colProduct: 'ಯೋಜನೆ & ಮೊತ್ತ',
+      colProduct: 'ಯೋಜನೆ',
       colBalance: 'ಬಾಕಿ ಮೊತ್ತ',
       colStatus: 'ಸ್ಥಿತಿ',
       colActions: 'ಕ್ರಮಗಳು',
@@ -666,13 +666,13 @@ export default function AccountsPage() {
 
       {/* Accounts Data Table */}
       <div className="bg-sandstone-50 rounded-3xl border border-clay shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className={`overflow-x-auto ${openActionMenuId && filteredAccounts.length <= 2 ? 'pb-44' : ''}`}>
           <table className="w-full text-left text-xs">
             <thead className="bg-sandstone-200/70 border-b border-clay text-forest-900 font-bold">
               <tr>
                 <th className="py-3.5 px-4">{t.colAcc}</th>
                 <th className="py-3.5 px-4">{t.colBorrower}</th>
-                <th className="py-3.5 px-4">Product</th>
+                <th className="py-3.5 px-4">{t.colProduct}</th>
                 <th className="py-3.5 px-4">{t.colBalance}</th>
                 <th className="py-3.5 px-4">{t.colStatus}</th>
                 <th className="py-3.5 px-4 text-right">{t.colActions}</th>
@@ -691,8 +691,9 @@ export default function AccountsPage() {
                   </td>
                 </tr>
               ) : (
-                filteredAccounts.map((acc) => {
+                filteredAccounts.map((acc, idx) => {
                   const isExpanded = expandedAccId === acc.id;
+                  const openUpward = idx >= 2 && idx >= filteredAccounts.length - 2;
                   return (
                   <React.Fragment key={acc.id}>
                   <tr
@@ -739,7 +740,10 @@ export default function AccountsPage() {
                       <button
                         type="button"
                         aria-expanded={isExpanded}
-                        onClick={() => setExpandedAccId(isExpanded ? null : acc.id)}
+                        onClick={() => {
+                          setOpenActionMenuId(null);
+                          setExpandedAccId(isExpanded ? null : acc.id);
+                        }}
                         className="px-2 py-1 text-[11px] font-bold text-terracotta-700 hover:underline cursor-pointer"
                       >
                         {isExpanded ? 'Hide ▲' : 'Details ▼'}
@@ -772,7 +776,7 @@ export default function AccountsPage() {
                         <div
                           role="menu"
                           onClick={(e) => e.stopPropagation()}
-                          className="absolute right-0 top-full mt-1.5 z-30 w-44 rounded-xl border border-clay bg-white py-1 shadow-xl text-left"
+                          className={`absolute right-0 ${openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-30 w-44 rounded-xl border border-clay bg-white py-1 shadow-xl text-left`}
                         >
                           <button
                             type="button"

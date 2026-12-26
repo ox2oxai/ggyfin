@@ -1708,7 +1708,7 @@ export default function SuperAdminItDashboard() {
 
           {/* Staff Directory Table */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className={`overflow-x-auto ${openStaffMenuId && filteredStaff.length <= 2 ? 'pb-40' : ''}`}>
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold text-[11px] uppercase tracking-wider">
                   <tr>
@@ -1722,8 +1722,9 @@ export default function SuperAdminItDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
-                  {filteredStaff.map((user) => {
+                  {filteredStaff.map((user, idx) => {
                     const isExpanded = expandedStaffId === user.id;
+                    const openUpward = idx >= 2 && idx >= filteredStaff.length - 2;
                     return (
                     <React.Fragment key={user.id}>
                     <tr
@@ -1787,7 +1788,8 @@ export default function SuperAdminItDashboard() {
                         ) : (
                           <select
                             value={user.role}
-                            onChange={(e) => handleRoleChange(user.id, e.target.value as UserRole)}
+                            onChange={(e) => { setOpenStaffMenuId(null); handleRoleChange(user.id, e.target.value as UserRole); }}
+                            onClick={() => setOpenStaffMenuId(null)}
                             className="text-xs py-1 px-2 border border-slate-200 rounded-lg bg-white font-bold text-slate-800 focus:ring-1 focus:ring-orange-500 cursor-pointer"
                           >
                             <option value={UserRole.SUPER_ADMIN_IT}>SUPER_ADMIN_IT</option>
@@ -1804,7 +1806,7 @@ export default function SuperAdminItDashboard() {
                           <button
                             type="button"
                             aria-expanded={isExpanded}
-                            onClick={() => setExpandedStaffId(isExpanded ? null : user.id)}
+                            onClick={() => { setOpenStaffMenuId(null); setExpandedStaffId(isExpanded ? null : user.id); }}
                             className="px-2 py-1 text-[11px] font-bold text-orange-700 hover:underline cursor-pointer"
                           >
                             {isExpanded ? 'Hide ▲' : 'Details ▼'}
@@ -1835,7 +1837,7 @@ export default function SuperAdminItDashboard() {
                                 <div
                                   role="menu"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="absolute right-0 top-full mt-1.5 z-30 w-44 rounded-xl border border-slate-200 bg-white py-1 shadow-xl text-left"
+                                  className={`absolute right-0 ${openUpward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-30 w-44 rounded-xl border border-slate-200 bg-white py-1 shadow-xl text-left`}
                                 >
                                   <button
                                     type="button"
