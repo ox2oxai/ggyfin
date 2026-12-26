@@ -85,6 +85,15 @@ export async function POST(request: Request) {
 
       const capitalGl = p.returnOption === 'EQUITY_NOF' ? '3001' : '2101';
 
+      const { data: dupTxn } = await supabase
+        .from('investor_transactions')
+        .select('id')
+        .eq('txn_ref', txnRef)
+        .maybeSingle();
+      if (dupTxn) {
+        return NextResponse.json({ success: false, message: `UTR / Reference '${txnRef}' is already recorded.` }, { status: 409, headers: NO_CACHE_HEADERS });
+      }
+
       const { data: inv, error: invErr } = await supabase
         .from('investor_accounts')
         .insert({
@@ -186,12 +195,24 @@ export async function POST(request: Request) {
     if (inv.status === 'REDEEMED') {
       return NextResponse.json({ success: false, message: 'Investor account is already REDEEMED.' }, { status: 409, headers: NO_CACHE_HEADERS });
     }
+    if (inv.status === 'PAUSED' && act.action !== 'REDEEM') {
+      return NextResponse.json({ success: false, message: 'Investor account is PAUSED. Only capital redemption is permitted.' }, { status: 409, headers: NO_CACHE_HEADERS });
+    }
 
     const curCap = Number(inv.invested_capital_inr || 0);
     const curPaid = Number(inv.total_returns_paid_inr || 0);
     const curReinv = Number(inv.total_reinvested_inr || 0);
     const capitalGl = inv.return_option === 'EQUITY_NOF' ? '3001' : '2101';
     const txnRef = act.utrNumber || `INVTX-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+
+    const { data: dupActTxn } = await supabase
+      .from('investor_transactions')
+      .select('id')
+      .eq('txn_ref', txnRef)
+      .maybeSingle();
+    if (dupActTxn) {
+      return NextResponse.json({ success: false, message: `UTR / Reference '${txnRef}' is already recorded.` }, { status: 409, headers: NO_CACHE_HEADERS });
+    }
 
     let nextCap = curCap;
     let nextPaid = curPaid;
@@ -251,6 +272,8 @@ export async function POST(request: Request) {
       })
       .eq('id', inv.id)
       .eq('invested_capital_inr', inv.invested_capital_inr)
+      .eq('total_returns_paid_inr', inv.total_returns_paid_inr)
+      .eq('total_reinvested_inr', inv.total_reinvested_inr)
       .select()
       .maybeSingle();
 
@@ -279,7 +302,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: glRes.error || 'GL posting failed; transaction rolled back.' }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
-    await supabase.from('investor_transactions').insert({
+    const { error: actTxnErr } = await supabase.from('investor_transactions').insert({
       investor_account_id: inv.id,
       txn_ref: txnRef,
       txn_type: txnType,
@@ -291,6 +314,18 @@ export async function POST(request: Request) {
       notes: act.notes || null,
       recorded_by_user_id: auth.session.userId
     });
+    if (actTxnErr) {
+      await supabase
+        .from('investor_accounts')
+        .update({
+          invested_capital_inr: curCap,
+          total_returns_paid_inr: curPaid,
+          total_reinvested_inr: curReinv,
+          status: inv.status
+        })
+        .eq('id', inv.id);
+      return NextResponse.json({ success: false, message: sanitizeDbError(actTxnErr, 'Failed to record investor transaction; rolled back.') }, { status: 500, headers: NO_CACHE_HEADERS });
+    }
 
     await writeServerAuditLog(supabase, auth.session, request, {
       category: 'OPERATIONAL_BANKING_EVENT',

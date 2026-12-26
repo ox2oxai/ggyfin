@@ -69,6 +69,9 @@ export default function InvestorsPage() {
 
   // Certificate modal
   const [certPartner, setCertPartner] = useState<InvestorAccount | null>(null);
+  const [copiedCert, setCopiedCert] = useState(false);
+  const abortRef = React.useRef<AbortController | null>(null);
+  const submitLockRef = React.useRef(false);
 
   // Onboarding form
   const [form, setForm] = useState({
@@ -88,25 +91,30 @@ export default function InvestorsPage() {
   });
 
   const loadInvestors = async () => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetch('/api/investors', { cache: 'no-store' });
+      const res = await fetch('/api/investors', { signal: ctrl.signal, cache: 'no-store' });
       const data = await res.json();
+      if (ctrl.signal.aborted) return;
       if (!res.ok || !data.success) {
         setErrorMsg(data.message || `Failed to load investor accounts (HTTP ${res.status}).`);
       } else {
         setInvestors(data.investors || []);
       }
-    } catch {
-      setErrorMsg('Network error loading passive partner accounts.');
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') setErrorMsg('Network error loading passive partner accounts.');
     } finally {
-      setLoading(false);
+      if (!ctrl.signal.aborted) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadInvestors();
+    return () => abortRef.current?.abort();
   }, []);
 
   const totalCapital = investors.reduce((s, i) => s + Number(i.invested_capital_inr || 0), 0);
@@ -118,7 +126,8 @@ export default function InvestorsPage() {
 
   const handleOnboard = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitLockRef.current || submitting) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -160,6 +169,7 @@ export default function InvestorsPage() {
     } catch {
       setErrorMsg('Network error onboarding partner.');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -192,7 +202,8 @@ export default function InvestorsPage() {
 
   const handleActionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!actionTarget || submitting) return;
+    if (!actionTarget || submitLockRef.current || submitting) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -220,6 +231,7 @@ export default function InvestorsPage() {
     } catch {
       setErrorMsg('Network error executing partner transaction.');
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };
@@ -560,10 +572,26 @@ export default function InvestorsPage() {
             <div className="text-[10px] font-mono text-slate-500 break-all">
               SHA-256 Verification: {certPartner.certificate_hash}
             </div>
-            <button type="button" onClick={() => window.print()} className="w-full py-2.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-white font-bold flex items-center justify-center gap-2 cursor-pointer">
-              <Printer className="w-4 h-4" />
-              <span>Print / Save Digital Certificate</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const summary = `GGY Finance Partner Certificate | ${certPartner.partner_name} (${certPartner.investor_code}) | Option: ${certPartner.return_option} (${certPartner.payout_frequency}) | Capital: ₹${Number(certPartner.invested_capital_inr).toLocaleString('en-IN')} | Returns Paid: ₹${Number(certPartner.total_returns_paid_inr).toLocaleString('en-IN')} | Hash: ${certPartner.certificate_hash.slice(0, 16)}`;
+                  if (navigator.clipboard?.writeText) {
+                    navigator.clipboard.writeText(summary);
+                    setCopiedCert(true);
+                    setTimeout(() => setCopiedCert(false), 2000);
+                  }
+                }}
+                className="w-full py-2.5 rounded-xl border border-clay bg-white hover:bg-sandstone-100 text-forest-900 font-bold cursor-pointer"
+              >
+                {copiedCert ? 'Copied!' : 'Copy Summary'}
+              </button>
+              <button type="button" onClick={() => window.print()} className="w-full py-2.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-white font-bold flex items-center justify-center gap-2 cursor-pointer">
+                <Printer className="w-4 h-4" />
+                <span>Print</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
