@@ -226,7 +226,10 @@ export default function PigmyPage() {
     }
     const onOnline = () => syncOfflineQueue();
     window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      abortRef.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -573,7 +576,7 @@ export default function PigmyPage() {
       {/* ============================================================ */}
       {activeView === 'queue' && (
         <div className="overflow-hidden rounded-3xl border border-clay bg-white shadow-xs">
-          <div className="flex items-center justify-between border-b border-clay bg-sandstone-50 px-5 py-3 text-xs font-bold text-forest-900">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clay bg-sandstone-50 px-5 py-3 text-xs font-bold text-forest-900">
             <span>
               Pending Collection Queue for {collectionDate} ({queueVisibleRows.length} shown)
             </span>

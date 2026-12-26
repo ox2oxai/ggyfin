@@ -5,10 +5,11 @@ import {
   escapePostgrestLike,
   requireStaffSession,
   signStaffToken,
+  verifyPasswordResetToken,
   consumePasswordResetToken
 } from '../../../../lib/server-auth';
 import bcrypt from 'bcryptjs';
-import { extractClientIp } from '../../../../lib/api-utils';
+import { checkRateLimit, extractClientIp } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,9 +21,18 @@ const NO_CACHE_HEADERS = {
 
 export async function POST(request: Request) {
   try {
+    const clientIp = extractClientIp(request);
+    const rate = checkRateLimit(`reset-pwd:${clientIp}`, 10, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { success: false, message: 'Too many password reset attempts. Please wait a minute and retry.' },
+        { status: 429, headers: NO_CACHE_HEADERS }
+      );
+    }
+
     const body = await request.json();
     const resetToken = typeof body.resetToken === 'string' ? body.resetToken.trim() : '';
-    const resetSession = resetToken ? consumePasswordResetToken(resetToken) : null;
+    const resetSession = resetToken ? verifyPasswordResetToken(resetToken) : null;
     const auth = resetSession ? { session: resetSession, errorResponse: undefined } : requireStaffSession(request);
     if (auth.errorResponse) return auth.errorResponse;
     const activeSession = auth.session;
@@ -131,6 +141,14 @@ export async function POST(request: Request) {
           { status: 400, headers: NO_CACHE_HEADERS }
         );
       }
+    }
+
+    // Consume single-use reset token only after all validations pass
+    if (resetToken && !consumePasswordResetToken(resetToken)) {
+      return NextResponse.json(
+        { success: false, message: 'Password reset token has already been used or expired.' },
+        { status: 401, headers: NO_CACHE_HEADERS }
+      );
     }
 
     // Cryptographically hash new password

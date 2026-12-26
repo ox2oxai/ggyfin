@@ -3,6 +3,7 @@ import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { getIstToday, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { postBalancedGlBatch } from '../../../lib/gl-poster';
 import {
   IssueChequeSchema,
   computeChequeExpiryDate,
@@ -17,21 +18,6 @@ const NO_CACHE = {
   'Cache-Control': 'no-store, no-cache, must-revalidate',
   Pragma: 'no-cache'
 };
-
-async function resolveUserUuid(supabase: any, staffOrId?: string | null): Promise<string | null> {
-  const clean = String(staffOrId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!clean) return null;
-  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean)) {
-    return clean;
-  }
-  const { data } = await supabase
-    .from('users')
-    .select('id')
-    .or(`staff_number.eq.${clean},username.ilike.${clean}`)
-    .limit(1)
-    .maybeSingle();
-  return data?.id || null;
-}
 
 export async function GET(request: Request) {
   try {
@@ -135,8 +121,16 @@ export async function POST(request: Request) {
         .single();
 
       if (error) {
-        return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to register cheque book') }, { status: error.code === '23505' ? 409 : 500 });
       }
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'CHEQUE_REGISTER',
+        action: 'CHEQUE_BOOK_CREATED',
+        entityType: 'CHEQUE_BOOK',
+        entityId: data.id,
+        payloadAfter: { bankName, startLeafNo, endLeafNo, branchCode },
+        details: `Cheque book registered (${bankName}, leaves ${startLeafNo}-${endLeafNo})`
+      });
       return NextResponse.json({ success: true, chequeBook: data, message: 'Cheque book registered.' });
     }
 
@@ -219,17 +213,16 @@ export async function POST(request: Request) {
         .single();
 
       if (error) {
-        return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to issue cheque') }, { status: error.code === '23505' ? 409 : 500 });
       }
 
-      await supabase.from('audit_logs').insert({
-        user_id: makerUuid,
+      await writeServerAuditLog(supabase, auth.session, request, {
         category: 'CHEQUE_REGISTER',
         action: 'CHEQUE_ISSUED',
-        entity_type: 'ISSUED_CHEQUE',
-        entity_id: p.chequeNumber,
-        ip_address: "127.0.0.1",
-        payload_after: { chequeNumber: p.chequeNumber, payeeName: p.payeeName, amount: p.amount, purpose: p.purpose }
+        entityType: 'ISSUED_CHEQUE',
+        entityId: p.chequeNumber,
+        payloadAfter: { chequeNumber: p.chequeNumber, payeeName: p.payeeName, amount: p.amount, purpose: p.purpose },
+        details: `Cheque #${p.chequeNumber} issued to ${p.payeeName} for ₹${p.amount.toLocaleString('en-IN')}`
       });
 
       return NextResponse.json({
@@ -268,9 +261,9 @@ export async function POST(request: Request) {
         );
       }
 
-      if ((action === 'AUTHORIZE_CHEQUE' || action === 'MARK_CLEARED') && existing.maker_user_id === checkerUuid) {
+      if (existing.maker_user_id === checkerUuid) {
         return NextResponse.json(
-          { success: false, message: 'RBI Four-Eyes Violation: Maker cannot authorize or clear their own issued cheque.' },
+          { success: false, message: 'RBI Four-Eyes Violation: Maker cannot authorize, clear, stop, or cancel their own issued cheque.' },
           { status: 403 }
         );
       }
@@ -280,12 +273,15 @@ export async function POST(request: Request) {
         if (existing.authorized_by_user_id) return NextResponse.json({ success: false, message: 'Cheque is already authorized.' }, { status: 409 });
         updates.authorized_by_user_id = checkerUuid;
       } else if (action === 'MARK_CLEARED') {
+        if (!existing.authorized_by_user_id) {
+          return NextResponse.json(
+            { success: false, message: 'RBI Four-Eyes Violation: Cheque must be authorized by a Checker before marking CLEARED.' },
+            { status: 409 }
+          );
+        }
         updates.status = 'CLEARED';
         updates.cleared_date = body.clearedDate || getIstToday();
         updates.bank_clearing_ref = body.bankClearingRef || `CTS-${Date.now()}`;
-        if (!existing.authorized_by_user_id) {
-          updates.authorized_by_user_id = checkerUuid;
-        }
       } else if (action === 'STOP_PAYMENT') {
         updates.status = 'STOP_PAYMENT';
         updates.notes = body.reason || 'Stop payment requested';
@@ -309,7 +305,7 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (updErr) {
-        return NextResponse.json({ success: false, message: updErr.message }, { status: 500 });
+        return NextResponse.json({ success: false, message: sanitizeDbError(updErr, 'Failed to update cheque status') }, { status: 500 });
       }
       if (!updated) {
         return NextResponse.json(
@@ -318,15 +314,27 @@ export async function POST(request: Request) {
         );
       }
 
-      await supabase.from('audit_logs').insert({
-        user_id: checkerUuid,
+      if (action === 'MARK_CLEARED' && !String(existing.cheque_number || '').startsWith('TEST_')) {
+        await postBalancedGlBatch(supabase, {
+          sourceModule: 'CHEQUE_CLEARING',
+          sourceEntityId: existing.account_id || existing.cheque_number,
+          narration: `Cheque #${existing.cheque_number} cleared (${updates.bank_clearing_ref})`,
+          postedByUserId: checkerUuid,
+          legs: [
+            { glCode: '1101', entryType: 'DEBIT', amount: Number(existing.amount), narration: `Cheque #${existing.cheque_number} to ${existing.payee_name}` },
+            { glCode: '1002', entryType: 'CREDIT', amount: Number(existing.amount), narration: `Bank clearing ${updates.bank_clearing_ref}` }
+          ]
+        });
+      }
+
+      await writeServerAuditLog(supabase, auth.session, request, {
         category: 'CHEQUE_REGISTER',
         action,
-        entity_type: 'ISSUED_CHEQUE',
-        entity_id: existing.cheque_number,
-        ip_address: "127.0.0.1",
-        payload_before: { status: existing.status },
-        payload_after: updates
+        entityType: 'ISSUED_CHEQUE',
+        entityId: existing.cheque_number,
+        payloadBefore: { status: existing.status },
+        payloadAfter: updates,
+        details: `Cheque #${existing.cheque_number} updated (${action})`
       });
 
       return NextResponse.json({ success: true, cheque: updated, message: `Cheque #${existing.cheque_number} updated (${action}).` });

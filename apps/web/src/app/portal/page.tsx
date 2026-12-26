@@ -68,6 +68,8 @@ interface BorrowerTransaction {
 export default function BorrowerPortalPage() {
   const { lang } = useLanguage();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [isTogglingMandate, setIsTogglingMandate] = useState(false);
   const [customerId, setCustomerId] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -205,7 +207,9 @@ export default function BorrowerPortalPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoggingIn) return;
     setLoginError('');
+    setIsLoggingIn(true);
 
     try {
       const res = await fetch('/api/portal/auth', {
@@ -245,6 +249,8 @@ export default function BorrowerPortalPage() {
       }
     } catch {
       setLoginError('Unable to connect to verification server. Please verify your network and retry.');
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
@@ -432,6 +438,8 @@ export default function BorrowerPortalPage() {
   };
 
   const handleToggleMandate = async (mandate: any) => {
+    if (isTogglingMandate) return;
+    setIsTogglingMandate(true);
     try {
       const nextStatus = mandate.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
       const res = await fetch('/api/mandates', {
@@ -450,7 +458,24 @@ export default function BorrowerPortalPage() {
       }
     } catch (err) {
       console.error('Failed to toggle mandate:', err);
+    } finally {
+      setIsTogglingMandate(false);
     }
+  };
+
+  const handlePortalSignOut = () => {
+    setIsLoggedIn(false);
+    setBorrowerData(null);
+    setSelectedAcc(null);
+    setMandates([]);
+    setCustomerId('');
+    setPassword('');
+    setLoginError('');
+    setRepayUtr('');
+    setRepaySuccessMsg('');
+    setShowQrModal(false);
+    setShowNocModal(false);
+    setShowMandateModal(false);
   };
 
   return (
@@ -472,7 +497,7 @@ export default function BorrowerPortalPage() {
 
           {isLoggedIn ? (
             <button
-              onClick={() => setIsLoggedIn(false)}
+              onClick={handlePortalSignOut}
               className="inline-flex items-center gap-1.5 text-xs bg-forest-800 hover:bg-forest-700 text-sandstone-200 py-1.5 px-3 rounded-lg border border-forest-700 transition-all"
             >
               <LogOut className="w-3.5 h-3.5 text-terracotta-400" />

@@ -65,28 +65,34 @@ export default function AnalyticsPage() {
 
 
   useEffect(() => {
+    const ctrl = new AbortController();
     const fetchAnalytics = async () => {
       try {
-        const res = await fetch('/api/analytics/summary');
+        const res = await fetch('/api/analytics/summary', { signal: ctrl.signal });
         const data = await res.json();
+        if (ctrl.signal.aborted) return;
         if (res.ok && data.success && data.summary) {
           setSummary(data.summary);
           if (Array.isArray(data.buckets)) setBuckets(data.buckets);
         } else {
           setSummaryError(data.message || 'Unable to load live analytics summary.');
         }
-      } catch (err) {
-        console.error('Failed to load live analytics:', err);
-        setSummaryError('Network error loading live analytics.');
+      } catch (err: any) {
+        if (err?.name !== 'AbortError') {
+          console.error('Failed to load live analytics:', err);
+          setSummaryError('Network error loading live analytics.');
+        }
       } finally {
-        setLoadingSummary(false);
+        if (!ctrl.signal.aborted) setLoadingSummary(false);
       }
     };
     fetchAnalytics();
+    return () => ctrl.abort();
   }, []);
 
 
   const handleDownloadReport = async (exportType: string, filename: string) => {
+    if (downloadingType) return;
     setExportError(null);
     setDownloadSuccess(null);
     try {

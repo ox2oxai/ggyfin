@@ -118,7 +118,10 @@ export default function AccountsPage() {
     const timer = setTimeout(() => {
       fetchAccounts(page);
     }, delay);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      abortRef.current?.abort();
+    };
   }, [page, statusFilter, searchTerm]);
 
   // Modal states
@@ -136,11 +139,14 @@ export default function AccountsPage() {
   const [productPerms, setProductPerms] = useState({ enableFixedDeposits: false, enableRecurringDeposits: false });
 
   React.useEffect(() => {
+    let ctrl: AbortController | null = null;
     const loadPerms = () => {
-      fetch('/api/config', { cache: 'no-store' })
+      ctrl?.abort();
+      ctrl = new AbortController();
+      fetch('/api/config', { cache: 'no-store', signal: ctrl.signal })
         .then((r) => r.json())
         .then((d) => {
-          if (d.success && d.config) {
+          if (!ctrl?.signal.aborted && d.success && d.config) {
             setProductPerms({
               enableFixedDeposits: d.config.enableFixedDeposits === true,
               enableRecurringDeposits: d.config.enableRecurringDeposits === true
@@ -151,7 +157,10 @@ export default function AccountsPage() {
     };
     loadPerms();
     window.addEventListener('nbfc_config_updated', loadPerms);
-    return () => window.removeEventListener('nbfc_config_updated', loadPerms);
+    return () => {
+      ctrl?.abort();
+      window.removeEventListener('nbfc_config_updated', loadPerms);
+    };
   }, []);
   const [suspensionReason, setSuspensionReason] = useState('');
   const [closeError, setCloseError] = useState('');
@@ -1023,10 +1032,11 @@ export default function AccountsPage() {
               </button>
               <button
                 type="button"
+                disabled={isUpdatingStatus}
                 onClick={handleSuspendConfirm}
-                className="px-5 py-2 text-xs bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-xs"
+                className="px-5 py-2 text-xs bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-xs disabled:opacity-50"
               >
-                {t.confirmSuspend}
+                {isUpdatingStatus ? 'Suspending...' : t.confirmSuspend}
               </button>
             </div>
           </div>
@@ -1076,10 +1086,11 @@ export default function AccountsPage() {
               {selectedAccount.balance === 0 && (
                 <button
                   type="button"
+                  disabled={isUpdatingStatus}
                   onClick={handleConfirmClose}
-                  className="px-5 py-2 text-xs bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl shadow-xs"
+                  className="px-5 py-2 text-xs bg-forest-800 hover:bg-forest-900 text-white font-bold rounded-xl shadow-xs disabled:opacity-50"
                 >
-                  Confirm Closure & Generate NOC
+                  {isUpdatingStatus ? 'Closing...' : 'Confirm Closure & Generate NOC'}
                 </button>
               )}
             </div>

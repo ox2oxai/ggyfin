@@ -4,6 +4,7 @@ import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 import { getProductPermissions, checkProductPermission } from '../../../lib/product-permissions';
+import { postBalancedGlBatch } from '../../../lib/gl-poster';
 import {
   CreateFixedDepositSchema,
   CreateRecurringDepositSchema,
@@ -21,77 +22,6 @@ const NO_CACHE = {
   Pragma: 'no-cache'
 };
 
-const DROP_DEPOSIT_UNIQUE_SQL = `
-DO $$
-DECLARE r record;
-BEGIN
-  FOR r IN
-    SELECT c.conname, t.relname
-    FROM pg_constraint c
-    JOIN pg_class t ON t.oid = c.conrelid
-    JOIN pg_namespace n ON n.oid = t.relnamespace
-    WHERE n.nspname = 'public'
-      AND t.relname IN ('fixed_deposits', 'recurring_deposits')
-      AND c.contype = 'u'
-      AND array_length(c.conkey, 1) = 1
-      AND EXISTS (
-        SELECT 1 FROM pg_attribute a
-        WHERE a.attrelid = t.oid AND a.attnum = c.conkey[1] AND a.attname = 'account_id'
-      )
-  LOOP
-    EXECUTE format('ALTER TABLE public.%I DROP CONSTRAINT IF EXISTS %I', r.relname, r.conname);
-  END LOOP;
-  IF to_regclass('public.db_audit_events') IS NOT NULL AND pg_get_serial_sequence('public.db_audit_events', 'id') IS NOT NULL THEN
-    PERFORM setval(
-      pg_get_serial_sequence('public.db_audit_events', 'id'),
-      GREATEST(COALESCE((SELECT MAX(id) FROM public.db_audit_events), 1), 1),
-      true
-    );
-  END IF;
-END $$;
-`;
-
-/** Drops legacy account_id UNIQUE constraints on deposit tables at runtime if DATABASE_URL is available. */
-async function tryDropDepositAccountUnique(): Promise<boolean> {
-  const conn =
-    process.env.GGYF_DATABASE_URL ||
-    process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL ||
-    process.env.SUPABASE_DB_URL ||
-    '';
-  if (!conn.trim()) return false;
-  try {
-    const pgMod = await import('pg');
-    const Pool = (pgMod as any).default?.Pool || pgMod.Pool;
-    const isLocal = conn.includes('localhost') || conn.includes('127.0.0.1');
-    let cleanConnStr = conn;
-    if (!isLocal) {
-      try {
-        const parsedUrl = new URL(conn);
-        parsedUrl.searchParams.delete('sslmode');
-        cleanConnStr = parsedUrl.toString();
-      } catch {
-        // Keep original connection string if not a standard URL
-      }
-    }
-    const pool = new Pool({
-      connectionString: cleanConnStr,
-      ssl: isLocal ? false : { rejectUnauthorized: false },
-      max: 1,
-      connectionTimeoutMillis: 10000
-    });
-    try {
-      await pool.query(DROP_DEPOSIT_UNIQUE_SQL);
-      return true;
-    } finally {
-      await pool.end();
-    }
-  } catch (err) {
-    console.warn('[API /api/deposits] Runtime constraint self-heal skipped:', err);
-    return false;
-  }
-}
-
 function addMonthsIso(startIso: string, months: number): string {
   const dt = new Date(`${startIso}T00:00:00Z`);
   dt.setUTCMonth(dt.getUTCMonth() + months);
@@ -108,11 +38,13 @@ export async function GET(request: Request) {
       supabase
         .from('fixed_deposits')
         .select('*', { count: 'exact' })
+        .not('fd_receipt_number', 'like', 'TEST_%')
         .order('deposit_date', { ascending: false })
         .range(from, to),
       supabase
         .from('recurring_deposits')
         .select('*', { count: 'exact' })
+        .not('rd_account_number', 'like', 'TEST_%')
         .order('opening_date', { ascending: false })
         .range(from, to)
     ]);
@@ -229,17 +161,11 @@ export async function POST(request: Request) {
         form_15g_15h_submitted: p.form15g15hSubmitted
       };
 
-      let { data, error } = await supabase
+      const { data, error } = await supabase
         .from('fixed_deposits')
         .insert(fdPayload)
         .select()
         .single();
-
-      if (error?.code === '23505' && (await tryDropDepositAccountUnique())) {
-        const retry = await supabase.from('fixed_deposits').insert(fdPayload).select().single();
-        data = retry.data;
-        error = retry.error;
-      }
 
       if (error) {
         if (error.code === '23505') {
@@ -249,6 +175,23 @@ export async function POST(request: Request) {
           );
         }
         return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Deposit operation failed') }, { status: 500 });
+      }
+
+      if (!String(fdReceiptNumber).startsWith('TEST_')) {
+        const glRes = await postBalancedGlBatch(supabase, {
+          sourceModule: 'FD_CREATION',
+          sourceEntityId: targetAcc.account_number,
+          narration: `Fixed Deposit ${fdReceiptNumber} opened`,
+          postedByUserId: auth.session.userId,
+          legs: [
+            { glCode: '1002', entryType: 'DEBIT', amount: Number(p.principalAmount), narration: `FD principal received ${fdReceiptNumber}` },
+            { glCode: '2001', entryType: 'CREDIT', amount: Number(p.principalAmount), narration: `FD liability ${fdReceiptNumber}` }
+          ]
+        });
+        if (!glRes.ok) {
+          await supabase.from('fixed_deposits').delete().eq('id', data.id);
+          return NextResponse.json({ success: false, message: `GL batch posting failed (${glRes.error}); FD creation rolled back.` }, { status: 500 });
+        }
       }
 
       await writeServerAuditLog(supabase, auth.session, request, {
@@ -266,7 +209,7 @@ export async function POST(request: Request) {
     if (action === 'RECORD_FD_PAYOUT' || action === 'CLOSE_FD') {
       const fdId = String(body.fdId || '');
       const payoutAmount = Number(body.amount ?? 0);
-      if (!fdId || !Number.isFinite(payoutAmount) || payoutAmount <= 0) {
+      if (!fdId || !Number.isFinite(payoutAmount) || payoutAmount < 0 || (action === 'RECORD_FD_PAYOUT' && payoutAmount <= 0)) {
         return NextResponse.json({ success: false, message: 'Valid FD ID and payout amount required' }, { status: 400 });
       }
 
@@ -291,6 +234,12 @@ export async function POST(request: Request) {
       if (payoutAmount > currentBalance + 0.01) {
         return NextResponse.json(
           { success: false, message: `Payout ₹${payoutAmount} exceeds remaining FD balance ₹${currentBalance}.` },
+          { status: 400 }
+        );
+      }
+      if (action === 'CLOSE_FD' && currentBalance > 0.01 && payoutAmount < currentBalance - 0.01) {
+        return NextResponse.json(
+          { success: false, message: `Full balance ₹${currentBalance} must be settled to close FD (or use RECORD_FD_PAYOUT for partial payout).` },
           { status: 400 }
         );
       }
@@ -377,17 +326,11 @@ export async function POST(request: Request) {
         maturity_value: maturityValue
       };
 
-      let { data, error } = await supabase
+      const { data, error } = await supabase
         .from('recurring_deposits')
         .insert(rdPayload)
         .select()
         .single();
-
-      if (error?.code === '23505' && (await tryDropDepositAccountUnique())) {
-        const retry = await supabase.from('recurring_deposits').insert(rdPayload).select().single();
-        data = retry.data;
-        error = retry.error;
-      }
 
       if (error) {
         if (error.code === '23505') {

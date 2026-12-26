@@ -60,17 +60,24 @@ export default function StaffMailboxPage() {
   const [mailPage, setMailPage] = useState(1);
   const [mailPagination, setMailPagination] = useState<PaginationMeta | null>(null);
 
+  const mailAbortRef = React.useRef<AbortController | null>(null);
+
   const fetchMessages = async (targetPage = mailPage) => {
+    mailAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    mailAbortRef.current = ctrl;
     try {
-      const res = await fetch(`/api/mailbox?page=${targetPage}&pageSize=15`);
+      const res = await fetch(`/api/mailbox?page=${targetPage}&pageSize=15`, { signal: ctrl.signal });
       const data = await res.json();
+      if (ctrl.signal.aborted) return;
       if (data.success && Array.isArray(data.messages) && data.messages.length > 0) {
         setMessages(data.messages);
         setMailPagination(data.pagination || null);
         setSelectedMessage((prev) => (data.messages.some((m: StaffMessage) => m.id === prev?.id) ? prev : data.messages[0]));
         return;
       }
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
       console.error('Failed to fetch mailbox messages:', err);
     }
 
@@ -106,6 +113,7 @@ export default function StaffMailboxPage() {
     setStaffDirectory(dir);
 
     fetchMessages();
+    return () => mailAbortRef.current?.abort();
   }, []);
 
   const currentUsername = session?.username || 'Staff User';
@@ -126,6 +134,11 @@ export default function StaffMailboxPage() {
     if (selectedMessage && selectedMessage.id === msgId) {
       setSelectedMessage({ ...selectedMessage, isRead: true });
     }
+    fetch('/api/mailbox', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'MARK_READ', messageId: msgId })
+    }).catch(() => {});
   };
 
   const filteredMessages = messages.filter((msg) => {

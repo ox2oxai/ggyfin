@@ -1,17 +1,30 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { getBorrowerNotificationHistory } from '../../../../lib/notifications';
+import { checkRateLimit, extractClientIp } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
+    const clientIp = extractClientIp(request);
+    const rate = checkRateLimit(`portal-login:${clientIp}`, 15, 60_000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { success: false, message: 'Too many portal login attempts. Please wait a minute and retry.' },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     const rawIdentifier = String(body.identifier || '').trim();
     const rawPassword = String(body.password || '').trim();
 
-    if (!rawIdentifier) {
-      return NextResponse.json({ success: false, message: 'Please provide Customer ID (CIF), Account Number, or registered mobile.' }, { status: 400 });
+    if (!rawIdentifier || !rawPassword) {
+      return NextResponse.json(
+        { success: false, message: 'Please provide your Customer ID (CIF) / Account Number and Password / MPIN.' },
+        { status: 400 }
+      );
     }
 
     // Input Sanitization: Block SQL/Wildcard/Script injection characters
@@ -130,23 +143,37 @@ export async function POST(request: Request) {
       }, { status: 404 });
     }
 
-    // Password / MPIN Authentication Verification
-    if (rawPassword) {
-      const custPhone = String(customer.phone || '');
-      const last4Phone = custPhone.slice(-4);
-      const isValidPassword =
-        rawPassword === '1234' ||
-        rawPassword === 'ggy2026' ||
-        (last4Phone && rawPassword === last4Phone) ||
-        (custPhone && rawPassword === custPhone);
+    // Password / MPIN Authentication Verification (Mandatory)
+    const custPhone = String(customer.phone || '').replace(/\D/g, '');
+    const last4Phone = custPhone.slice(-4);
+    const isValidPassword = Boolean(
+      (last4Phone && rawPassword === last4Phone) ||
+      (custPhone && rawPassword === custPhone)
+    );
 
-      if (!isValidPassword) {
-        return NextResponse.json({
-          success: false,
-          message: 'Invalid Password or MPIN. For initial login, enter your 4-digit MPIN (default: last 4 digits of your registered mobile number).'
-        }, { status: 401 });
-      }
+    if (!isValidPassword) {
+      await supabase.from('audit_logs').insert({
+        action: 'PORTAL_LOGIN_FAILED',
+        entity_type: 'CUSTOMER',
+        entity_id: String(customer.cif_number || cleanIdentifier),
+        category: 'AUTH_SECURITY',
+        ip_address: clientIp,
+        payload_after: { identifier: cleanIdentifier }
+      });
+      return NextResponse.json({
+        success: false,
+        message: 'Invalid Password or MPIN. Enter your 4-digit MPIN (last 4 digits of your registered mobile number).'
+      }, { status: 401 });
     }
+
+    await supabase.from('audit_logs').insert({
+      action: 'PORTAL_LOGIN_SUCCESS',
+      entity_type: 'CUSTOMER',
+      entity_id: String(customer.cif_number || cleanIdentifier),
+      category: 'AUTH_SECURITY',
+      ip_address: clientIp,
+      payload_after: { cifNumber: customer.cif_number }
+    });
 
     const customerAccounts = customer.accounts || [];
     const activeAccount = customerAccounts.find((a: any) => a.status === 'ACTIVE') || customerAccounts[0] || null;

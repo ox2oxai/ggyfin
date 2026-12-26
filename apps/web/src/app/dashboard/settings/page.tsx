@@ -62,12 +62,14 @@ export default function CBSSettingsPage() {
   });
 
   useEffect(() => {
+    let mounted = true;
     const loadDynamicMasters = async () => {
       try {
         const [dynBranches, dynSchemes] = await Promise.all([
           getBranchesAsync(),
           getCreditSchemesAsync()
         ]);
+        if (!mounted) return;
         if (dynBranches && dynBranches.length > 0) {
           setBranches(dynBranches.map((b) => ({
             solId: b.solId || b.branchCode,
@@ -86,6 +88,9 @@ export default function CBSSettingsPage() {
       }
     };
     loadDynamicMasters();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   // Computed live values
@@ -98,9 +103,11 @@ export default function CBSSettingsPage() {
   const selectedSchemeObj = schemes.find((s) => s.schemeCode === selectedScheme) || schemes[0];
 
   const handleCopyAcc = () => {
-    navigator.clipboard.writeText(generatedFormattedAcc);
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2500);
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(generatedFormattedAcc).catch(() => {});
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2500);
+    }
   };
 
   return (
@@ -200,9 +207,9 @@ export default function CBSSettingsPage() {
             <div className="bg-forest-900 text-sandstone-100 p-5 rounded-2xl space-y-3">
               <div className="flex justify-between items-center text-xs text-sandstone-300">
                 <span className="uppercase tracking-wider font-bold text-[11px]">Real-Time Core Banking Specimen</span>
-                <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
+                <span className={`inline-flex items-center gap-1 font-bold ${isValidChecksum ? 'text-emerald-400' : 'text-red-400'}`}>
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Mod-11 Verified</span>
+                  <span>{isValidChecksum ? 'Mod-11 Verified' : 'Check Parameters'}</span>
                 </span>
               </div>
 
@@ -312,7 +319,7 @@ export default function CBSSettingsPage() {
               <div className="py-2.5">
                 <p className="font-mono font-bold text-forest-900">CHECK_DIGIT</p>
                 <p className="text-[11px] text-forest-900/85">ISO 7064 Mod-11 Anti-Typo</p>
-                <p className="text-[11px] font-mono text-emerald-700">{generatedFormattedAcc.slice(-1)} (Valid: Yes)</p>
+                <p className={`text-[11px] font-mono ${isValidChecksum ? 'text-emerald-700' : 'text-red-600'}`}>{generatedFormattedAcc.slice(-1)} (Valid: {isValidChecksum ? 'Yes' : 'No'})</p>
               </div>
             </div>
 

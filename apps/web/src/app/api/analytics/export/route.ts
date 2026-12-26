@@ -34,11 +34,7 @@ export async function GET(request: Request) {
     const supabase = getSupabaseAdminClient();
 
     // Query live accounts, customers, KYC docs, and loan details in bounded batches
-    const [
-      { data: accounts, error: accErr },
-      { data: transactions, error: txnErr }
-    ] = await Promise.all([
-      supabase.from('accounts').select(`
+    const { data: accounts, error: accErr } = await supabase.from('accounts').select(`
         id,
         account_number,
         account_type,
@@ -70,15 +66,16 @@ export async function GET(request: Request) {
           disbursed_amount,
           disbursed_at
         )
-      `).order('created_at', { ascending: false }).order('id', { ascending: false }).range(batchFrom, batchTo),
-      supabase.from('transactions').select(`
-        id,
-        account_id,
-        amount,
-        txn_type,
-        created_at
-      `).order('created_at', { ascending: false }).limit(2000)
-    ]);
+      `).not('account_number', 'like', 'TEST_%').order('created_at', { ascending: false }).order('id', { ascending: false }).range(batchFrom, batchTo);
+
+    const batchAccountIds = (accounts || []).map((a: any) => a.id).filter(Boolean);
+    const { data: transactions, error: txnErr } = batchAccountIds.length > 0
+      ? await supabase
+          .from('transactions')
+          .select('id, account_id, amount, txn_type, created_at')
+          .in('account_id', batchAccountIds)
+          .order('created_at', { ascending: false })
+      : { data: [], error: null };
 
     if (accErr) {
       console.error('[API /api/analytics/export] Accounts query failed:', accErr);
@@ -227,26 +224,16 @@ export async function GET(request: Request) {
     }
 
     // Append DPDP Act 2023 compliant audit log
-    try {
-      await supabase.from('audit_logs').insert({
-        category: 'OPERATIONAL_BANKING_EVENT',
-        action: exportType.includes('CIBIL') || exportType.includes('EQUIFAX')
-          ? 'CREDIT_BUREAU_BATCH_EXPORTED'
-          : 'REGULATORY_RETURN_GENERATED',
-        entity_type: 'REGULATORY_EXPORT',
-        entity_id: fileName,
-        user_id: auth.session.userId,
-        payload_after: {
-          actorStaffNumber: auth.session.staffNumber || 'UNASSIGNED',
-          actorUsername: auth.session.username || 'staff',
-          actorRole: auth.session.role,
-          target: fileName,
-          details: 'Exported ' + exportType + ' batch with ' + profiles.length + ' borrower accounts conforming to CICRA / RBI SBR'
-        }
-      });
-    } catch (auditErr) {
-      console.warn('[API /api/analytics/export] Failed to append audit log:', auditErr);
-    }
+    await writeServerAuditLog(supabase, auth.session, request, {
+      category: 'OPERATIONAL_BANKING_EVENT',
+      action: exportType.includes('CIBIL') || exportType.includes('EQUIFAX')
+        ? 'CREDIT_BUREAU_BATCH_EXPORTED'
+        : 'REGULATORY_RETURN_GENERATED',
+      entityType: 'REGULATORY_EXPORT',
+      entityId: fileName,
+      payloadAfter: { exportType, cycleDate, recordCount: profiles.length },
+      details: `Exported ${fileName} (${profiles.length} account(s))`
+    });
 
     return new Response(fileContent, {
       status: 200,

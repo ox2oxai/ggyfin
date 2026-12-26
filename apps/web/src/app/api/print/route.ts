@@ -3,7 +3,7 @@ import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { isTestRecord } from '@nbfc/shared';
 import { escapePostgrestLike } from '../../../lib/server-auth';
-import { writeServerAuditLog } from '../../../lib/api-utils';
+import { writeServerAuditLog, fetchAllRows } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,15 +14,6 @@ const NO_CACHE = {
 
 function sanitizeSearchToken(raw: string): string {
   return escapePostgrestLike(raw.replace(/[,()]/g, ' ').trim());
-}
-
-function extractClientIp(request: Request): string {
-  const xff = request.headers.get('x-forwarded-for');
-  if (xff) {
-    const first = xff.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  return request.headers.get('x-real-ip')?.trim() || '127.0.0.1';
 }
 
 export async function GET(request: Request) {
@@ -161,13 +152,15 @@ export async function GET(request: Request) {
           .select('*')
           .eq('account_id', selectedAccount.id)
           .maybeSingle(),
-        supabase
-          .from('transactions')
-          .select('*')
-          .eq('account_id', selectedAccount.id)
-          .order('created_at', { ascending: true })
-          .order('id', { ascending: true })
-          .limit(500),
+        fetchAllRows((rFrom, rTo) =>
+          supabase
+            .from('transactions')
+            .select('*')
+            .eq('account_id', selectedAccount.id)
+            .order('created_at', { ascending: true })
+            .order('id', { ascending: true })
+            .range(rFrom, rTo)
+        ),
         supabase.from('account_nominees').select('*').eq('account_id', selectedAccount.id).maybeSingle()
       ]);
 
@@ -198,13 +191,15 @@ export async function GET(request: Request) {
           };
         });
       } else if (pigmyAccount) {
-        const { data: pCols } = await supabase
-          .from('pigmy_collections')
-          .select('*')
-          .eq('pigmy_account_id', pigmyAccount.id)
-          .order('collection_date', { ascending: true })
-          .order('created_at', { ascending: true })
-          .limit(500);
+        const { data: pCols } = await fetchAllRows((rFrom, rTo) =>
+          supabase
+            .from('pigmy_collections')
+            .select('*')
+            .eq('pigmy_account_id', pigmyAccount.id)
+            .order('collection_date', { ascending: true })
+            .order('created_at', { ascending: true })
+            .range(rFrom, rTo)
+        );
 
         let running = 0;
         ledgerEntries = (pCols || []).map((c: any, idx: number) => {

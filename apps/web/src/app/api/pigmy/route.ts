@@ -4,6 +4,7 @@ import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 import { ComplianceEvaluator } from '../../../lib/compliance-evaluator';
+import { postBalancedGlBatch } from '../../../lib/gl-poster';
 import {
   CreatePigmyAccountSchema,
   RecordPigmyCollectionSchema,
@@ -298,7 +299,15 @@ export async function POST(request: Request) {
         .select()
         .single();
 
-      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to activate Pigmy account') }, { status: 500 });
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: 'PIGMY_ACCOUNT_CREATED',
+        entityType: 'PIGMY_ACCOUNT',
+        entityId: data.id,
+        payloadAfter: { accountId: p.accountId, expectedDailyAmount: p.expectedDailyAmount, tenureMonths: p.tenureMonths, roiPercent: p.roiPercent },
+        details: `Pigmy account ${data.id} activated (₹${p.expectedDailyAmount}/day, ${p.tenureMonths} months)`
+      });
       return NextResponse.json({ success: true, pigmyAccount: data, message: 'Pigmy account activated.' });
     }
 
@@ -410,6 +419,27 @@ export async function POST(request: Request) {
           { success: false, message: 'High concurrent activity on this account. Please tap Collect again.' },
           { status: 409, headers: NO_CACHE }
         );
+      }
+
+      if (!isTestTarget) {
+        const glRes = await postBalancedGlBatch(supabase, {
+          sourceModule: 'PIGMY_COLLECTION',
+          sourceEntityId: (targetPa as any)?.accounts?.account_number || p.pigmyAccountId,
+          narration: `Pigmy collection ${receiptNumber} (${p.paymentMode})`,
+          postedByUserId: auth.session.userId,
+          legs: [
+            { glCode: p.paymentMode === 'CASH' ? '1001' : '1002', entryType: 'DEBIT', amount: p.amount, narration: `Pigmy ${p.paymentMode} receipt ${receiptNumber}` },
+            { glCode: '2003', entryType: 'CREDIT', amount: p.amount, narration: `Pigmy daily deposit liability ${receiptNumber}` }
+          ]
+        });
+        if (!glRes.ok) {
+          await supabase.from('pigmy_collections').delete().eq('id', col.id);
+          await supabase.from('pigmy_accounts').update({ total_deposited: roundInr(updatedTotal - p.amount).toFixed(2) }).eq('id', p.pigmyAccountId);
+          return NextResponse.json(
+            { success: false, message: `GL batch posting failed (${glRes.error}); Pigmy collection rolled back.` },
+            { status: 500, headers: NO_CACHE }
+          );
+        }
       }
 
       await writeServerAuditLog(supabase, auth.session, request, {

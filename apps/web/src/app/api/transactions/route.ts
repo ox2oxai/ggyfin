@@ -111,11 +111,20 @@ export async function POST(request: Request) {
       }
       const { transactionId, accountNumber } = body;
       if (!transactionId && !accountNumber && !body.receiptNumber) {
-        return NextResponse.json({ success: false, message: 'Missing transactionId or receiptNumber' }, { status: 400, headers: NO_CACHE_HEADERS });
+        return NextResponse.json({ success: false, message: 'Missing transactionId, receiptNumber, or accountNumber' }, { status: 400, headers: NO_CACHE_HEADERS });
       }
       let query = supabase.from('transactions').select('*');
-      if (transactionId) query = query.eq('id', transactionId);
-      else query = query.eq('txn_ref_number', body.receiptNumber);
+      if (transactionId) {
+        query = query.eq('id', transactionId);
+      } else if (body.receiptNumber) {
+        query = query.eq('txn_ref_number', body.receiptNumber);
+      } else {
+        const { data: accMatch } = await supabase.from('accounts').select('id').eq('account_number', String(accountNumber).trim()).maybeSingle();
+        if (!accMatch) {
+          return NextResponse.json({ success: false, message: 'Account not found for cash verification' }, { status: 404, headers: NO_CACHE_HEADERS });
+        }
+        query = query.eq('account_id', accMatch.id).like('notes', '%[PENDING VERIFICATION]%').order('created_at', { ascending: false }).limit(1);
+      }
       const { data: txn, error: tErr } = await query.maybeSingle();
       if (tErr || !txn) {
         return NextResponse.json({ success: false, message: 'Transaction record not found' }, { status: 404, headers: NO_CACHE_HEADERS });
@@ -123,7 +132,31 @@ export async function POST(request: Request) {
       if (!String(txn.notes || '').includes('[PENDING VERIFICATION]')) {
         return NextResponse.json({ success: false, message: 'Cash receipt is already verified and settled.' }, { status: 409, headers: NO_CACHE_HEADERS });
       }
-      const checkerLabel = auth.session.staffNumber || auth.session.username || 'Manager';
+
+      // Four-Eyes Check: prevent collector from self-verifying their own cash receipt
+      const checkerStaff = auth.session.staffNumber || '';
+      const checkerUsername = auth.session.username || '';
+      const { data: stagedAudit } = await supabase
+        .from('audit_logs')
+        .select('user_id, payload_after')
+        .eq('action', 'CASH_RECEIPT_STAGED')
+        .eq('entity_id', txn.txn_ref_number)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const makerUserId = stagedAudit?.user_id || null;
+      const makerStaff = (stagedAudit?.payload_after as any)?.actorStaffNumber || '';
+      const noteText = String(txn.notes || '');
+      const sameActorByStaff = Boolean(checkerStaff && (makerStaff === checkerStaff || noteText.includes(`by ${checkerStaff}`) || noteText.includes(`#${checkerStaff}`)));
+      const sameActorByUser = Boolean(auth.session.userId && makerUserId && auth.session.userId === makerUserId);
+      if (sameActorByStaff || sameActorByUser) {
+        return NextResponse.json(
+          { success: false, message: 'Four-Eyes Violation: The staff member who collected cash cannot self-verify the receipt.' },
+          { status: 403, headers: NO_CACHE_HEADERS }
+        );
+      }
+
+      const checkerLabel = checkerStaff || checkerUsername || 'Manager';
       const updatedNotes = String(txn.notes || '').replace('[PENDING VERIFICATION] ', '').replace('[PENDING VERIFICATION]', '') + ` [VERIFIED by ${checkerLabel}]`;
       const { data: updTxn, error: updTxnErr } = await supabase.from('transactions').update({ notes: updatedNotes }).eq('id', txn.id).like('notes', '%[PENDING VERIFICATION]%').select().maybeSingle();
       if (updTxnErr || !updTxn) {
@@ -170,24 +203,7 @@ export async function POST(request: Request) {
     }
     const txnRef = (utrNumber ? String(utrNumber).trim() : '') || `TXN-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
-    // 1. Idempotency Check: Guard against duplicate webhook retries / double submissions
-    const { data: existingTxn } = await supabase
-      .from('transactions')
-      .select('id, txn_ref_number, amount, balance_after, created_at')
-      .eq('txn_ref_number', txnRef)
-      .maybeSingle();
-
-    if (existingTxn) {
-      return NextResponse.json({
-        success: true,
-        message: `Transaction already processed (Idempotent replay: ${txnRef})`,
-        transaction: existingTxn,
-        duplicate: true,
-        balanceAfter: Number(existingTxn.balance_after)
-      }, { headers: NO_CACHE_HEADERS });
-    }
-
-    // 2. Fetch target account
+    // 1. Fetch target account first so idempotency replay can validate account & amount
     const { data: acc, error: accErr } = await supabase
       .from('accounts')
       .select('id, account_number, current_balance, status, customers(id, cif_number, phone, full_name)')
@@ -197,6 +213,30 @@ export async function POST(request: Request) {
     if (accErr || !acc) {
       return NextResponse.json({ success: false, message: 'Account not found' }, { status: 404, headers: NO_CACHE_HEADERS });
     }
+
+    // 2. Idempotency Check: Guard against duplicate webhook retries / double submissions
+    const { data: existingTxn } = await supabase
+      .from('transactions')
+      .select('id, account_id, txn_ref_number, amount, balance_after, created_at')
+      .eq('txn_ref_number', txnRef)
+      .maybeSingle();
+
+    if (existingTxn) {
+      if (existingTxn.account_id !== acc.id || Math.abs(Number(existingTxn.amount) - payAmt) >= 0.01) {
+        return NextResponse.json(
+          { success: false, message: `Reference ${txnRef} is already used on another account or amount.` },
+          { status: 409, headers: NO_CACHE_HEADERS }
+        );
+      }
+      return NextResponse.json({
+        success: true,
+        message: `Transaction already processed (Idempotent replay: ${txnRef})`,
+        transaction: existingTxn,
+        duplicate: true,
+        balanceAfter: Number(existingTxn.balance_after)
+      }, { headers: NO_CACHE_HEADERS });
+    }
+
     if (acc.status !== 'ACTIVE') {
       return NextResponse.json({ success: false, message: `Account is ${acc.status} and cannot accept repayments.` }, { status: 409, headers: NO_CACHE_HEADERS });
     }
@@ -212,6 +252,9 @@ export async function POST(request: Request) {
         : (await supabase.from('accounts').select('id, current_balance, status').eq('id', acc.id).single()).data;
 
       if (!freshAcc) break;
+      if (freshAcc.status !== 'ACTIVE') {
+        return NextResponse.json({ success: false, message: `Account became ${freshAcc.status} and cannot accept repayments.` }, { status: 409, headers: NO_CACHE_HEADERS });
+      }
       lastFreshAcc = freshAcc;
 
       const freshBal = Number(freshAcc.current_balance);
@@ -262,14 +305,17 @@ export async function POST(request: Request) {
 
     if (txnErr) {
       // Compensating rollback using lastFreshAcc (never stale initial acc)
-      await supabase
+      const { error: rbErr } = await supabase
         .from('accounts')
         .update({ current_balance: lastFreshAcc.current_balance, status: lastFreshAcc.status })
         .eq('id', acc.id)
         .eq('current_balance', String(computedBal));
+      if (rbErr) {
+        console.error('[API /api/transactions] Balance rollback error:', rbErr);
+      }
       if (txnErr.code === '23505') {
-        const { data: replayTxn } = await supabase.from('transactions').select('id, txn_ref_number, amount, balance_after, created_at').eq('txn_ref_number', txnRef).maybeSingle();
-        if (replayTxn) {
+        const { data: replayTxn } = await supabase.from('transactions').select('id, account_id, txn_ref_number, amount, balance_after, created_at').eq('txn_ref_number', txnRef).maybeSingle();
+        if (replayTxn && replayTxn.account_id === acc.id && Math.abs(Number(replayTxn.amount) - payAmt) < 0.01) {
           return NextResponse.json({ success: true, message: `Transaction already processed (Idempotent replay: ${txnRef})`, transaction: replayTxn, duplicate: true, balanceAfter: Number(replayTxn.balance_after) }, { headers: NO_CACHE_HEADERS });
         }
       }
@@ -277,7 +323,7 @@ export async function POST(request: Request) {
     }
 
     // 5b. Post balanced double-entry GL batch (drives vw_ka_ml_form5_debtor_ledger)
-    await postBalancedGlBatch(supabase, {
+    const glRes = await postBalancedGlBatch(supabase, {
       sourceModule: 'REPAYMENT',
       sourceEntityId: acc.account_number,
       narration: `Repayment ${txnRef} (${assignedMode})`,
@@ -287,6 +333,15 @@ export async function POST(request: Request) {
         { glCode: '1101', entryType: 'CREDIT', amount: payAmt, narration: `Principal repayment ${acc.account_number}` }
       ]
     });
+    if (!glRes.ok) {
+      if (txn?.id) await supabase.from('transactions').delete().eq('id', txn.id);
+      await supabase
+        .from('accounts')
+        .update({ current_balance: lastFreshAcc.current_balance, status: lastFreshAcc.status })
+        .eq('id', acc.id)
+        .eq('current_balance', String(computedBal));
+      return NextResponse.json({ success: false, message: `GL batch posting failed (${glRes.error}); repayment rolled back.` }, { status: 500, headers: NO_CACHE_HEADERS });
+    }
 
     // 6. Record in immutable audit log (non-blocking)
     await writeServerAuditLog(supabase, auth.session, request, {

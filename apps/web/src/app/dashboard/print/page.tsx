@@ -37,10 +37,11 @@ export default function PrintCenterPage() {
   const [productPerms, setProductPerms] = useState({ enableFixedDeposits: false, enableRecurringDeposits: false });
 
   useEffect(() => {
-    fetch('/api/config', { cache: 'no-store' })
+    const ctrl = new AbortController();
+    fetch('/api/config', { cache: 'no-store', signal: ctrl.signal })
       .then((r) => r.json())
       .then((d) => {
-        if (d.success && d.config) {
+        if (!ctrl.signal.aborted && d.success && d.config) {
           setProductPerms({
             enableFixedDeposits: d.config.enableFixedDeposits === true,
             enableRecurringDeposits: d.config.enableRecurringDeposits === true
@@ -48,6 +49,7 @@ export default function PrintCenterPage() {
         }
       })
       .catch(() => {});
+    return () => ctrl.abort();
   }, []);
   const [pigmyAccount, setPigmyAccount] = useState<any>(null);
   const [nominee, setNominee] = useState<any>(null);
@@ -93,8 +95,8 @@ export default function PrintCenterPage() {
       setBranch(data.branch);
       setMatches(data.matches || []);
       setSelectedAccount(data.selectedAccount || null);
-      setFixedDeposits(productPerms.enableFixedDeposits ? (data.fixedDeposits || []) : []);
-      setRecurringDeposits(productPerms.enableRecurringDeposits ? (data.recurringDeposits || []) : []);
+      setFixedDeposits(data.fixedDeposits || []);
+      setRecurringDeposits(data.recurringDeposits || []);
       setPigmyAccount(data.pigmyAccount || null);
       setNominee(data.nominee || null);
 
@@ -103,7 +105,7 @@ export default function PrintCenterPage() {
       setFromLine(1);
       setToLine(Math.max(entries.length, 25));
 
-      // Auto-select first deposit instrument
+      // Auto-select first permitted deposit instrument
       if (productPerms.enableFixedDeposits && (data.fixedDeposits || []).length > 0) {
         setSelectedInstrumentKey(`FD:${data.fixedDeposits[0].id}`);
       } else if (productPerms.enableRecurringDeposits && (data.recurringDeposits || []).length > 0) {
@@ -155,7 +157,8 @@ export default function PrintCenterPage() {
       nomineeRelation?: string;
     }> = [];
 
-    for (const fd of fixedDeposits) {
+    if (productPerms.enableFixedDeposits) {
+      for (const fd of fixedDeposits) {
       opts.push({
         key: `FD:${fd.id}`,
         label: `FD ${fd.fd_receipt_number} — ₹${Number(fd.principal_amount || 0).toLocaleString('en-IN')}`,
@@ -173,7 +176,9 @@ export default function PrintCenterPage() {
       });
     }
 
-    for (const rd of recurringDeposits) {
+    }
+    if (productPerms.enableRecurringDeposits) {
+      for (const rd of recurringDeposits) {
       opts.push({
         key: `RD:${rd.id}`,
         label: `RD ${rd.rd_certificate_number} — ₹${Number(rd.monthly_installment || 0).toLocaleString('en-IN')}/mo`,
@@ -191,6 +196,7 @@ export default function PrintCenterPage() {
       });
     }
 
+    }
     if (pigmyAccount) {
       opts.push({
         key: `PIGMY:${pigmyAccount.id}`,

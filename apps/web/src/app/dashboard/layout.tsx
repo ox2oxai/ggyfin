@@ -314,12 +314,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     enableFixedDeposits: false,
     enableRecurringDeposits: false
   });
+  const [productPermsLoaded, setProductPermsLoaded] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   useEffect(() => {
+    let mounted = true;
+    let ctrl: AbortController | null = null;
     const loadPerms = () => {
-      fetch('/api/config', { cache: 'no-store' })
+      ctrl?.abort();
+      ctrl = new AbortController();
+      fetch('/api/config', { cache: 'no-store', signal: ctrl.signal })
         .then((r) => r.json())
         .then((d) => {
+          if (!mounted) return;
           if (d.success && d.config) {
             setProductPerms({
               enableSavingsAccounts: d.config.enableSavingsAccounts === true,
@@ -327,12 +334,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               enableRecurringDeposits: d.config.enableRecurringDeposits === true
             });
           }
+          setProductPermsLoaded(true);
         })
-        .catch(() => {});
+        .catch(() => {
+          if (mounted) setProductPermsLoaded(true);
+        });
     };
     loadPerms();
     window.addEventListener('nbfc_config_updated', loadPerms);
-    return () => window.removeEventListener('nbfc_config_updated', loadPerms);
+    return () => {
+      mounted = false;
+      ctrl?.abort();
+      window.removeEventListener('nbfc_config_updated', loadPerms);
+    };
   }, []);
 
   useEffect(() => {
@@ -527,6 +541,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const handleSaveProfileDetails = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingProfile) return;
     setProfileError('');
     setProfileSuccess('');
 
@@ -548,6 +563,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
 
     if (!session) return;
+    setIsSavingProfile(true);
 
     try {
       const rawDir = localStorage.getItem('nbfc_staff_directory');
@@ -555,29 +571,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       // Determine full name
       const finalFullName = canEditName && editFullName.trim() ? editFullName.trim() : (session.fullName || 'System Administrator');
-
-      // Update directory
-      const updatedDir = dir.map((u: any) => {
-        if (u.username === session.username || u.id === session.userId) {
-          return {
-            ...u,
-            fullName: finalFullName,
-            email: editEmail.trim(),
-            phone: editPhone.trim()
-          };
-        }
-        return u;
-      });
-
-      // Update session immediately in state and storage
-      const updatedSession = {
-        ...session,
-        fullName: finalFullName,
-        email: editEmail.trim(),
-        phone: editPhone.trim()
-      };
-      localStorage.setItem('nbfc_staff_session', JSON.stringify(updatedSession));
-      setSession(updatedSession);
 
       const profRes = await fetch('/api/auth/profile', {
         method: 'POST',
@@ -593,6 +586,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         setProfileError(profData.message || 'Failed to persist profile changes to server.');
         return;
       }
+
+      // Persist directory, session, and state only after server confirmation
+      const updatedDir = dir.map((u: any) => {
+        if (u.username === session.username || u.id === session.userId) {
+          return {
+            ...u,
+            fullName: finalFullName,
+            email: editEmail.trim(),
+            phone: editPhone.trim()
+          };
+        }
+        return u;
+      });
+      localStorage.setItem('nbfc_staff_directory', JSON.stringify(updatedDir));
+
+      const updatedSession = {
+        ...session,
+        fullName: finalFullName,
+        email: editEmail.trim(),
+        phone: editPhone.trim()
+      };
+      localStorage.setItem('nbfc_staff_session', JSON.stringify(updatedSession));
+      setSession(updatedSession);
 
       // Append immutable audit log
       const rawAudit = localStorage.getItem('nbfc_audit_trail');
@@ -623,11 +639,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       }, 1200);
     } catch {
       setProfileError('Failed to save profile updates.');
+    } finally {
+      setIsSavingProfile(false);
     }
   };
 
   const handleSavePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingProfile) return;
     setProfileError('');
     setProfileSuccess('');
 
@@ -712,7 +731,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const currentTabConfig = ALL_TABS.find((tab) => pathname === tab.href || (tab.href !== '/dashboard' && pathname.startsWith(tab.href)));
   const isAuthorized =
     (!currentTabConfig || currentTabConfig.roles.includes(userRole)) &&
-    (!pathname.startsWith('/dashboard/deposits') || depositsModuleEnabled);
+    (!pathname.startsWith('/dashboard/deposits') || !productPermsLoaded || depositsModuleEnabled);
 
   const getDefaultRouteForRole = (role: UserRole) => {
     if (role === UserRole.SUPER_ADMIN_IT) {

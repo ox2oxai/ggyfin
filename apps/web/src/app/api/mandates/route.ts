@@ -1,8 +1,10 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { fetchAllRows, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { postBalancedGlBatch } from '../../../lib/gl-poster';
 import { NotificationEventType } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 
@@ -175,7 +177,21 @@ export async function POST(request: Request) {
       const cleanBank = (bankName ? String(bankName).trim() : '') || 'State Bank of India';
       const ceiling = Math.max(5000, Number(maxCeiling || 25000));
 
-      const serialSeed = Math.floor(1000 + Math.random() * 9000);
+      const { data: existingMandateLogs } = await supabase
+        .from('audit_logs')
+        .select('payload_after')
+        .eq('entity_type', 'NACH_MANDATE')
+        .eq('payload_after->>accountNumber', acc.account_number)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      if (existingMandateLogs?.[0]?.payload_after?.status === 'ACTIVE') {
+        return NextResponse.json(
+          { success: false, message: `An active e-NACH mandate (${existingMandateLogs[0].payload_after.umrn}) already exists for ${acc.account_number}.` },
+          { status: 409, headers: NO_CACHE_HEADERS }
+        );
+      }
+
+      const serialSeed = crypto.randomInt(1000, 9999);
       const umrn = body.umrn || generateUmrn('2020', serialSeed);
       const registeredAt = new Date().toISOString();
 
@@ -193,24 +209,24 @@ export async function POST(request: Request) {
         details: `NPCI e-NACH auto-debit mandate registered for ${acc.account_number} with ${cleanBank} (${cleanIfsc})`
       };
 
-      const { data: auditLog, error: auditErr } = await supabase.from('audit_logs').insert({
-        action: 'NACH_MANDATE_REGISTERED',
-        entity_type: 'NACH_MANDATE',
-        entity_id: umrn,
+      const auditRes = await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
-        payload_after: mandatePayload,
-        ip_address: '127.0.0.1'
-      }).select().single();
+        action: 'NACH_MANDATE_REGISTERED',
+        entityType: 'NACH_MANDATE',
+        entityId: umrn,
+        payloadAfter: mandatePayload,
+        details: mandatePayload.details
+      });
 
-      if (auditErr) {
-        return NextResponse.json({ success: false, message: auditErr.message }, { status: 500 });
+      if (!auditRes.ok) {
+        return NextResponse.json({ success: false, message: auditRes.error || 'Failed to register mandate' }, { status: 500 });
       }
 
       return NextResponse.json({
         success: true,
         message: `e-NACH Mandate ${umrn} successfully registered with NPCI clearing network!`,
         mandate: {
-          id: String(auditLog?.id || Date.now()),
+          id: umrn,
           ...mandatePayload
         }
       }, { headers: NO_CACHE_HEADERS });
@@ -228,16 +244,29 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'UMRN or Account Number required' }, { status: 400 });
       }
 
-      // Fetch existing mandate
-      const { data: logs } = await supabase
-        .from('audit_logs')
-        .select('*')
-        .eq('entity_type', 'NACH_MANDATE')
-        .order('created_at', { ascending: false })
-        .limit(20);
+      // Fetch existing mandate directly by UMRN or accountNumber
+      const orFilter = umrn && accountNumber
+        ? `entity_id.eq.${umrn},payload_after->>umrn.eq.${umrn},payload_after->>accountNumber.eq.${accountNumber}`
+        : umrn
+          ? `entity_id.eq.${umrn},payload_after->>umrn.eq.${umrn}`
+          : `payload_after->>accountNumber.eq.${accountNumber}`;
 
-      const existing = (logs || []).find((l: any) => l.payload_after?.umrn === umrn || l.payload_after?.accountNumber === accountNumber);
-      const oldPayload = existing?.payload_after || {};
+      const { data: logs, error: logErr } = await supabase
+        .from('audit_logs')
+        .select('payload_after')
+        .eq('entity_type', 'NACH_MANDATE')
+        .or(orFilter)
+        .order('created_at', { ascending: false })
+        .limit(1);
+
+      if (logErr) {
+        return NextResponse.json({ success: false, message: sanitizeDbError(logErr, 'Failed to read mandate') }, { status: 500 });
+      }
+      const existing = logs?.[0];
+      if (!existing?.payload_after) {
+        return NextResponse.json({ success: false, message: `Mandate ${targetId} not found` }, { status: 404 });
+      }
+      const oldPayload = existing.payload_after;
 
       const updatedPayload = {
         ...oldPayload,
@@ -245,14 +274,18 @@ export async function POST(request: Request) {
         updatedAt: new Date().toISOString()
       };
 
-      await supabase.from('audit_logs').insert({
-        action: 'NACH_MANDATE_UPDATED',
-        entity_type: 'NACH_MANDATE',
-        entity_id: oldPayload.umrn || targetId,
+      const toggleAudit = await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
-        payload_after: updatedPayload,
-        ip_address: '127.0.0.1'
+        action: 'NACH_MANDATE_UPDATED',
+        entityType: 'NACH_MANDATE',
+        entityId: oldPayload.umrn || targetId,
+        payloadBefore: { status: oldPayload.status },
+        payloadAfter: updatedPayload,
+        details: `e-NACH mandate ${oldPayload.umrn || targetId} set to ${newStatus}`
       });
+      if (!toggleAudit.ok) {
+        return NextResponse.json({ success: false, message: toggleAudit.error || 'Failed to update mandate' }, { status: 500 });
+      }
 
       return NextResponse.json({
         success: true,
@@ -264,10 +297,10 @@ export async function POST(request: Request) {
     // ACTION: EXECUTE_BATCH_AUTODEBIT (Staff Scheduled Clearing Run)
     // -----------------------------------------------------------------
     if (action === 'EXECUTE_BATCH_AUTODEBIT') {
-      const { staffId } = body;
       const batchRef = `NACH-BATCH-${Date.now().toString().slice(-8)}`;
+      const currentCycleMonth = new Date().toISOString().slice(0, 7);
 
-      // 1. Fetch all ACTIVE loan accounts
+      // 1. Fetch all ACTIVE non-test loan accounts
       const { data: activeAccounts, error: accErr } = await supabase
         .from('accounts')
         .select(`
@@ -286,11 +319,13 @@ export async function POST(request: Request) {
             emi_amount
           )
         `)
+        .eq('account_type', 'LOAN')
         .eq('status', 'ACTIVE')
+        .not('account_number', 'like', 'TEST_%')
         .gt('current_balance', '0');
 
       if (accErr) {
-        return NextResponse.json({ success: false, message: accErr.message }, { status: 500 });
+        return NextResponse.json({ success: false, message: sanitizeDbError(accErr, 'Failed to read active loan accounts') }, { status: 500 });
       }
 
       // 2. Fetch latest active mandates
@@ -320,6 +355,10 @@ export async function POST(request: Request) {
       for (const acc of activeAccounts || []) {
         const mandate = latestMandateByAcc.get(acc.account_number);
         if (!mandate || mandate.status === 'PAUSED') { skippedCount++; continue; }
+        if (mandate.lastDebitedAt && String(mandate.lastDebitedAt).slice(0, 7) === currentCycleMonth) {
+          skippedCount++;
+          continue;
+        }
         const currentBal = Number(acc.current_balance || 0);
 
         if (currentBal <= 0) {
@@ -327,18 +366,18 @@ export async function POST(request: Request) {
           continue;
         }
 
-        // If no explicit mandate registered yet, simulate active mandate registration
-        const effectiveUmrn = mandate?.umrn || generateUmrn('2020', parseInt(acc.account_number.slice(-4), 10) || 1084);
+        const effectiveUmrn = mandate.umrn;
         const loan = Array.isArray(acc.loan_details) ? acc.loan_details[0] : acc.loan_details;
         const emiAmount = Number(loan?.emi_amount || Math.min(5000, currentBal));
-        const debitAmt = Math.min(emiAmount, currentBal);
+        const maxCeiling = Number(mandate.maxCeiling || emiAmount);
+        const debitAmt = Math.min(emiAmount, currentBal, maxCeiling);
 
         if (debitAmt <= 0) {
           skippedCount++;
           continue;
         }
 
-        const newBal = Math.max(0, currentBal - debitAmt);
+        const newBal = Math.max(0, Number((currentBal - debitAmt).toFixed(2)));
         const newStatus = newBal === 0 ? 'CLOSED' : 'ACTIVE';
         const txnRef = `NACH-${acc.account_number.slice(-4)}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
 
@@ -356,7 +395,7 @@ export async function POST(request: Request) {
         }
 
         // Insert double-entry ledger record
-        const { error: txnInsErr } = await supabase.from('transactions').insert({
+        const { data: insTxn, error: txnInsErr } = await supabase.from('transactions').insert({
           account_id: acc.id,
           txn_ref_number: txnRef,
           txn_type: 'CREDIT',
@@ -364,12 +403,38 @@ export async function POST(request: Request) {
           amount: String(debitAmt),
           balance_after: String(newBal),
           notes: `NPCI e-NACH automated monthly auto-debit clearance. UMRN: ${effectiveUmrn}. Batch: ${batchRef}`
-        });
+        }).select('id').single();
         if (txnInsErr) {
-          await supabase.from('accounts').update({ current_balance: acc.current_balance, status: acc.status }).eq('id', acc.id);
+          await supabase.from('accounts').update({ current_balance: acc.current_balance, status: acc.status }).eq('id', acc.id).eq('current_balance', String(newBal));
           skippedCount++;
           continue;
         }
+
+        const glRes = await postBalancedGlBatch(supabase, {
+          sourceModule: 'NACH_AUTODEBIT',
+          sourceEntityId: acc.account_number,
+          narration: `NPCI e-NACH clearing ${txnRef} (${batchRef})`,
+          postedByUserId: auth.session.userId,
+          legs: [
+            { glCode: '1002', entryType: 'DEBIT', amount: debitAmt, narration: `NACH bank clearing ${txnRef}` },
+            { glCode: '1101', entryType: 'CREDIT', amount: debitAmt, narration: `Principal repayment ${acc.account_number}` }
+          ]
+        });
+        if (!glRes.ok) {
+          if (insTxn?.id) await supabase.from('transactions').delete().eq('id', insTxn.id);
+          await supabase.from('accounts').update({ current_balance: acc.current_balance, status: acc.status }).eq('id', acc.id).eq('current_balance', String(newBal));
+          skippedCount++;
+          continue;
+        }
+
+        await writeServerAuditLog(supabase, auth.session, request, {
+          category: 'OPERATIONAL_BANKING_EVENT',
+          action: 'NACH_MANDATE_UPDATED',
+          entityType: 'NACH_MANDATE',
+          entityId: effectiveUmrn,
+          payloadAfter: { ...mandate, lastDebitedAt: new Date().toISOString(), lastBatchRef: batchRef },
+          details: `Mandate ${effectiveUmrn} debited ₹${debitAmt} in batch ${batchRef}`
+        });
 
         // Trigger Statutory TRAI DLT & WhatsApp Alert
         const cust = Array.isArray(acc.customers) ? acc.customers[0] : acc.customers;
@@ -402,12 +467,12 @@ export async function POST(request: Request) {
       }
 
       // Record batch audit trail
-      await supabase.from('audit_logs').insert({
-        action: 'NACH_CLEARING_BATCH_EXECUTED',
-        entity_type: 'CLEARING_BATCH',
-        entity_id: batchRef,
+      await writeServerAuditLog(supabase, auth.session, request, {
         category: 'OPERATIONAL_BANKING_EVENT',
-        payload_after: {
+        action: 'NACH_CLEARING_BATCH_EXECUTED',
+        entityType: 'CLEARING_BATCH',
+        entityId: batchRef,
+        payloadAfter: {
           batchRef,
           executedBy: auth.session.staffNumber || auth.session.username,
           totalAccounts: (activeAccounts || []).length,
@@ -416,7 +481,7 @@ export async function POST(request: Request) {
           totalDebited,
           timestamp: new Date().toISOString()
         },
-        ip_address: '127.0.0.1'
+        details: `NPCI e-NACH clearing batch ${batchRef}: ${processedCount} cleared, ${skippedCount} skipped, ₹${totalDebited.toLocaleString('en-IN')}`
       });
 
       return NextResponse.json({

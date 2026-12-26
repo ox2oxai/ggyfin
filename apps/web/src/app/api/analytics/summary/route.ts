@@ -41,10 +41,10 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, message: 'Analytics query failed' }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
-    const allAccounts = (accounts || []).filter((a: any) => !a.account_number?.startsWith('TEST_') && (!a.account_type || a.account_type === 'LOAN'));
+    const allAccounts = (accounts || []).filter((a: any) => !String(a.account_number || '').startsWith('TEST_') && (!a.account_type || a.account_type === 'LOAN'));
     const activeAccounts = allAccounts.filter((a) => a.status === 'ACTIVE');
-    const allTxns = (txns || []).filter((t: any) => !(t.notes && t.notes.includes('TR_')));
-    const realCustomers = (customers || []).filter((c: any) => !(c.id && String(c.id).startsWith('TEST_')));
+    const allTxns = (txns || []).filter((t: any) => !String(t.notes || '').includes('TEST_') && !String(t.txn_ref_number || '').startsWith('TEST_'));
+    const realCustomers = (customers || []).filter((c: any) => !String(c.cif_number || '').startsWith('TEST_') && !String(c.full_name || '').startsWith('TEST_'));
 
     // 1. Gross AUM (Active Loans Current Balance)
     const grossAum = activeAccounts.reduce((sum, a) => sum + Number(a.current_balance || 0), 0);
@@ -75,54 +75,52 @@ export async function GET(request: Request) {
       ? Math.min(100, Math.round(((totalRepayments / Math.max(totalRepayments, monthlyExpectedEmi)) * 100) * 10) / 10)
       : 0;
 
-    // 5. Asset Quality & Overdue Buckets (PAR / SMA Framework)
-    const standardAccounts = activeAccounts.filter((a) => a.status === 'ACTIVE');
-    const standardExposure = standardAccounts.reduce((sum, a) => sum + Number(a.current_balance || 0), 0);
+    // 5. Asset Quality & Overdue Buckets (PAR / SMA Framework from loan_repayment_schedule)
+    const activeIds = activeAccounts.map((a) => a.id);
+    const earliestOverdue = new Map<string, string>();
+    if (activeIds.length > 0) {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const { data: overdueRows } = await supabase
+        .from('loan_repayment_schedule')
+        .select('loan_account_id, due_date')
+        .in('loan_account_id', activeIds)
+        .in('status', ['PENDING', 'PARTIAL', 'OVERDUE'])
+        .lt('due_date', todayIso)
+        .order('due_date', { ascending: true });
+      for (const r of overdueRows || []) {
+        if (!earliestOverdue.has(r.loan_account_id)) earliestOverdue.set(r.loan_account_id, r.due_date);
+      }
+    }
 
-    const grossNpaExposure = 0;
+    const nowMs = Date.now();
+    const bucketAgg = {
+      std: { count: 0, exp: 0 },
+      sma0: { count: 0, exp: 0 },
+      sma1: { count: 0, exp: 0 },
+      sma2: { count: 0, exp: 0 },
+      npa: { count: 0, exp: 0 }
+    };
+    for (const a of activeAccounts) {
+      const bal = Number(a.current_balance || 0);
+      const due = earliestOverdue.get(a.id);
+      const dpd = due ? Math.max(0, Math.floor((nowMs - new Date(`${String(due).slice(0, 10)}T00:00:00Z`).getTime()) / 86400000)) : 0;
+      if (dpd <= 0) { bucketAgg.std.count++; bucketAgg.std.exp += bal; }
+      else if (dpd <= 30) { bucketAgg.sma0.count++; bucketAgg.sma0.exp += bal; }
+      else if (dpd <= 60) { bucketAgg.sma1.count++; bucketAgg.sma1.exp += bal; }
+      else if (dpd <= 90) { bucketAgg.sma2.count++; bucketAgg.sma2.exp += bal; }
+      else { bucketAgg.npa.count++; bucketAgg.npa.exp += bal; }
+    }
+
+    const pct = (val: number) => (grossAum > 0 ? `${((val / grossAum) * 100).toFixed(1)}%` : '0.0%');
+    const grossNpaExposure = bucketAgg.npa.exp;
     const grossNpaRatio = grossAum > 0 ? ((grossNpaExposure / grossAum) * 100).toFixed(2) : '0.00';
 
     const buckets = [
-      {
-        category: 'Standard (Current)',
-        dpdWindow: '0 Days',
-        accountCount: standardAccounts.length,
-        exposure: standardExposure,
-        share: '100.0%',
-        provisionRate: '0.25%'
-      },
-      {
-        category: 'SMA-0 (Early Stress)',
-        dpdWindow: '1-30 Days',
-        accountCount: 0,
-        exposure: 0,
-        share: '0.0%',
-        provisionRate: '0.25%'
-      },
-      {
-        category: 'SMA-1 (Medium Stress)',
-        dpdWindow: '31-60 Days',
-        accountCount: 0,
-        exposure: 0,
-        share: '0.0%',
-        provisionRate: '5.00%'
-      },
-      {
-        category: 'SMA-2 (High Stress)',
-        dpdWindow: '61-90 Days',
-        accountCount: 0,
-        exposure: 0,
-        share: '0.0%',
-        provisionRate: '10.00%'
-      },
-      {
-        category: 'Gross NPA (Sub-Standard)',
-        dpdWindow: '> 90 Days',
-        accountCount: 0,
-        exposure: 0,
-        share: '0.0%',
-        provisionRate: '15.00%'
-      }
+      { category: 'Standard (Current)', dpdWindow: '0 Days', accountCount: bucketAgg.std.count, exposure: bucketAgg.std.exp, share: pct(bucketAgg.std.exp), provisionRate: '0.25%' },
+      { category: 'SMA-0 (Early Stress)', dpdWindow: '1-30 Days', accountCount: bucketAgg.sma0.count, exposure: bucketAgg.sma0.exp, share: pct(bucketAgg.sma0.exp), provisionRate: '0.25%' },
+      { category: 'SMA-1 (Medium Stress)', dpdWindow: '31-60 Days', accountCount: bucketAgg.sma1.count, exposure: bucketAgg.sma1.exp, share: pct(bucketAgg.sma1.exp), provisionRate: '5.00%' },
+      { category: 'SMA-2 (High Stress)', dpdWindow: '61-90 Days', accountCount: bucketAgg.sma2.count, exposure: bucketAgg.sma2.exp, share: pct(bucketAgg.sma2.exp), provisionRate: '10.00%' },
+      { category: 'Gross NPA (Sub-Standard)', dpdWindow: '> 90 Days', accountCount: bucketAgg.npa.count, exposure: bucketAgg.npa.exp, share: pct(bucketAgg.npa.exp), provisionRate: '15.00%' }
     ];
 
     return NextResponse.json({

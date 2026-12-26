@@ -208,6 +208,7 @@ export default function ApprovalsPage() {
           details: `Application rejected by Authorizer (${currentChecker}) for ${activeApp.customerName} (${activeApp.loanPurpose})`
         });
         clearRemarksDraft();
+        setRemarks('');
         setDecisionNotice({ type: 'REJECTED' });
         await fetchPending();
       } else {
@@ -217,6 +218,7 @@ export default function ApprovalsPage() {
       console.error(e);
       setErrorMessage(e?.message || 'Network error during rejection processing.');
     } finally {
+      decisionLockRef.current = false;
       setIsProcessing(false);
     }
   };
@@ -435,7 +437,7 @@ export default function ApprovalsPage() {
 
             <div className="bg-sandstone-100 p-3 rounded-xl border border-clay text-[11px] text-forest-800/80 flex items-center gap-2">
               <Clock className="w-4 h-4 text-terracotta-600 shrink-0" />
-              <span>Inspection View Token: <strong>Active (58s remaining)</strong></span>
+              <span>Inspection View Token: <strong>Active (60s Ephemeral Window)</strong></span>
             </div>
 
             {/* Document Preview Box */}
