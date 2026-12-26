@@ -13,6 +13,19 @@ export interface GlBatchLeg {
  * Posts an immutable balanced batch to gl_journal_batches + gl_journal_lines
  * so vw_ka_ml_form5_debtor_ledger and deferred balance triggers stay in sync.
  */
+const STANDARD_COA_DEFAULTS: Record<string, { gl_name: string; gl_category: string }> = {
+  '1001': { gl_name: 'Cash in Hand (Branch Vault)', gl_category: 'ASSET' },
+  '1002': { gl_name: 'Bank Current Account (Operating)', gl_category: 'ASSET' },
+  '1101': { gl_name: 'Micro-Loan Portfolio Principal', gl_category: 'ASSET' },
+  '1102': { gl_name: 'Interest Receivable (Accrued)', gl_category: 'ASSET' },
+  '2001': { gl_name: 'Fixed Deposits (FD) Liability', gl_category: 'LIABILITY' },
+  '2002': { gl_name: 'Recurring Deposits (RD) Liability', gl_category: 'LIABILITY' },
+  '2003': { gl_name: 'Pigmy Daily Deposits Liability', gl_category: 'LIABILITY' },
+  '4001': { gl_name: 'Loan Interest & Processing Fee Income', gl_category: 'INCOME' },
+  '5001': { gl_name: 'Deposit Interest Expense (FD/RD/Pigmy)', gl_category: 'EXPENSE' },
+  '5101': { gl_name: 'Software & Cloud Operating Expense (NOF-Safe OPEX)', gl_category: 'EXPENSE' }
+};
+
 export async function postBalancedGlBatch(
   supabase: SupabaseClient,
   input: {
@@ -32,8 +45,22 @@ export async function postBalancedGlBatch(
     }
 
     const codes = Array.from(new Set(input.legs.map((l) => l.glCode)));
-    const { data: glRows } = await supabase.from('gl_accounts').select('id, gl_code').in('gl_code', codes);
-    const codeToId = new Map<string, string>((glRows || []).map((r: any) => [r.gl_code, r.id]));
+    let { data: glRows } = await supabase.from('gl_accounts').select('id, gl_code').in('gl_code', codes);
+    let codeToId = new Map<string, string>((glRows || []).map((r: any) => [r.gl_code, r.id]));
+
+    const missingCodes = codes.filter((c) => !codeToId.has(c) && STANDARD_COA_DEFAULTS[c]);
+    if (missingCodes.length > 0) {
+      await supabase
+        .from('gl_accounts')
+        .upsert(
+          missingCodes.map((c) => ({ gl_code: c, ...STANDARD_COA_DEFAULTS[c] })),
+          { onConflict: 'gl_code' }
+        );
+      const refetch = await supabase.from('gl_accounts').select('id, gl_code').in('gl_code', codes);
+      glRows = refetch.data;
+      codeToId = new Map<string, string>((glRows || []).map((r: any) => [r.gl_code, r.id]));
+    }
+
     if (codes.some((c) => !codeToId.has(c))) {
       return { ok: false, error: 'GL COA not seeded for one or more codes' };
     }
@@ -63,7 +90,10 @@ export async function postBalancedGlBatch(
       narration: l.narration || input.narration
     }));
     const { error: lErr } = await supabase.from('gl_journal_lines').insert(linesPayload);
-    if (lErr) return { ok: false, error: lErr.message };
+    if (lErr) {
+      await supabase.from('gl_journal_batches').delete().eq('id', batch.id);
+      return { ok: false, error: lErr.message };
+    }
 
     return { ok: true, batchRef };
   } catch (err: any) {

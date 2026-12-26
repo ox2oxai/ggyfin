@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
+import { fetchAllRows, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,12 +20,15 @@ interface BranchLocationMeta {
 async function getLocationMetaMap(supabase: any): Promise<Map<string, BranchLocationMeta>> {
   const map = new Map<string, BranchLocationMeta>();
   try {
-    const { data } = await supabase
-      .from('audit_logs')
-      .select('entity_id, payload_after')
-      .eq('action', 'BRANCH_LOCATION_UPDATED')
-      .order('created_at', { ascending: false })
-      .limit(100);
+    const { data } = await fetchAllRows((rFrom, rTo) =>
+      supabase
+        .from('audit_logs')
+        .select('entity_id, payload_after')
+        .eq('action', 'BRANCH_LOCATION_UPDATED')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(rFrom, rTo)
+    );
     for (const row of data || []) {
       const solId = String(row.entity_id || '').trim();
       if (!solId || map.has(solId)) continue;
@@ -60,7 +64,8 @@ function mapBranchRow(b: any, locMap: Map<string, BranchLocationMeta>) {
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const isStaff = !requireStaffSession(request).errorResponse;
   try {
     const supabase = getSupabaseAdminClient();
     const [{ data, error }, locMap] = await Promise.all([
@@ -68,15 +73,25 @@ export async function GET() {
       getLocationMetaMap(supabase)
     ]);
 
-    if (!error && Array.isArray(data) && data.length > 0) {
-      const branches = data.map((b) => mapBranchRow(b, locMap));
-      return NextResponse.json({ success: true, branches }, { headers: NO_CACHE_HEADERS });
+    if (error) {
+      console.error('[API /api/branches] Supabase read error:', error);
+      return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to load branches') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
+
+    const branches = (data || [])
+      .filter((b) => isStaff || b.is_active !== false)
+      .map((b) => {
+        const mapped = mapBranchRow(b, locMap);
+        if (!isStaff) {
+          return { ...mapped, manager: '' };
+        }
+        return mapped;
+      });
+    return NextResponse.json({ success: true, branches }, { headers: NO_CACHE_HEADERS });
   } catch (err) {
     console.error('[API /api/branches] Supabase read error:', err);
+    return NextResponse.json({ success: false, message: 'Failed to load branches' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
-
-  return NextResponse.json({ success: true, branches: [] }, { headers: NO_CACHE_HEADERS });
 }
 
 export async function POST(request: Request) {
@@ -119,27 +134,35 @@ export async function POST(request: Request) {
 
       if (error) {
         console.error('[API /api/branches] Batch upsert error:', error);
-        return NextResponse.json({ success: false, message: error.message }, { status: 500, headers: NO_CACHE_HEADERS });
+        return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to save branches') }, { status: 500, headers: NO_CACHE_HEADERS });
       }
 
-      const locationLogs = rawList
-        .filter((b: any) => (b.solId || b.branchCode) && (b.mapUrl !== undefined || b.latitude !== undefined || b.longitude !== undefined))
-        .map((b: any) => ({
-          category: 'INTENDED_ADMIN_UPDATE',
-          action: 'BRANCH_LOCATION_UPDATED',
-          entity_type: 'BRANCH',
-          entity_id: String(b.solId || b.branchCode).trim(),
-          user_id: auth.session.userId,
-          ip_address: '127.0.0.1',
-          payload_after: {
-            mapUrl: typeof b.mapUrl === 'string' ? b.mapUrl.trim() : '',
-            latitude: typeof b.latitude === 'number' && Number.isFinite(b.latitude) ? b.latitude : null,
-            longitude: typeof b.longitude === 'number' && Number.isFinite(b.longitude) ? b.longitude : null
-          }
-        }));
-      if (locationLogs.length > 0) {
-        await supabase.from('audit_logs').insert(locationLogs);
+      for (const b of rawList) {
+        const sol = String(b.solId || b.branchCode || '').trim();
+        if (!sol) continue;
+        if (b.mapUrl !== undefined || b.latitude !== undefined || b.longitude !== undefined) {
+          await writeServerAuditLog(supabase, auth.session, request, {
+            category: 'INTENDED_ADMIN_UPDATE',
+            action: 'BRANCH_LOCATION_UPDATED',
+            entityType: 'BRANCH',
+            entityId: sol,
+            payloadAfter: {
+              mapUrl: typeof b.mapUrl === 'string' ? b.mapUrl.trim() : '',
+              latitude: typeof b.latitude === 'number' && Number.isFinite(b.latitude) ? b.latitude : null,
+              longitude: typeof b.longitude === 'number' && Number.isFinite(b.longitude) ? b.longitude : null
+            },
+            details: `Branch SOL ${sol} location coordinates/map updated`
+          });
+        }
       }
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'BRANCHES_BATCH_SAVED',
+        entityType: 'BRANCH',
+        entityId: `BATCH_${(data || []).length}`,
+        payloadAfter: { count: (data || []).length },
+        details: `Saved ${(data || []).length} branch record(s)`
+      });
 
       const locMap = await getLocationMetaMap(supabase);
       const branches = (data || []).map((b) => mapBranchRow(b, locMap));
@@ -179,22 +202,30 @@ export async function POST(request: Request) {
       .select();
 
     if (error) {
-      return NextResponse.json({ success: false, message: error.message }, { status: 500, headers: NO_CACHE_HEADERS });
+      return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to save branch') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
     if (branch.mapUrl !== undefined || branch.latitude !== undefined || branch.longitude !== undefined) {
-      await supabase.from('audit_logs').insert({
+      await writeServerAuditLog(supabase, auth.session, request, {
         category: 'INTENDED_ADMIN_UPDATE',
         action: 'BRANCH_LOCATION_UPDATED',
-        entity_type: 'BRANCH',
-        entity_id: solId,
-        user_id: auth.session.userId,
-        ip_address: '127.0.0.1',
-        payload_after: {
+        entityType: 'BRANCH',
+        entityId: solId,
+        payloadAfter: {
           mapUrl: typeof branch.mapUrl === 'string' ? branch.mapUrl.trim() : '',
           latitude: typeof branch.latitude === 'number' && Number.isFinite(branch.latitude) ? branch.latitude : null,
           longitude: typeof branch.longitude === 'number' && Number.isFinite(branch.longitude) ? branch.longitude : null
-        }
+        },
+        details: `Branch SOL ${solId} location updated`
+      });
+    } else {
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'BRANCH_SAVED',
+        entityType: 'BRANCH',
+        entityId: solId,
+        payloadAfter: { solId, name, isActive: branch.isActive !== false },
+        details: `Branch SOL ${solId} (${name}) saved`
       });
     }
 
@@ -205,7 +236,7 @@ export async function POST(request: Request) {
   } catch (err: any) {
     console.error('[API /api/branches] POST error:', err);
     return NextResponse.json(
-      { success: false, message: err.message || 'Internal server error' },
+      { success: false, message: 'Failed to save branch' },
       { status: 500, headers: NO_CACHE_HEADERS }
     );
   }
@@ -224,10 +255,31 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, message: 'Primary branch SOL 2020 cannot be deleted' }, { status: 400, headers: NO_CACHE_HEADERS });
     }
     const supabase = getSupabaseAdminClient();
+    const { data: assignedStaff } = await supabase
+      .from('users')
+      .select('id')
+      .eq('branch_code', solId)
+      .eq('is_active', true)
+      .limit(1);
+    if (assignedStaff && assignedStaff.length > 0) {
+      return NextResponse.json(
+        { success: false, message: `Cannot delete branch SOL ${solId}: active staff are still assigned to this branch.` },
+        { status: 409, headers: NO_CACHE_HEADERS }
+      );
+    }
+
     const { error } = await supabase.from('branches').delete().eq('sol_id', solId);
     if (error) {
-      return NextResponse.json({ success: false, message: error.message }, { status: 500, headers: NO_CACHE_HEADERS });
+      return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to delete branch') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
+    await writeServerAuditLog(supabase, auth.session, request, {
+      category: 'INTENDED_ADMIN_UPDATE',
+      action: 'BRANCH_DELETED',
+      entityType: 'BRANCH',
+      entityId: solId,
+      payloadBefore: { solId },
+      details: `Branch SOL ${solId} deleted`
+    });
     const [{ data: remaining }, locMap] = await Promise.all([
       supabase.from('branches').select('*').order('sol_id', { ascending: true }),
       getLocationMetaMap(supabase)
@@ -237,7 +289,7 @@ export async function DELETE(request: Request) {
   } catch (err: any) {
     console.error('[API /api/branches] DELETE error:', err);
     return NextResponse.json(
-      { success: false, message: err.message || 'Internal server error' },
+      { success: false, message: 'Failed to delete branch' },
       { status: 500, headers: NO_CACHE_HEADERS }
     );
   }

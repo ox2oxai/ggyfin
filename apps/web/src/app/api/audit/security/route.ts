@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../../lib/pagination';
+import { NO_CACHE_HEADERS, sanitizeDbError } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
     ]);
 
     if (error) {
-      return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to query security audit chain') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
     const events = data || [];
@@ -55,7 +56,7 @@ export async function GET(request: Request) {
       bypassCount: globalBypassCount ?? bypassEvents.length,
       events,
       pagination: buildPaginationMeta(page, pageSize, count ?? events.length)
-    });
+    }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/audit/security GET] Error:', err);
     return NextResponse.json({ success: false, message: 'Failed to inspect DB audit security events' }, { status: 500 });

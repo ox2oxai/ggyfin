@@ -49,7 +49,8 @@ interface CategoryCounts {
 }
 
 function escapeCsvCell(value: unknown): string {
-  const str = value === null || value === undefined ? '' : String(value);
+  const raw = value === null || value === undefined ? '' : String(value);
+  const str = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -123,7 +124,11 @@ export default function AuditForensicPage() {
     }
   };
 
+  const loadAuditsRef = useRef(loadAudits);
+  loadAuditsRef.current = loadAudits;
+
   useEffect(() => {
+    if (startDate && endDate && startDate > endDate) return;
     if (initialMountRef.current) {
       initialMountRef.current = false;
       loadAudits(page);
@@ -137,7 +142,7 @@ export default function AuditForensicPage() {
   }, [page, pageSize, category, search, startDate, endDate]);
 
   useEffect(() => {
-    const onUpdate = () => loadAudits(1);
+    const onUpdate = () => loadAuditsRef.current(1);
     window.addEventListener('nbfc_audit_updated', onUpdate);
     return () => {
       window.removeEventListener('nbfc_audit_updated', onUpdate);

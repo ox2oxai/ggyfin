@@ -57,46 +57,50 @@ export default function StaffWorkspacePage() {
       if (rawLedger) setLedgerTxns(JSON.parse(rawLedger));
     } catch {}
 
+    const ctrl = new AbortController();
+
     // Fetch live cloud accounts and applications from Supabase
-    fetch('/api/accounts', { cache: 'no-store' })
+    fetch('/api/accounts?page=1&pageSize=100', { cache: 'no-store', signal: ctrl.signal })
       .then((res) => res.json())
       .then((data) => {
+        if (ctrl.signal.aborted) return;
         if (data.success && Array.isArray(data.accounts)) {
           const active = data.accounts.filter((a: any) => a.status === 'ACTIVE');
           const pending = data.accounts.filter((a: any) => a.status === 'PENDING_APPROVAL');
           setLiveAccounts(active);
-          if (pending.length > 0) {
-            setPendingApps(
-              pending.map((p: any) => ({
-                id: p.accountNumber,
-                cifNumber: p.customerId,
-                customerName: p.borrowerName,
-                phone: p.phone,
-                address: p.address,
-                maskedAadhaar: p.maskedAadhaar,
-                loanPurpose: p.product,
-                principalAmount: p.principal,
-                interestRate: p.interestRate,
-                tenureMonths: p.tenureMonths,
-                emiAmount: p.emiAmount,
-                makerName: 'field_officer',
-                submittedAt: p.createdAt ? p.createdAt.replace('T', ' ').slice(0, 16) : 'Today'
-              }))
-            );
-          }
+          setPendingApps(
+            pending.map((p: any) => ({
+              id: p.accountNumber,
+              cifNumber: p.customerId,
+              customerName: p.borrowerName,
+              phone: p.phone,
+              address: p.address,
+              maskedAadhaar: p.maskedAadhaar,
+              loanPurpose: p.product,
+              principalAmount: p.principal,
+              interestRate: p.interestRate,
+              tenureMonths: p.tenureMonths,
+              emiAmount: p.emiAmount,
+              makerName: p.makerId || 'field_officer',
+              submittedAt: p.createdAt ? p.createdAt.replace('T', ' ').slice(0, 16) : 'Today'
+            }))
+          );
         }
       })
       .catch(() => {});
 
     // Fetch live transactions from Supabase
-    fetch('/api/transactions', { cache: 'no-store' })
+    fetch('/api/transactions?page=1&pageSize=100', { cache: 'no-store', signal: ctrl.signal })
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && Array.isArray(data.transactions) && data.transactions.length > 0) {
+        if (ctrl.signal.aborted) return;
+        if (data.success && Array.isArray(data.transactions)) {
           setLedgerTxns(data.transactions);
         }
       })
       .catch(() => {});
+
+    return () => ctrl.abort();
   }, []);
 
   const role = session?.role || UserRole.FIELD_OFFICER;
@@ -137,7 +141,7 @@ export default function StaffWorkspacePage() {
             Hello, {username}!
           </h2>
           <p className="text-xs text-forest-800/80 mt-0.5">
-            Operational Station: <strong>{session?.branchCode || 'KA-BLR-01'}</strong> • Role: <strong>{role}</strong>
+            Operational Station: <strong>{session?.branchCode || '2020'}</strong> • Role: <strong>{role}</strong>
           </p>
         </div>
 

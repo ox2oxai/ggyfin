@@ -43,38 +43,43 @@ export async function GET(request: Request) {
 
     const { data, count, error } = await query;
 
-    if (!error && Array.isArray(data)) {
-      const directory = data.map((u) => ({
-        id: u.id,
-        staffNumber: u.staff_number,
-        username: u.username,
-        fullName: u.full_name,
-        email: u.email,
-        phone: u.phone,
-        role: u.role,
-        branchCode: u.branch_code,
-        isActive: u.is_active,
-        mustResetPassword: Boolean(u.must_reset_password),
-        createdAt: u.created_at
-      }));
-
+    if (error) {
+      console.error('[API /api/staff] Supabase read error:', error);
       return NextResponse.json(
-        {
-          success: true,
-          directory,
-          pagination: buildPaginationMeta(page, pageSize, count ?? directory.length)
-        },
-        { headers: NO_CACHE_HEADERS }
+        { success: false, message: sanitizeDbError(error, 'Failed to load staff directory') },
+        { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
+
+    const directory = (data || []).map((u) => ({
+      id: u.id,
+      staffNumber: u.staff_number,
+      username: u.username,
+      fullName: u.full_name,
+      email: u.email,
+      phone: u.phone,
+      role: u.role,
+      branchCode: u.branch_code,
+      isActive: u.is_active,
+      mustResetPassword: Boolean(u.must_reset_password),
+      createdAt: u.created_at
+    }));
+
+    return NextResponse.json(
+      {
+        success: true,
+        directory,
+        pagination: buildPaginationMeta(page, pageSize, count ?? directory.length)
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
   } catch (err) {
     console.error('[API /api/staff] Supabase read error:', err);
+    return NextResponse.json(
+      { success: false, message: 'Failed to load staff directory' },
+      { status: 500, headers: NO_CACHE_HEADERS }
+    );
   }
-
-  return NextResponse.json(
-    { success: true, directory: [], pagination: buildPaginationMeta(1, 15, 0) },
-    { headers: NO_CACHE_HEADERS }
-  );
 }
 
 export async function POST(request: Request) {
@@ -84,48 +89,82 @@ export async function POST(request: Request) {
     const body = await request.json();
     const supabase = getSupabaseAdminClient();
 
-    // Query existing users so existing bcrypt password_hashes are never lost or overwritten
-    const { data: existingUsers } = await supabase
-      .from('users')
-      .select('username, password_hash');
-    
-    const existingMap = new Map<string, string>();
-    if (Array.isArray(existingUsers)) {
-      existingUsers.forEach((u) => {
-        if (u.username && u.password_hash) {
-          existingMap.set(u.username.toLowerCase(), u.password_hash);
-        }
-      });
+    // Check if payload is batch array: { directory: [...] } or [...]
+    const rawList = Array.isArray(body) ? body : Array.isArray(body.directory) ? body.directory : null;
+    const singleStaff = !rawList ? (body.staff || body) : null;
+    const targetUsernames = rawList
+      ? rawList.map((i: any) => String(i?.username || '').trim().toLowerCase()).filter(Boolean)
+      : singleStaff?.username
+        ? [String(singleStaff.username).trim().toLowerCase()]
+        : [];
+
+    // Query existing users scoped to target usernames so password_hashes and roles are protected
+    const existingMap = new Map<string, { password_hash: string; role: string }>();
+    if (targetUsernames.length > 0) {
+      const { data: existingUsers } = await supabase
+        .from('users')
+        .select('username, password_hash, role')
+        .in('username', targetUsernames);
+      if (Array.isArray(existingUsers)) {
+        existingUsers.forEach((u) => {
+          if (u.username && u.password_hash) {
+            existingMap.set(u.username.toLowerCase(), { password_hash: u.password_hash, role: u.role });
+          }
+        });
+      }
     }
+
+    const validateStaffItem = (item: any): string | null => {
+      const uname = String(item?.username || '').trim();
+      if (!/^[a-zA-Z0-9_-]{3,30}$/.test(uname)) return `Invalid username "${uname}" (3-30 alphanumeric/_/- chars).`;
+      if (!item?.role) return `Role is required for "${uname}".`;
+      if (item.staffNumber !== undefined && item.staffNumber !== '' && !/^\d+$/.test(String(item.staffNumber).trim())) {
+        return `Employee number for "${uname}" must be strictly numeric.`;
+      }
+      if (item.phone !== undefined && item.phone !== '' && !/^[6-9]\d{9}$/.test(String(item.phone).trim())) {
+        return `Invalid 10-digit Indian mobile number for "${uname}".`;
+      }
+      if (item.email !== undefined && item.email !== '') {
+        const em = String(item.email).trim();
+        if (em.length < 5 || em.length > 254 || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(em)) {
+          return `Invalid email address for "${uname}".`;
+        }
+      }
+      if (item.fullName !== undefined && item.fullName !== '' && !/^[a-zA-Z\s.'-]{2,70}$/.test(String(item.fullName).trim())) {
+        return `Invalid legal name for "${uname}".`;
+      }
+      return null;
+    };
 
     let defaultHash: string | null = null;
     const getDefaultHash = async () => (defaultHash ??= await bcrypt.hash('GGYSecurePassword@2026', 10));
 
-    // Check if payload is batch array: { directory: [...] } or [...]
-    const rawList = Array.isArray(body) ? body : Array.isArray(body.directory) ? body.directory : null;
-
     if (rawList && rawList.length > 0) {
       const recordsToUpsert = [];
       for (const item of rawList) {
-        if (!item || !item.username || !item.role) continue;
-        if (item.role === 'SUPER_ADMIN_IT' && auth.session.role !== 'SUPER_ADMIN_IT') {
-          return NextResponse.json({ success: false, message: 'Only SUPER_ADMIN_IT can provision or modify IT Super Admin accounts.' }, { status: 403, headers: NO_CACHE_HEADERS });
+        const vErr = validateStaffItem(item);
+        if (vErr) {
+          return NextResponse.json({ success: false, message: vErr }, { status: 400, headers: NO_CACHE_HEADERS });
         }
         const uname = String(item.username).trim().toLowerCase();
+        const existingRec = existingMap.get(uname);
+        if ((item.role === 'SUPER_ADMIN_IT' || existingRec?.role === 'SUPER_ADMIN_IT') && auth.session.role !== 'SUPER_ADMIN_IT') {
+          return NextResponse.json({ success: false, message: 'Only SUPER_ADMIN_IT can provision or modify IT Super Admin accounts.' }, { status: 403, headers: NO_CACHE_HEADERS });
+        }
         let pwdHash: string;
-        const isNewUser = !existingMap.has(uname);
+        const isNewUser = !existingRec;
         if (item.password) {
           pwdHash = await bcrypt.hash(item.password, 10);
         } else {
-          pwdHash = existingMap.get(uname) || (await getDefaultHash());
+          pwdHash = existingRec?.password_hash || (await getDefaultHash());
         }
 
         recordsToUpsert.push({
           staff_number: item.staffNumber ? String(item.staffNumber).trim() : undefined,
           username: uname,
-          full_name: item.fullName || 'Staff Member',
-          email: item.email || `${uname}@ggyfinance.in`,
-          phone: item.phone || '9800000000',
+          full_name: item.fullName ? String(item.fullName).trim() : 'Staff Member',
+          email: item.email ? String(item.email).trim() : `${uname}@ggyfinance.in`,
+          phone: item.phone ? String(item.phone).trim() : '9800000000',
           password_hash: pwdHash,
           role: item.role,
           branch_code: item.branchCode || '2020',
@@ -172,7 +211,7 @@ export async function POST(request: Request) {
         entityType: 'STAFF_USER',
         entityId: 'BATCH_' + directory.length,
         details: `Staff directory batch updated (${directory.length} record(s))`,
-        payloadAfter: { count: directory.length }
+        payloadAfter: { count: directory.length, usernames: directory.map((d) => ({ username: d.username, role: d.role })) }
       });
       return NextResponse.json(
         { success: true, message: 'Staff directory saved to Supabase', directory },
@@ -181,29 +220,31 @@ export async function POST(request: Request) {
     }
 
     // Single staff object payload: { staff: {...} } or {...}
-    const staff = body.staff || body;
-    if (!staff || !staff.username || !staff.role) {
+    const staff = singleStaff;
+    const singleErr = validateStaffItem(staff);
+    if (singleErr) {
       return NextResponse.json(
-        { success: false, message: 'Invalid payload: username and role are required' },
+        { success: false, message: singleErr },
         { status: 400, headers: NO_CACHE_HEADERS }
       );
     }
 
-    if (staff.role === 'SUPER_ADMIN_IT' && auth.session.role !== 'SUPER_ADMIN_IT') {
+    const uname = String(staff.username).trim().toLowerCase();
+    const existingSingle = existingMap.get(uname);
+    if ((staff.role === 'SUPER_ADMIN_IT' || existingSingle?.role === 'SUPER_ADMIN_IT') && auth.session.role !== 'SUPER_ADMIN_IT') {
       return NextResponse.json({ success: false, message: 'Only SUPER_ADMIN_IT can provision or modify IT Super Admin accounts.' }, { status: 403, headers: NO_CACHE_HEADERS });
     }
-    const uname = String(staff.username).trim().toLowerCase();
-    const isNewSingle = !existingMap.has(uname);
-    const pwdHash = staff.password ? await bcrypt.hash(staff.password, 10) : (existingMap.get(uname) || (await getDefaultHash()));
+    const isNewSingle = !existingSingle;
+    const pwdHash = staff.password ? await bcrypt.hash(staff.password, 10) : (existingSingle?.password_hash || (await getDefaultHash()));
 
     const { data, error } = await supabase
       .from('users')
       .upsert({
         staff_number: staff.staffNumber ? String(staff.staffNumber).trim() : undefined,
         username: uname,
-        full_name: staff.fullName || 'Staff Member',
-        email: staff.email || `${uname}@ggyfinance.in`,
-        phone: staff.phone || '9800000000',
+        full_name: staff.fullName ? String(staff.fullName).trim() : 'Staff Member',
+        email: staff.email ? String(staff.email).trim() : `${uname}@ggyfinance.in`,
+        phone: staff.phone ? String(staff.phone).trim() : '9800000000',
         password_hash: pwdHash,
         role: staff.role,
         branch_code: staff.branchCode || '2020',
@@ -211,7 +252,7 @@ export async function POST(request: Request) {
         ...(isNewSingle && !staff.password ? { must_reset_password: true } : {}),
         updated_at: new Date().toISOString()
       }, { onConflict: 'username' })
-      .select('id, staff_number, username, full_name, email, phone, role, branch_code, is_active, created_at');
+      .select('id, staff_number, username, full_name, email, phone, role, branch_code, is_active, must_reset_password, created_at');
 
     if (error) {
       return NextResponse.json(
@@ -230,6 +271,7 @@ export async function POST(request: Request) {
       role: data[0].role,
       branchCode: data[0].branch_code,
       isActive: data[0].is_active,
+      mustResetPassword: Boolean(data[0].must_reset_password),
       createdAt: data[0].created_at
     } : null;
 

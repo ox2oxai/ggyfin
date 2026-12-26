@@ -1,7 +1,9 @@
+import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
+import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,34 +50,48 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { page, pageSize, from, to } = parsePaginationParams(request);
-    const { data, count, error } = await supabase
-      .from('audit_logs')
-      .select('*', { count: 'exact' })
-      .eq('entity_type', 'STAFF_COMMUNICATION')
-      .order('created_at', { ascending: false })
-      .range(from, to);
+    const uname = String(auth.session.username || '').replace(/[,()]/g, '');
+
+    const [{ data, count, error }, { data: readLogs }] = await Promise.all([
+      supabase
+        .from('audit_logs')
+        .select('*', { count: 'exact' })
+        .eq('entity_type', 'STAFF_COMMUNICATION')
+        .eq('action', 'STAFF_MESSAGE')
+        .or(`payload_after->>recipient.eq.all_staff,payload_after->>recipient.eq.${uname},payload_after->>sender.eq.${uname}`)
+        .order('created_at', { ascending: false })
+        .range(from, to),
+      supabase
+        .from('audit_logs')
+        .select('entity_id')
+        .eq('entity_type', 'STAFF_COMMUNICATION_READ')
+        .eq('payload_after->>readerUsername', uname)
+        .order('created_at', { ascending: false })
+        .limit(500)
+    ]);
 
     if (error) {
       console.error('[API /api/mailbox GET] Supabase query error:', error);
-      return NextResponse.json({
-        success: true,
-        messages: DEFAULT_INSTITUTIONAL_NOTICES
-      }, { headers: NO_CACHE_HEADERS });
+      return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to load mailbox') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
     if (!data || data.length === 0) {
       return NextResponse.json({
         success: true,
-        messages: DEFAULT_INSTITUTIONAL_NOTICES
+        messages: DEFAULT_INSTITUTIONAL_NOTICES,
+        pagination: buildPaginationMeta(page, pageSize, 0)
       }, { headers: NO_CACHE_HEADERS });
     }
+
+    const readSet = new Set((readLogs || []).map((r: any) => String(r.entity_id || '')));
 
     const messages = data.map((log: any) => {
       const payload = log.payload_after || {};
       const dateStr = log.created_at ? new Date(log.created_at).toISOString().replace('T', ' ').slice(0, 16) : 'Just now';
+      const msgId = log.entity_id || String(log.id);
 
       return {
-        id: log.entity_id || String(log.id),
+        id: msgId,
         sender: payload.sender || payload.actorUsername || 'Staff',
         senderRole: payload.senderRole || payload.userRole || 'FIELD_OFFICER',
         senderName: payload.senderName || payload.actorUsername || 'Staff Member',
@@ -85,7 +101,7 @@ export async function GET(request: Request) {
         body: payload.body || payload.details || '',
         timestamp: dateStr,
         category: payload.category || 'BRANCH_NOTICE',
-        isRead: Boolean(payload.isRead),
+        isRead: Boolean(payload.isRead) || readSet.has(msgId) || payload.sender === uname,
         referenceId: payload.referenceId || ''
       };
     });
@@ -100,10 +116,7 @@ export async function GET(request: Request) {
     );
   } catch (err: any) {
     console.error('[API /api/mailbox GET] Internal error:', err);
-    return NextResponse.json({
-      success: true,
-      messages: DEFAULT_INSTITUTIONAL_NOTICES
-    }, { headers: NO_CACHE_HEADERS });
+    return NextResponse.json({ success: false, message: 'Failed to load mailbox' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -112,10 +125,28 @@ export async function POST(request: Request) {
     const auth = requireStaffSession(request);
     if (auth.errorResponse) return auth.errorResponse;
     const body = await request.json();
+    const supabase = getSupabaseAdminClient();
+
+    if (body.action === 'MARK_READ') {
+      const messageId = String(body.messageId || '').trim();
+      if (!messageId) {
+        return NextResponse.json({ success: false, message: 'messageId is required' }, { status: 400 });
+      }
+      const res = await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: 'STAFF_COMMUNICATION_READ',
+        entityType: 'STAFF_COMMUNICATION_READ',
+        entityId: messageId,
+        payloadAfter: { messageId, readerUsername: auth.session.username },
+        details: `Staff ${auth.session.username} marked message ${messageId} as read`
+      });
+      if (!res.ok) {
+        return NextResponse.json({ success: false, message: res.error || 'Failed to record read receipt' }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, message: 'Message marked as read' }, { headers: NO_CACHE_HEADERS });
+    }
+
     const {
-      sender,
-      senderRole,
-      senderName,
       recipient,
       recipientName,
       subject,
@@ -123,6 +154,10 @@ export async function POST(request: Request) {
       category,
       referenceId
     } = body;
+
+    const sender = auth.session.username;
+    const senderRole = auth.session.role;
+    const senderName = auth.session.username;
 
     const rawSubject = String(subject || '').trim();
     const rawBody = String(messageBody || '').trim();
@@ -158,39 +193,32 @@ export async function POST(request: Request) {
 
     const validCategories = ['KYC_CLARIFICATION', 'CASH_VERIFICATION', 'URGENT_AUDIT', 'BRANCH_NOTICE'];
     const assignedCategory = validCategories.includes(category) ? category : 'BRANCH_NOTICE';
-    const messageId = `MSG-${Date.now().toString().slice(-8)}`;
+    const messageId = `MSG-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
-    const supabase = getSupabaseAdminClient();
+    const auditRes = await writeServerAuditLog(supabase, auth.session, request, {
+      category: 'OPERATIONAL_BANKING_EVENT',
+      action: 'STAFF_MESSAGE',
+      entityType: 'STAFF_COMMUNICATION',
+      entityId: messageId,
+      payloadAfter: {
+        sender,
+        senderRole,
+        senderName,
+        recipient: recipient || 'all_staff',
+        recipientName: recipientName || (recipient === 'all_staff' ? 'All Regional Staff' : recipient),
+        subject: rawSubject,
+        body: rawBody,
+        category: assignedCategory,
+        referenceId: referenceId ? String(referenceId).trim() : '',
+        isRead: false
+      },
+      details: `Inter-branch communication from ${senderName} to ${recipientName || recipient}: "${rawSubject}"`
+    });
 
-    const { data: inserted, error: insErr } = await supabase
-      .from('audit_logs')
-      .insert({
-        action: 'STAFF_MESSAGE',
-        entity_type: 'STAFF_COMMUNICATION',
-        entity_id: messageId,
-        category: 'OPERATIONAL_BANKING_EVENT',
-        payload_after: {
-          sender: sender || 'staff_user',
-          senderRole: senderRole || 'FIELD_OFFICER',
-          senderName: senderName || 'Field Officer',
-          recipient: recipient || 'all_staff',
-          recipientName: recipientName || (recipient === 'all_staff' ? 'All Regional Staff' : recipient),
-          subject: rawSubject,
-          body: rawBody,
-          category: assignedCategory,
-          referenceId: referenceId ? String(referenceId).trim() : '',
-          isRead: false,
-          details: `Inter-branch communication from ${senderName || sender} to ${recipientName || recipient}: "${rawSubject}"`
-        },
-        ip_address: '127.0.0.1'
-      })
-      .select()
-      .single();
-
-    if (insErr) {
-      console.error('[API /api/mailbox POST] Supabase insert error:', insErr);
-      return NextResponse.json({ success: false, message: 'Failed to record message in cloud ledger.' }, { status: 500 });
+    if (!auditRes.ok) {
+      return NextResponse.json({ success: false, message: auditRes.error || 'Failed to record message in cloud ledger.' }, { status: 500 });
     }
+    const inserted = { id: messageId };
 
     return NextResponse.json({
       success: true,

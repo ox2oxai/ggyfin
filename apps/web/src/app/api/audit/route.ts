@@ -51,7 +51,7 @@ export async function GET(request: Request) {
       query = query.eq('category', category);
     }
     if (searchLike) {
-      query = query.or(`action.ilike.%${searchLike}%,entity_id.ilike.%${searchLike}%,entity_type.ilike.%${searchLike}%`);
+      query = query.or(`action.ilike.%${searchLike}%,entity_id.ilike.%${searchLike}%,entity_type.ilike.%${searchLike}%,payload_after->>actorUsername.ilike.%${searchLike}%,payload_after->>target.ilike.%${searchLike}%`);
     }
     if (startIso) {
       query = query.gte('created_at', startIso);
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
       if (cat) q = q.eq('category', cat);
       if (startIso) q = q.gte('created_at', startIso);
       if (endIso) q = q.lte('created_at', endIso);
-      if (searchLike) q = q.or(`action.ilike.%${searchLike}%,entity_id.ilike.%${searchLike}%,entity_type.ilike.%${searchLike}%`);
+      if (searchLike) q = q.or(`action.ilike.%${searchLike}%,entity_id.ilike.%${searchLike}%,entity_type.ilike.%${searchLike}%,payload_after->>actorUsername.ilike.%${searchLike}%,payload_after->>target.ilike.%${searchLike}%`);
       return q;
     };
 
@@ -108,7 +108,7 @@ export async function GET(request: Request) {
         resource: log.entity_type,
         resourceId: log.entity_id,
         category: log.category || payload.category || 'OPERATIONAL_BANKING_EVENT',
-        actorStaffNumber: payload.actorStaffNumber || '202010',
+        actorStaffNumber: payload.actorStaffNumber || 'SYSTEM',
         actorUsername: payload.actorUsername || 'system',
         actorRole: payload.userRole || payload.actorRole || 'SYSTEM',
         target: payload.target || log.entity_id || log.entity_type || 'SYSTEM',
@@ -153,9 +153,9 @@ export async function POST(request: Request) {
     const body = await request.json();
     const event = body.event || body;
 
-    if (!event || !event.action) {
+    if (!event || !event.action || !/^[A-Z0-9_]{3,80}$/.test(String(event.action))) {
       return NextResponse.json(
-        { success: false, message: 'Invalid payload: action is required' },
+        { success: false, message: 'Invalid payload: valid uppercase action code is required' },
         { status: 400, headers: NO_CACHE_HEADERS }
       );
     }
@@ -164,20 +164,20 @@ export async function POST(request: Request) {
     const clientIp = extractClientIp(request);
     const payloadAfter = {
       ...(event.payload_after || {}),
-      userRole: auth.session?.role || event.actor || event.userRole || 'SYSTEM_ADMIN',
-      actorStaffNumber: auth.session?.staffNumber || event.actorStaffNumber || '202010',
-      actorUsername: auth.session?.username || event.actorUsername || 'system',
+      userRole: auth.session?.role || 'SYSTEM',
+      actorStaffNumber: auth.session?.staffNumber || 'SYSTEM',
+      actorUsername: auth.session?.username || 'system',
       target: event.target || event.entityId || 'SYSTEM',
       details: typeof event.details === 'object' ? event.details : { message: event.details || '' }
     };
 
     const insertPayload: any = {
-      action: event.action,
+      action: String(event.action),
       entity_type: event.resource || event.entityType || 'SYSTEM_MODULE',
       entity_id: event.resourceId || event.entityId || 'SYS-01',
-      user_id: auth.session?.userId || event.userId || null,
+      user_id: auth.session?.userId || null,
       ip_address: clientIp,
-      user_agent: request.headers.get('user-agent') || event.userAgent || 'GGYF-Web-Portal',
+      user_agent: request.headers.get('user-agent') || 'GGYF-Web-Portal',
       payload_before: event.payload_before ?? null,
       payload_after: payloadAfter,
       category: (['SUPER_ADMIN_IT', 'SYSTEM_ADMIN'].includes(auth.session.role) && event.category) ? event.category : 'OPERATIONAL_BANKING_EVENT'
@@ -188,7 +188,7 @@ export async function POST(request: Request) {
     if (error) {
       console.warn('[API /api/audit] Supabase insert warning:', error.message);
       return NextResponse.json(
-        { success: false, message: error.message },
+        { success: false, message: sanitizeDbError(error, 'Failed to record audit event') },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
