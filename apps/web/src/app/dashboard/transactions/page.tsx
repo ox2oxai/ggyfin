@@ -135,7 +135,21 @@ export default function TransactionsPage() {
 
   const [txnPage, setTxnPage] = useState(1);
   const [txnPagination, setTxnPagination] = useState<PaginationMeta | null>(null);
+  const [expandedTxnId, setExpandedTxnId] = useState<string | null>(null);
   const txnAbortRef = React.useRef<AbortController | null>(null);
+
+  const formatIstShort = (raw: string) => {
+    const dt = new Date(raw);
+    if (Number.isNaN(dt.getTime())) return raw;
+    return new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    }).format(dt);
+  };
 
   const fetchData = async (targetPage = txnPage) => {
     txnAbortRef.current?.abort();
@@ -640,21 +654,17 @@ export default function TransactionsPage() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-sandstone-200/70 border-b border-clay text-forest-900 font-bold">
                   <tr>
-                    <th className="py-3 px-4">{t.colTxnId}</th>
-                    <th className="py-3 px-4">{t.colDateTime}</th>
+                    <th className="py-3 px-4">Date &amp; Ref</th>
                     <th className="py-3 px-4">{t.colAccount}</th>
                     <th className="py-3 px-4">{t.colType}</th>
-                    <th className="py-3 px-4 text-right">{t.colDebit}</th>
-                    <th className="py-3 px-4 text-right">{t.colCredit}</th>
-                    <th className="py-3 px-4 text-right">{t.colBalance}</th>
-                    <th className="py-3 px-4">{t.colDualControl}</th>
-                    <th className="py-3 px-4 text-center">{t.colStatus}</th>
+                    <th className="py-3 px-4 text-right">Amount &amp; Balance</th>
+                    <th className="py-3 px-4 text-right">{t.colStatus}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-clay/40 font-medium">
-                  {isLoading && filteredLedger.length === 0 ? (<tr><td colSpan={9} className="py-16 text-center text-xs text-forest-800">Loading ledger transactions...</td></tr>) : filteredLedger.length === 0 ? (
+                  {isLoading && filteredLedger.length === 0 ? (<tr><td colSpan={5} className="py-16 text-center text-xs text-forest-800">Loading ledger transactions...</td></tr>) : filteredLedger.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-16 text-center text-forest-900/80">
+                      <td colSpan={5} className="py-16 text-center text-forest-900/80">
                         <div className="flex flex-col items-center justify-center gap-2">
                           <ArrowLeftRight className="w-8 h-8 text-forest-800/30" />
                           <p className="font-bold text-forest-900 text-sm">No Transactions Recorded</p>
@@ -665,81 +675,107 @@ export default function TransactionsPage() {
                       </td>
                     </tr>
                   ) : (
-                    filteredLedger.map((item) => (
-                      <tr key={item.id} className="hover:bg-sandstone-100/60 transition-colors">
-                        <td className="py-3 px-4 font-mono font-bold text-forest-900">
-                          <div>{item.id}</div>
-                          <div className="text-[11px] text-forest-900/80 font-sans">{item.referenceId}</div>
-                        </td>
-
-                        <td className="py-3 px-4 text-forest-800/80 whitespace-nowrap">
-                          {item.timestamp}
-                        </td>
-
-                        <td className="py-3 px-4">
-                          <p className="font-bold text-forest-900">{item.borrowerName}</p>
-                          <p className="text-[11px] font-mono text-forest-800/80">{item.accountNumber}</p>
-                          <p className="text-[11px] font-mono text-terracotta-600 font-semibold">CIF: {item.customerId}</p>
-                        </td>
-
-                        <td className="py-3 px-4">
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-bold ${
-                              item.type === 'DISBURSEMENT'
-                                ? 'bg-amber-100 text-amber-900'
-                                : item.type === 'UPI_REPAYMENT'
-                                ? 'bg-emerald-100 text-emerald-900'
-                                : item.type === 'CASH_COLLECTION'
-                                ? 'bg-blue-100 text-blue-900'
-                                : 'bg-sandstone-200 text-forest-900'
-                            }`}
+                    filteredLedger.map((item) => {
+                      const isExpanded = expandedTxnId === item.id;
+                      return (
+                        <React.Fragment key={item.id}>
+                          <tr
+                            onClick={() => setExpandedTxnId(isExpanded ? null : item.id)}
+                            className="hover:bg-sandstone-100/60 transition-colors cursor-pointer"
                           >
-                            {item.type}
-                          </span>
-                        </td>
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <div className="font-semibold text-forest-900">{formatIstShort(item.timestamp)}</div>
+                              <div className="text-[11px] font-mono text-forest-800/80">{item.referenceId}</div>
+                            </td>
 
-                        <td className="py-3 px-4 text-right font-mono font-bold text-terracotta-600">
-                          {item.debit > 0 ? `₹${item.debit.toLocaleString('en-IN')}` : '-'}
-                        </td>
+                            <td className="py-3 px-4">
+                              <div className="font-bold text-forest-900">{item.borrowerName}</div>
+                              <div className="text-[11px] font-mono text-forest-800/80">
+                                A/C ••{String(item.accountNumber || '').slice(-4)}
+                              </div>
+                            </td>
 
-                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-700">
-                          {item.credit > 0 ? `₹${item.credit.toLocaleString('en-IN')}` : '-'}
-                        </td>
-
-                        <td className="py-3 px-4 text-right font-mono font-bold text-forest-900">
-                          ₹{item.balanceAfter.toLocaleString('en-IN')}
-                        </td>
-
-                        <td className="py-3 px-4 text-[11px]">
-                          <div>Maker: <strong className="font-mono">{item.makerId}</strong></div>
-                          {item.checkerId ? (
-                            <div>Checker: <strong className="font-mono text-emerald-700">{item.checkerId}</strong></div>
-                          ) : (
-                            <div className="text-amber-700 font-semibold">Checker Verification Pending</div>
-                          )}
-                        </td>
-
-                        <td className="py-3 px-4 text-center">
-                          {item.status === 'SETTLED' ? (
-                            <span className="inline-flex items-center gap-1 text-emerald-700 font-bold text-[11px]">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Settled</span>
-                            </span>
-                          ) : (
-                            <div className="flex flex-col items-center gap-1">
-                              <span className="text-[11px] text-amber-700 font-bold">Unverified</span>
-                              <button
-                                disabled={verifyingTxnId === item.id}
-                                onClick={() => handleVerifyCash(item)}
-                                className="disabled:opacity-50 px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[11px] font-bold shadow-xs transition-all"
+                            <td className="py-3 px-4">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                                  item.type === 'DISBURSEMENT'
+                                    ? 'bg-amber-100 text-amber-900'
+                                    : item.type === 'UPI_REPAYMENT'
+                                    ? 'bg-emerald-100 text-emerald-900'
+                                    : item.type === 'CASH_COLLECTION'
+                                    ? 'bg-blue-100 text-blue-900'
+                                    : 'bg-sandstone-200 text-forest-900'
+                                }`}
                               >
-                                {t.verifyCashBtn}
-                              </button>
-                            </div>
+                                {item.type}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-4 text-right font-mono whitespace-nowrap">
+                              <div className={`font-bold ${item.debit > 0 ? 'text-terracotta-600' : 'text-emerald-700'}`}>
+                                {item.debit > 0 ? `-₹${item.debit.toLocaleString('en-IN')}` : `+₹${item.credit.toLocaleString('en-IN')}`}
+                              </div>
+                              <div className="text-[11px] text-forest-800/80">
+                                Bal: ₹{item.balanceAfter.toLocaleString('en-IN')}
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center justify-end gap-2">
+                                {item.status === 'SETTLED' ? (
+                                  <span className="inline-flex items-center gap-1 text-emerald-700 font-bold text-[11px]">
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>Settled</span>
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={verifyingTxnId === item.id}
+                                    onClick={(e) => { e.stopPropagation(); handleVerifyCash(item); }}
+                                    className="disabled:opacity-50 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-[11px] font-bold shadow-xs transition-all"
+                                  >
+                                    {t.verifyCashBtn}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); setExpandedTxnId(isExpanded ? null : item.id); }}
+                                  className="text-[11px] font-bold text-terracotta-700 hover:underline cursor-pointer"
+                                >
+                                  {isExpanded ? 'Hide ▲' : 'Details ▼'}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <tr className="bg-white/90">
+                              <td colSpan={5} className="px-4 py-3 text-xs border-t border-clay/30">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                  <div>
+                                    <div className="text-[11px] font-bold text-forest-800/70">Transaction ID</div>
+                                    <div className="font-mono text-[11px] text-forest-900 break-all">{item.id}</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-[11px] font-bold text-forest-800/70">Full CBS A/C &amp; CIF</div>
+                                    <div className="font-mono text-[11px] text-forest-900">{item.accountNumber} • CIF {item.customerId}</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-[11px] font-bold text-forest-800/70">Dual-Control Signatures</div>
+                                    <div className="font-mono text-[11px] text-forest-900">
+                                      Maker: {item.makerId} • Checker: {item.checkerId || 'Pending'}
+                                    </div>
+                                  </div>
+                                  <div>
+                                    <div className="text-[11px] font-bold text-forest-800/70">Exact Timestamp</div>
+                                    <div className="font-mono text-[11px] text-forest-900">{item.timestamp}</div>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
                           )}
-                        </td>
-                      </tr>
-                    ))
+                        </React.Fragment>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

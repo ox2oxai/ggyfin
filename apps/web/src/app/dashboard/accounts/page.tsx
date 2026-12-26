@@ -74,6 +74,7 @@ export default function AccountsPage() {
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [statusCounts, setStatusCounts] = useState<{ all: number; active: number; pendingApproval: number; closed: number } | null>(null);
   const [accountsError, setAccountsError] = useState('');
+  const [expandedAccId, setExpandedAccId] = useState<string | null>(null);
   const cursorStackRef = React.useRef<string[]>([]);
   const nextCursorRef = React.useRef<string | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
@@ -686,42 +687,30 @@ export default function AccountsPage() {
                   </td>
                 </tr>
               ) : (
-                filteredAccounts.map((acc) => (
-                <tr key={acc.id} className="hover:bg-sandstone-100/60 transition-colors">
-                  <td className="py-3.5 px-4 font-mono font-bold text-forest-900">
+                filteredAccounts.map((acc) => {
+                  const isExpanded = expandedAccId === acc.id;
+                  return (
+                  <React.Fragment key={acc.id}>
+                  <tr
+                    onClick={() => setExpandedAccId(isExpanded ? null : acc.id)}
+                    className="hover:bg-sandstone-100/60 transition-colors cursor-pointer"
+                  >
+                  <td className="py-3.5 px-4 font-mono font-bold text-forest-900 whitespace-nowrap">
                     <div className="text-xs">{acc.accountNumber}</div>
-                    <div className="text-[11px] text-terracotta-600 font-sans mt-0.5 font-bold">
-                      CIF: <span className="font-mono">{acc.customerId}</span>
-                    </div>
-                    <div className="text-[11px] text-forest-900/80 font-sans mt-0.5">
-                      {t.makerSignature}: <span className="font-semibold">{acc.makerId}</span>
-                      {acc.checkerId && (
-                        <span> • {t.checkerSignature}: {acc.checkerId}</span>
-                      )}
-                    </div>
                   </td>
 
                   <td className="py-3.5 px-4">
                     <p className="font-bold text-forest-900">{acc.borrowerName}</p>
-                    <p className="text-[11px] text-forest-900/85">
-                      {acc.maskedAadhaar} • {acc.taluk}
-                    </p>
                   </td>
 
                   <td className="py-3.5 px-4">
                     <p className="font-semibold text-forest-900">{acc.product}</p>
-                    <p className="text-[11px] text-forest-900/85">
-                      ₹{acc.principal.toLocaleString('en-IN')} • {acc.interestRate}% • {acc.tenureMonths}m
-                    </p>
                   </td>
 
-                  <td className="py-3.5 px-4">
+                  <td className="py-3.5 px-4 whitespace-nowrap">
                     <p className={`font-mono font-bold text-sm ${acc.balance === 0 ? 'text-emerald-700' : 'text-forest-900'}`}>
                       ₹{acc.balance.toLocaleString('en-IN')}
                     </p>
-                    {acc.balance === 0 && acc.status === 'CLOSED' && (
-                      <span className="text-[11px] text-emerald-700 font-bold">Zero-Balance (NOC Issued)</span>
-                    )}
                   </td>
 
                   <td className="py-3.5 px-4">
@@ -739,15 +728,17 @@ export default function AccountsPage() {
                       <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
                       <span>{acc.status}</span>
                     </span>
-                    {acc.suspensionReason && (
-                      <p className="text-[11px] text-red-600 mt-1 max-w-xs truncate" title={acc.suspensionReason}>
-                        {acc.suspensionReason}
-                      </p>
-                    )}
                   </td>
 
-                  <td className="py-3.5 px-4 text-right">
+                  <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedAccId(isExpanded ? null : acc.id)}
+                        className="px-2 py-1 text-[11px] font-bold text-terracotta-700 hover:underline cursor-pointer"
+                      >
+                        {isExpanded ? 'Hide ▲' : 'Details ▼'}
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -759,6 +750,7 @@ export default function AccountsPage() {
                         360° Manage
                       </button>
                       <button
+                        type="button"
                         onClick={() => {
                           setSelectedAccount(acc);
                           setShowGuarantorModal(true);
@@ -806,6 +798,7 @@ export default function AccountsPage() {
 
                       {acc.status === 'CLOSED' && (
                         <button
+                          type="button"
                           onClick={() => {
                             setSelectedAccount(acc);
                             setShowNocModal(true);
@@ -818,19 +811,53 @@ export default function AccountsPage() {
                       )}
 
                       <button
+                        type="button"
                         onClick={() => {
                           setSelectedAccount(acc);
                           setShowDeleteModal(true);
                         }}
                         className="px-2 py-1 text-forest-900/80 hover:text-red-600 rounded-lg text-[11px] transition-all"
                         title="Delete / Retention Policy"
+                        aria-label="Delete or view retention policy"
                       >
                         <Info className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </td>
                 </tr>
-              )))}
+                {isExpanded && (
+                  <tr className="bg-white/90">
+                    <td colSpan={6} className="px-4 py-3 text-xs border-t border-clay/30">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div>
+                          <div className="text-[11px] font-bold text-forest-800/70">Customer CIF &amp; Signatures</div>
+                          <div className="font-mono text-[11px] text-forest-900">
+                            CIF: {acc.customerId} • {t.makerSignature}: {acc.makerId}{acc.checkerId ? ` • ${t.checkerSignature}: ${acc.checkerId}` : ''}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold text-forest-800/70">KYC &amp; Taluk</div>
+                          <div className="text-[11px] text-forest-900">{acc.maskedAadhaar} • {acc.taluk}</div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold text-forest-800/70">Sanction Terms</div>
+                          <div className="text-[11px] text-forest-900">
+                            ₹{acc.principal.toLocaleString('en-IN')} • {acc.interestRate}% p.a. • {acc.tenureMonths}m
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold text-forest-800/70">Status Notes</div>
+                          <div className="text-[11px] text-forest-900">
+                            {acc.suspensionReason || (acc.balance === 0 && acc.status === 'CLOSED' ? 'Zero-Balance (NOC Issued)' : 'Standard active servicing')}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                </React.Fragment>
+                );
+              }))}
             </tbody>
           </table>
         </div>

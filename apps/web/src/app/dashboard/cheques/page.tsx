@@ -32,6 +32,7 @@ export default function ChequesPage() {
   const [toast, setToast] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [modalError, setModalError] = useState('');
+  const [expandedChequeId, setExpandedChequeId] = useState<string | null>(null);
 
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
@@ -313,45 +314,45 @@ export default function ChequesPage() {
             <tr>
               <th className="px-4 py-3 font-bold">Cheque No</th>
               <th className="px-4 py-3 font-bold">Payee Name</th>
-              <th className="px-4 py-3 font-bold">Purpose & Linked A/C</th>
-              <th className="px-4 py-3 font-bold">Issued / Expiry</th>
-              <th className="px-4 py-3 font-bold">Amount</th>
+              <th className="px-4 py-3 font-bold text-right">Amount</th>
               <th className="px-4 py-3 font-bold">Status</th>
-              <th className="px-4 py-3 font-bold">Actions</th>
+              <th className="px-4 py-3 font-bold text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-clay/50">
             {loading ? (
-              <tr><td colSpan={7} className="p-6 text-center text-slate-500">Loading cheque register...</td></tr>
+              <tr><td colSpan={5} className="p-6 text-center text-slate-500">Loading cheque register...</td></tr>
             ) : cheques.length === 0 ? (
-              <tr><td colSpan={7} className="p-6 text-center text-slate-500">No cheques found for this filter.</td></tr>
+              <tr><td colSpan={5} className="p-6 text-center text-slate-500">No cheques found for this filter.</td></tr>
             ) : (
-              cheques.map((c) => (
-                <tr key={c.id} className="hover:bg-sandstone-50/60">
-                  <td className="px-4 py-3 font-mono font-bold text-forest-900">#{c.cheque_number}</td>
+              cheques.map((c) => {
+                const isExpanded = expandedChequeId === c.id;
+                return (
+                <React.Fragment key={c.id}>
+                <tr
+                  onClick={() => setExpandedChequeId(isExpanded ? null : c.id)}
+                  className="hover:bg-sandstone-50/60 cursor-pointer"
+                >
+                  <td className="px-4 py-3 font-mono font-bold text-forest-900 whitespace-nowrap">#{c.cheque_number}</td>
                   <td className="px-4 py-3 font-semibold">{c.payee_name}</td>
+                  <td className="px-4 py-3 text-right font-mono font-bold whitespace-nowrap">₹{Number(c.amount).toLocaleString('en-IN')}</td>
                   <td className="px-4 py-3">
-                    <div className="font-semibold text-forest-900">{c.purpose}</div>
-                    {c.accounts && (
-                      <div className="text-[11px] text-slate-500">
-                        A/C: {c.accounts.legacy_account_number || c.accounts.account_number}
-                      </div>
-                    )}
+                    <span className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-800">
+                      {c.status}{c.isStale ? ' (STALE)' : ''}
+                    </span>
                   </td>
-                  <td className="px-4 py-3">
-                    <div>{c.issued_date}</div>
-                    <div className={`text-[11px] ${c.isStale ? 'font-bold text-red-600' : 'text-slate-500'}`}>
-                      Exp: {c.expiry_date} {c.isStale ? '(STALE)' : ''}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 font-bold">₹{Number(c.amount).toLocaleString('en-IN')}</td>
-                  <td className="px-4 py-3">
-                    <span className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-bold text-slate-800">{c.status}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1.5">
+                  <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex flex-wrap justify-end items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedChequeId(isExpanded ? null : c.id)}
+                        className="px-2 py-1 text-[11px] font-bold text-terracotta-700 hover:underline cursor-pointer"
+                      >
+                        {isExpanded ? 'Hide ▲' : 'Details ▼'}
+                      </button>
                       {c.status === 'ISSUED' && !c.authorized_by_user_id && (
                         <button
+                          type="button"
                           disabled={submitting}
                           onClick={() => handleChequeAction(c.id, 'AUTHORIZE_CHEQUE')}
                           className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700 disabled:opacity-50"
@@ -362,6 +363,7 @@ export default function ChequesPage() {
                       {c.status === 'ISSUED' && (
                         <>
                           <button
+                            type="button"
                             disabled={submitting}
                             onClick={() => handleChequeAction(c.id, 'MARK_CLEARED')}
                             className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
@@ -369,6 +371,7 @@ export default function ChequesPage() {
                             Mark Cleared
                           </button>
                           <button
+                            type="button"
                             disabled={submitting}
                             onClick={() => handleChequeAction(c.id, 'STOP_PAYMENT')}
                             className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-bold text-red-700 disabled:opacity-50"
@@ -380,7 +383,33 @@ export default function ChequesPage() {
                     </div>
                   </td>
                 </tr>
-              ))
+                {isExpanded && (
+                  <tr className="bg-sandstone-50/70">
+                    <td colSpan={5} className="px-4 py-3 text-xs border-t border-clay/30">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <div className="text-[11px] font-bold text-slate-500">Purpose &amp; Linked A/C</div>
+                          <div className="font-semibold text-forest-900">
+                            {c.purpose}{c.accounts ? ` (A/C: ${c.accounts.legacy_account_number || c.accounts.account_number})` : ''}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold text-slate-500">Issued / Expiry Date</div>
+                          <div className={c.isStale ? 'font-bold text-red-600' : 'text-forest-900'}>
+                            {c.issued_date} → {c.expiry_date} {c.isStale ? '(STALE)' : ''}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold text-slate-500">Clearing Reference</div>
+                          <div className="font-mono text-forest-900">{c.bank_clearing_ref || 'Pending clearing'}</div>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                </React.Fragment>
+                );
+              })
             )}
           </tbody>
         </table>
