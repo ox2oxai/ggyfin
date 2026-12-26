@@ -5,7 +5,7 @@ import { parsePaginationParams, buildPaginationMeta } from '../../../lib/paginat
 import { requireStaffSession } from '../../../lib/server-auth';
 import { fetchAllRows, writeServerAuditLog, sanitizeDbError, NO_CACHE_HEADERS, getIstToday } from '../../../lib/api-utils';
 import { postBalancedGlBatch } from '../../../lib/gl-poster';
-import { NotificationEventType } from '@nbfc/shared';
+import { buildBilingualPreDebitReminder, NotificationEventType } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 
 export const dynamic = 'force-dynamic';
@@ -226,6 +226,26 @@ export async function POST(request: Request) {
 
       if (!auditRes.ok) {
         return NextResponse.json({ success: false, message: auditRes.error || 'Failed to register mandate' }, { status: 500, headers: NO_CACHE_HEADERS });
+      }
+
+      if (cust?.id) {
+        await supabase.from('payment_mandates').upsert(
+          {
+            account_id: acc.id,
+            customer_id: cust.id,
+            mandate_type: body.mandateType === 'UPI_AUTOPAY' ? 'UPI_AUTOPAY' : 'E_NACH',
+            umrn,
+            bank_name: cleanBank,
+            ifsc_code: cleanIfsc,
+            masked_account_no: maskedDestAcc,
+            max_ceiling_inr: ceiling,
+            frequency: body.frequency || 'MONTHLY',
+            status: 'ACTIVE',
+            next_debit_date: body.nextDebitDate || null,
+            updated_at: registeredAt
+          },
+          { onConflict: 'umrn' }
+        );
       }
 
       return NextResponse.json({
@@ -523,6 +543,55 @@ export async function POST(request: Request) {
           settlements
         }
       }, { headers: NO_CACHE_HEADERS });
+    }
+
+    // -----------------------------------------------------------------
+    // ACTION: SEND_T3_PREDEBIT_REMINDERS (Kannada + English T-3 Day Alert)
+    // -----------------------------------------------------------------
+    if (action === 'SEND_T3_PREDEBIT_REMINDERS') {
+      const targetDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const { data: dueMandates, error: mErr } = await supabase
+        .from('payment_mandates')
+        .select('id, umrn, max_ceiling_inr, next_debit_date, accounts(account_number, loan_details(emi_amount)), customers(cif_number, full_name, phone)')
+        .eq('status', 'ACTIVE')
+        .lte('next_debit_date', targetDate);
+
+      if (mErr) {
+        return NextResponse.json({ success: false, message: sanitizeDbError(mErr, 'Failed to query due mandates') }, { status: 500, headers: NO_CACHE_HEADERS });
+      }
+
+      let notifiedCount = 0;
+      for (const m of dueMandates || []) {
+        const acc = Array.isArray(m.accounts) ? m.accounts[0] : m.accounts;
+        const cust = Array.isArray(m.customers) ? m.customers[0] : m.customers;
+        const loanDet = acc?.loan_details ? (Array.isArray(acc.loan_details) ? acc.loan_details[0] : acc.loan_details) : null;
+        const debitAmt = Number(loanDet?.emi_amount || m.max_ceiling_inr || 0);
+        if (!cust?.phone || !acc?.account_number || debitAmt <= 0) continue;
+
+        const msg = buildBilingualPreDebitReminder({
+          borrowerName: cust.full_name || 'Borrower',
+          accountNumber: acc.account_number,
+          debitAmountInr: debitAmt,
+          debitDateIso: m.next_debit_date || targetDate,
+          umrn: m.umrn
+        });
+
+        dispatchBorrowerNotification({
+          recipientPhone: cust.phone,
+          eventType: NotificationEventType.REPAYMENT_RECEIVED,
+          customerId: cust.cif_number,
+          accountNumber: acc.account_number,
+          variables: { var1: msg.en, var2: msg.kn }
+        }).catch(() => {});
+
+        await supabase
+          .from('payment_mandates')
+          .update({ last_pre_debit_notified_at: new Date().toISOString() })
+          .eq('id', m.id);
+        notifiedCount++;
+      }
+
+      return NextResponse.json({ success: true, targetDate, notifiedCount }, { headers: NO_CACHE_HEADERS });
     }
 
     return NextResponse.json({ success: false, message: 'Unknown action' }, { status: 400 });

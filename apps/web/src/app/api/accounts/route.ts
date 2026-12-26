@@ -5,6 +5,9 @@ import { parsePaginationParams, buildPaginationMeta } from '../../../lib/paginat
 import {
   AccountOpeningSchema,
   AadhaarMaskRegex,
+  buildLoanVirtualAccountNumber,
+  buildLoanVirtualUpiUri,
+  evaluatePennyDropDirectDisbursement,
   generateAmortizationSchedule,
   generateCBSAccountNumber, calculateEMI,
   generateCustomerId,
@@ -847,12 +850,17 @@ export async function POST(request: Request) {
           status,
           account_number,
           account_type,
+          branch_code,
           scheme_code,
           current_balance,
           maker_user_id,
           customers (
             id,
-            created_by_user_id
+            created_by_user_id,
+            bank_account_no,
+            bank_ifsc,
+            penny_drop_status,
+            penny_drop_confidence
           )
         `)
         .eq('id', accountId)
@@ -933,6 +941,18 @@ export async function POST(request: Request) {
             itemCategory: 'ORNAMENT',
             tenureMonths: tenureNum
           });
+        }
+
+        // Direct Bank-to-Bank & Penny-Drop Verification Gate (RBI Digital Lending 2025)
+        const pennyEval = evaluatePennyDropDirectDisbursement({
+          disbursementChannel: body.disbursementChannel || 'DIRECT_COMPANY_BANK',
+          bankAccountNo: custObj?.bank_account_no,
+          bankIfsc: custObj?.bank_ifsc,
+          pennyDropStatus: custObj?.penny_drop_status,
+          pennyDropConfidence: custObj?.penny_drop_confidence != null ? Number(custObj.penny_drop_confidence) : 0
+        });
+        if (!pennyEval.passed) {
+          return NextResponse.json({ success: false, message: pennyEval.reason }, { status: 422 });
         }
         validatedLoan = loan;
       }
@@ -1062,6 +1082,31 @@ export async function POST(request: Request) {
           }
         }
         cachedStatusCounts = null;
+
+        // Provision per-loan dedicated Virtual Account (VA) & dynamic UPI Intent
+        const branchCode = targetAcc.branch_code || '2020';
+        const vaNo = buildLoanVirtualAccountNumber(branchCode, targetAcc.account_number);
+        const vaVpa = process.env.GGY_COLLECTION_VPA || 'ggyfinance@icici';
+        const vaIfsc = process.env.GGY_VA_IFSC || 'ICIC0000104';
+        const upiIntentUri = buildLoanVirtualUpiUri({
+          vpa: vaVpa,
+          payeeName: 'GGY Finance Pvt Ltd',
+          amount: Number(validatedLoan.emi_amount || sanctionAmt),
+          virtualAccountNo: vaNo,
+          accountNumber: targetAcc.account_number
+        });
+        await supabase.from('loan_virtual_accounts').upsert(
+          {
+            account_id: accountId,
+            branch_code: branchCode,
+            virtual_account_no: vaNo,
+            ifsc_code: vaIfsc,
+            upi_vpa: vaVpa,
+            upi_intent_uri: upiIntentUri,
+            status: 'ACTIVE'
+          },
+          { onConflict: 'account_id' }
+        );
 
         // Trigger Statutory TRAI DLT & WhatsApp Alert
         try {
