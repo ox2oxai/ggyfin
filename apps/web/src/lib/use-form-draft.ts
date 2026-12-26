@@ -82,6 +82,7 @@ export function useFormDraft<T>({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+    staffIdRef.current = getActiveDraftStaffId();
     hydratedRef.current = false;
     setHasRestoredDraft(false);
     setLastSavedAt(null);
@@ -128,10 +129,17 @@ export function useFormDraft<T>({
       if (timerRef.current) {
         clearTimeout(timerRef.current);
         timerRef.current = null;
-        flushNow();
       }
     };
   }, [value, enabled, debounceMs, getKey]);
+
+  // Flush pending draft only on unmount
+  useEffect(() => {
+    return () => {
+      if (typeof window === 'undefined' || !hydratedRef.current || !enabled) return;
+      try { localStorage.setItem(getKey(), serializeDraft(valueRef.current, Date.now())); } catch {}
+    };
+  }, [enabled, getKey]);
 
   const clearDraft = useCallback(() => {
     if (timerRef.current) {

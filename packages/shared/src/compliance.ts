@@ -181,6 +181,22 @@ export function evaluateRbiGoldTieredLtv(input: {
   violations: string[];
 } {
   const violations: string[] = [];
+  if (
+    !Number.isFinite(input.principalAmount) || input.principalAmount <= 0 ||
+    !Number.isFinite(input.netWeightGrams) || input.netWeightGrams <= 0 ||
+    !Number.isFinite(input.prevCloseRate) || input.prevCloseRate <= 0 ||
+    !Number.isFinite(input.trailing30dAvgRate) || input.trailing30dAvgRate <= 0 ||
+    !Number.isFinite(input.tenureMonths) || input.tenureMonths <= 0
+  ) {
+    return {
+      passed: false,
+      valuationRatePerGram: 0,
+      goldValue: 0,
+      ltvPercent: 999,
+      applicableLtvCap: 75,
+      violations: ['Invalid or non-finite gold loan valuation parameters.']
+    };
+  }
   const valuationRatePerGram = Math.min(input.prevCloseRate, input.trailing30dAvgRate);
   const goldValue = Math.round(input.netWeightGrams * valuationRatePerGram * 100) / 100;
   const totalBulletExposure = input.principalAmount + input.totalMaturityInterest;
@@ -263,6 +279,7 @@ export function calculateAprIrr(input: {
 }): number {
   const netDisbursed = input.principal - input.processingCharge - input.insurancePremium;
   if (netDisbursed <= 0 || input.emiAmount <= 0 || input.tenureMonths <= 0) return 0;
+  if (input.emiAmount * input.tenureMonths <= netDisbursed) return 0;
 
   let r = 0.015; // initial monthly rate guess (18% p.a.)
   for (let iter = 0; iter < 40; iter++) {
@@ -283,12 +300,13 @@ export function calculateAprIrr(input: {
 
 /** RBI Digital Lending 8:00 AM - 7:00 PM IST Recovery Contact Lock */
 export function isWithinRbiRecoveryHours(istHour?: number): { allowed: boolean; istHour: number } {
-  const hour =
+  const rawHour =
     typeof istHour === 'number'
       ? istHour
       : Number(
           new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }).format(new Date())
         );
+  const hour = rawHour === 24 ? 0 : rawHour;
   return { allowed: hour >= 8 && hour < 19, istHour: hour };
 }
 

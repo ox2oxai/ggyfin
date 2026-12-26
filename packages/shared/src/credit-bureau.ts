@@ -184,7 +184,7 @@ export function calculateRbiSbrProvisioning(
   records: CreditBureauBorrowerProfile[],
   meta?: { nbfcName?: string; nbfcRegistrationNo?: string }
 ): RbiSbrProvisioningReturn {
-  const reportingDate = new Date().toISOString().split('T')[0];
+  const reportingDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 
   let standardExp = 0, standardCnt = 0;
   let sma0Exp = 0, sma0Cnt = 0;

@@ -103,19 +103,22 @@ export class ComplianceEvaluator {
     ruleCode: ComplianceRuleCode
   ): Promise<{ mode: ExecutionMode; params: Record<string, any> }> {
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('compliance_rule_registry')
         .select('execution_mode, rule_params')
         .eq('rule_code', ruleCode)
         .maybeSingle();
+      if (error) {
+        console.warn(`[ComplianceEvaluator] Failed reading rule ${ruleCode}:`, error.message);
+      }
       if (data) {
         return {
           mode: data.execution_mode as ExecutionMode,
           params: (data.rule_params && typeof data.rule_params === 'object' ? data.rule_params : {}) as Record<string, any>
         };
       }
-    } catch {
-      // Fallback safely when table is not yet migrated in isolated unit environments
+    } catch (err: any) {
+      console.warn(`[ComplianceEvaluator] Exception reading rule ${ruleCode}:`, err?.message);
     }
     return { mode: DEFAULT_RULE_MODES[ruleCode] || 'SHADOW', params: {} };
   }
@@ -149,7 +152,7 @@ export class ComplianceEvaluator {
     if (ruleCode === 'KA_INTEREST_CAP') {
       let capParams = { securedMaxRoi: Number(params.securedMaxRoi ?? 14), unsecuredMaxRoi: Number(params.unsecuredMaxRoi ?? 16) };
       try {
-        const { data: capRow } = await supabase
+        const { data: capRow, error: capErr } = await supabase
           .from('regulatory_rate_caps')
           .select('max_roi_percent')
           .eq('regime', 'PHASE_1_KA')
@@ -158,11 +161,16 @@ export class ComplianceEvaluator {
           .order('updated_at', { ascending: false })
           .limit(1)
           .maybeSingle();
+        if (capErr) {
+          console.warn('[ComplianceEvaluator] regulatory_rate_caps read warning:', capErr.message);
+        }
         if (capRow?.max_roi_percent) {
           if (ctx.isSecured) capParams.securedMaxRoi = Number(capRow.max_roi_percent);
           else capParams.unsecuredMaxRoi = Number(capRow.max_roi_percent);
         }
-      } catch {}
+      } catch (err: any) {
+        console.warn('[ComplianceEvaluator] regulatory_rate_caps exception:', err?.message);
+      }
       const res = evaluateKaInterestCap(Number(ctx.roiPercent || 0), Boolean(ctx.isSecured), capParams);
       passed = res.passed;
       message = res.message;

@@ -50,7 +50,10 @@ export interface KaKfsDocumentInput {
 }
 
 export function computeStatutoryRedemptionDueDate(dateOfPawnIso: string): string {
-  const dt = new Date(`${dateOfPawnIso.slice(0, 10)}T00:00:00Z`);
+  const dt = new Date(`${String(dateOfPawnIso || '').slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(dt.getTime())) {
+    throw new Error(`Invalid dateOfPawnIso: "${dateOfPawnIso}"`);
+  }
   dt.setUTCFullYear(dt.getUTCFullYear() + 1);
   dt.setUTCDate(dt.getUTCDate() + 15);
   return dt.toISOString().slice(0, 10);

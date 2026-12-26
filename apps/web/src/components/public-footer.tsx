@@ -27,6 +27,7 @@ export function PublicFooter() {
   const [branches, setBranches] = useState<BranchRecord[]>(DEFAULT_BRANCHES);
 
   useEffect(() => {
+    let mounted = true;
     const handleSync = () => {
       setConfig(getInstitutionConfigSync());
       setSchemes(getCreditSchemesSync());
@@ -34,14 +35,15 @@ export function PublicFooter() {
     };
     handleSync();
 
-    getInstitutionConfigAsync().then(setConfig).catch(() => {});
-    getCreditSchemesAsync().then(setSchemes).catch(() => {});
-    getBranchesAsync().then(setBranches).catch(() => {});
+    getInstitutionConfigAsync().then((c) => { if (mounted) setConfig(c); }).catch(() => {});
+    getCreditSchemesAsync().then((s) => { if (mounted) setSchemes(s); }).catch(() => {});
+    getBranchesAsync().then((b) => { if (mounted) setBranches(b); }).catch(() => {});
 
     window.addEventListener('nbfc_config_updated', handleSync);
     window.addEventListener('nbfc_schemes_updated', handleSync);
     window.addEventListener('nbfc_branches_updated', handleSync);
     return () => {
+      mounted = false;
       window.removeEventListener('nbfc_config_updated', handleSync);
       window.removeEventListener('nbfc_schemes_updated', handleSync);
       window.removeEventListener('nbfc_branches_updated', handleSync);

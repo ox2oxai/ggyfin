@@ -407,6 +407,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       } else if (e.key === 'Escape') {
         setIsQuickJumpOpen(false);
         setIsMobileSidebarOpen(false);
+        setIsProfileModalOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -680,6 +681,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
 
     if (!session) return;
+    setIsSavingProfile(true);
 
     try {
       const res = await fetch('/api/auth/reset-password', {
@@ -715,6 +717,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       }, 1500);
     } catch {
       setProfileError('Failed to change password. Please check network connection.');
+    } finally {
+      setIsSavingProfile(false);
     }
   };
 
@@ -728,7 +732,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   );
 
   // Check if current route is authorized for this user and product permissions
-  const currentTabConfig = ALL_TABS.find((tab) => pathname === tab.href || (tab.href !== '/dashboard' && pathname.startsWith(tab.href)));
+  const currentTabConfig = ALL_TABS.find((tab) => {
+    const baseHref = tab.href.split('?')[0];
+    return pathname === baseHref || (baseHref !== '/dashboard' && pathname.startsWith(baseHref));
+  });
   const isAuthorized =
     (!currentTabConfig || currentTabConfig.roles.includes(userRole)) &&
     (!pathname.startsWith('/dashboard/deposits') || !productPermsLoaded || depositsModuleEnabled);
@@ -1058,7 +1065,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* MODAL: STAFF USER PROFILE & CREDENTIALS STUDIO */}
       {/* ======================================================== */}
       {isProfileModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
+        <div role="dialog" aria-modal="true" aria-labelledby="staff-profile-modal-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
             {/* Modal Header: Saffron-Orange */}
             <div className="bg-gradient-to-r from-orange-500 via-orange-600 to-amber-600 p-6 text-white flex justify-between items-start">
@@ -1067,22 +1074,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <BadgeCheck className="w-3.5 h-3.5" />
                   <span>Institutional Staff Identity</span>
                 </div>
-                <h3 className="text-lg font-bold tracking-tight">Staff Profile & Biodata</h3>
+                <h3 id="staff-profile-modal-title" className="text-lg font-bold tracking-tight">Staff Profile & Biodata</h3>
                 <p className="text-xs text-amber-100 mt-0.5">
                   Permanent Staff Identification: <strong className="font-mono text-white">{session?.staffNumber || '202010'}</strong>
                 </p>
               </div>
               <button
+                type="button"
+                aria-label="Close profile modal"
                 onClick={() => setIsProfileModalOpen(false)}
-                className="p-1 rounded-lg text-white/90 hover:text-white hover:bg-white/20 transition-colors cursor-pointer"
+                className="p-2 rounded-lg text-white/90 hover:text-white hover:bg-white/20 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Sub-tab Navigation */}
-            <div className="flex border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 px-6 pt-2">
+            <div role="tablist" className="flex border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 px-6 pt-2">
               <button
+                type="button"
+                role="tab"
+                aria-selected={profileTab === 'DETAILS'}
                 onClick={() => setProfileTab('DETAILS')}
                 className={`py-2.5 px-4 border-b-2 transition-colors cursor-pointer ${
                   profileTab === 'DETAILS'
@@ -1093,6 +1105,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 Personal & Contact Details
               </button>
               <button
+                type="button"
+                role="tab"
+                aria-selected={profileTab === 'PASSWORD'}
                 onClick={() => setProfileTab('PASSWORD')}
                 className={`py-2.5 px-4 border-b-2 transition-colors cursor-pointer ${
                   profileTab === 'PASSWORD'
@@ -1224,9 +1239,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-xs"
+                    disabled={isSavingProfile}
+                    className="px-5 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                   >
-                    Save Profile Changes
+                    {isSavingProfile ? 'Saving...' : 'Save Profile Changes'}
                   </button>
                 </div>
               </form>
@@ -1285,9 +1301,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-xs"
+                    disabled={isSavingProfile}
+                    className="px-5 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                   >
-                    Update Password
+                    {isSavingProfile ? 'Updating...' : 'Update Password'}
                   </button>
                 </div>
               </form>

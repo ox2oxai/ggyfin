@@ -167,9 +167,7 @@ export function requireStaffSession(
   const authHeader = request.headers.get('authorization');
   const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
   const cookieToken = extractCookieValue(request.headers.get('cookie'), STAFF_SESSION_COOKIE);
-  const token = cookieToken || bearerToken;
-
-  if (!token) {
+  if (!cookieToken && !bearerToken) {
     return {
       errorResponse: NextResponse.json(
         { success: false, message: 'Authentication required. Please sign in again.' },
@@ -178,7 +176,9 @@ export function requireStaffSession(
     };
   }
 
-  const session = verifyStaffToken(token);
+  const session =
+    (bearerToken ? verifyStaffToken(bearerToken) : null) ||
+    (cookieToken ? verifyStaffToken(cookieToken) : null);
   if (!session) {
     return {
       errorResponse: NextResponse.json(

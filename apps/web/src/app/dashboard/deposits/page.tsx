@@ -5,6 +5,7 @@ import { calculateFdMaturity, calculateRdMaturity, type PaginationMeta } from '@
 import { PaginationControls } from '../../../components/PaginationControls';
 import { useFormDraft } from '../../../lib/use-form-draft';
 import { DraftBanner } from '../../../components/DraftBanner';
+import { parseJsonSafe } from '../../../lib/safe-fetch';
 import {
   PiggyBank,
   Calculator,
@@ -26,6 +27,7 @@ export default function DepositsPage() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
   const [productPerms, setProductPerms] = useState({ enableFixedDeposits: false, enableRecurringDeposits: false });
+  const [configLoaded, setConfigLoaded] = useState(false);
   const [accountsList, setAccountsList] = useState<any[]>([]);
   const [newDeposit, setNewDeposit] = useState({
     kind: 'FD' as 'FD' | 'RD',
@@ -47,10 +49,12 @@ export default function DepositsPage() {
   const modalMaturityPreview = newDeposit.kind === 'FD' ? calculateFdMaturity(Number(newDeposit.amount || 0), Number(newDeposit.roiPercent || 0) + (newDeposit.isSeniorCitizen ? 0.5 : 0), Number(newDeposit.tenureMonths || 12), 'QUARTERLY').totalPayable : calculateRdMaturity(Number(newDeposit.amount || 0), Number(newDeposit.roiPercent || 0), Number(newDeposit.tenureMonths || 12)).maturityValue;
 
   useEffect(() => {
+    const ctrl = new AbortController();
     const loadPerms = () => {
-      fetch('/api/config', { cache: 'no-store' })
-        .then((r) => r.json())
+      fetch('/api/config', { cache: 'no-store', signal: ctrl.signal })
+        .then((r) => parseJsonSafe(r))
         .then((d) => {
+          if (ctrl.signal.aborted) return;
           if (d.success && d.config) {
             const perms = {
               enableFixedDeposits: d.config.enableFixedDeposits === true,
@@ -59,27 +63,39 @@ export default function DepositsPage() {
             setProductPerms(perms);
             if (!perms.enableFixedDeposits && perms.enableRecurringDeposits) {
               setTab('RD');
+              setNewDeposit((p) => ({ ...p, kind: 'RD' }));
             } else if (perms.enableFixedDeposits && !perms.enableRecurringDeposits) {
               setTab('FD');
+              setNewDeposit((p) => ({ ...p, kind: 'FD' }));
             }
           }
+          setConfigLoaded(true);
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!ctrl.signal.aborted) setConfigLoaded(true);
+        });
     };
     loadPerms();
     window.addEventListener('nbfc_config_updated', loadPerms);
     const sp = new URLSearchParams(window.location.search);
     const acc = sp.get('account');
-    fetch('/api/accounts?page=1&pageSize=50').then((r) => r.json()).then((d) => {
-      if (d.success && Array.isArray(d.accounts)) {
-        setAccountsList(d.accounts);
-        if (acc) {
-          const found = d.accounts.find((a: any) => a.accountNumber === acc);
-          if (found) setNewDeposit((p) => ({ ...p, accountId: found.id }));
+    fetch('/api/accounts?page=1&pageSize=50', { signal: ctrl.signal })
+      .then((r) => parseJsonSafe(r))
+      .then((d) => {
+        if (ctrl.signal.aborted) return;
+        if (d.success && Array.isArray(d.accounts)) {
+          setAccountsList(d.accounts);
+          if (acc) {
+            const found = d.accounts.find((a: any) => a.accountNumber === acc);
+            if (found) setNewDeposit((p) => ({ ...p, accountId: found.id }));
+          }
         }
-      }
-    }).catch(() => {});
-    return () => window.removeEventListener('nbfc_config_updated', loadPerms);
+      })
+      .catch(() => {});
+    return () => {
+      ctrl.abort();
+      window.removeEventListener('nbfc_config_updated', loadPerms);
+    };
   }, []);
 
   // Live Calculator State
@@ -136,11 +152,14 @@ export default function DepositsPage() {
     setCreateError('');
     if (!newDeposit.accountId) { setCreateError('Please select a member account.'); return; }
     setCreating(true);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
       const isFd = newDeposit.kind === 'FD';
       const res = await fetch('/api/deposits', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
         body: JSON.stringify({
           action: isFd ? 'CREATE_FD' : 'CREATE_RD',
           payload: isFd ? {
@@ -164,15 +183,24 @@ export default function DepositsPage() {
           }
         })
       });
-      const d = await res.json();
+      const d = await parseJsonSafe(res);
       if (!res.ok || !d.success) { setCreateError(d.message || 'Failed to create deposit.'); return; }
       setToast(d.message);
+      const createdKind = newDeposit.kind;
       setNewDeposit(defaultNewDeposit);
       clearDepDraft();
       setShowCreateModal(false);
-      setTab(newDeposit.kind);
-      await loadDeposits();
-    } catch { setCreateError('Network error creating deposit.'); } finally { setCreating(false); }
+      if (tab !== createdKind) {
+        setTab(createdKind);
+      } else {
+        await loadDeposits();
+      }
+    } catch (err: any) {
+      setCreateError(err?.name === 'AbortError' ? 'Request timed out on slow network.' : 'Network error creating deposit.');
+    } finally {
+      clearTimeout(timer);
+      setCreating(false);
+    }
   };
 
   const handleCloseFd = async (fd: any) => {
@@ -207,6 +235,14 @@ export default function DepositsPage() {
       setSettlingId(null);
     }
   };
+
+  if (!configLoaded) {
+    return (
+      <div className="rounded-3xl border border-clay bg-sandstone-50 p-8 text-center text-xs font-semibold text-forest-800">
+        Loading product permissions...
+      </div>
+    );
+  }
 
   if (!productPerms.enableFixedDeposits && !productPerms.enableRecurringDeposits) {
     return (

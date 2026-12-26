@@ -73,9 +73,10 @@ export async function purgeTestData(testRunId?: string): Promise<PurgeSummary> {
     const supabase = getSupabaseAdminClient();
 
     // 1. Identify test customer IDs
+    const safeRunId = testRunId ? String(testRunId).replace(/[^A-Za-z0-9_-]/g, '') : '';
     let custQuery = supabase.from('customers').select('id, cif_number, phone');
-    if (testRunId) {
-      custQuery = custQuery.like('cif_number', `%${testRunId}%`);
+    if (safeRunId) {
+      custQuery = custQuery.like('cif_number', `%${safeRunId}%`);
     } else {
       custQuery = custQuery.or(`cif_number.like.${TEST_IDENTIFIER_PREFIX}%,full_name.like.%${TEST_NAME_MARKER}%`);
     }
@@ -122,13 +123,18 @@ export async function purgeTestData(testRunId?: string): Promise<PurgeSummary> {
 
     // 4. Delete Dependent Account Children for test accounts
     if (testAccIds.length > 0) {
-      await supabase.from('loan_repayment_schedule').delete().in('loan_account_id', testAccIds);
-      await supabase.from('loan_guarantors').delete().in('loan_account_id', testAccIds);
-      await supabase.from('account_nominees').delete().in('account_id', testAccIds);
-      await supabase.from('issued_cheques').delete().in('account_id', testAccIds);
-      await supabase.from('fixed_deposits').delete().in('account_id', testAccIds);
-      await supabase.from('recurring_deposits').delete().in('account_id', testAccIds);
-      await supabase.from('loan_details').delete().in('account_id', testAccIds);
+      const childResults = await Promise.all([
+        supabase.from('loan_repayment_schedule').delete().in('loan_account_id', testAccIds),
+        supabase.from('loan_guarantors').delete().in('loan_account_id', testAccIds),
+        supabase.from('account_nominees').delete().in('account_id', testAccIds),
+        supabase.from('issued_cheques').delete().in('account_id', testAccIds),
+        supabase.from('fixed_deposits').delete().in('account_id', testAccIds),
+        supabase.from('recurring_deposits').delete().in('account_id', testAccIds),
+        supabase.from('loan_details').delete().in('account_id', testAccIds)
+      ]);
+      for (const r of childResults) {
+        if (r.error) console.warn('[TestIsolation] Child delete warning:', r.error.message);
+      }
     }
 
     // 5. Delete KYC Documents for test customers

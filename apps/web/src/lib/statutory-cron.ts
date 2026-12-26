@@ -27,6 +27,7 @@ export async function runDailyStatutoryCron(supabase: SupabaseClient, asOfIso?: 
   for (const b of branches || []) {
     if (b.ka_2025_dc_valid_till) {
       const validDt = new Date(`${String(b.ka_2025_dc_valid_till).slice(0, 10)}T00:00:00Z`);
+      if (Number.isNaN(validDt.getTime())) continue;
       const daysRemaining = Math.floor((validDt.getTime() - todayDt.getTime()) / 86400000);
       if (daysRemaining <= 75) {
         alerts.push({
@@ -49,13 +50,16 @@ export async function runDailyStatutoryCron(supabase: SupabaseClient, asOfIso?: 
     const dueDate = `${year}-${String(month).padStart(2, '0')}-10`;
 
     for (const b of branches || []) {
-      const { data: existingSnap } = await supabase
+      const { data: existingSnap, error: snapReadErr } = await supabase
         .from('ka_statutory_filing_snapshots')
         .select('*')
         .eq('branch_code', b.branch_code)
         .eq('period_type', 'QUARTERLY')
         .eq('period_label', prevQ)
         .maybeSingle();
+      if (snapReadErr) {
+        throw new Error(`Statutory cron failed reading snapshot for ${b.branch_code}: ${snapReadErr.message}`);
+      }
 
       if (!existingSnap) {
         const { data: accs, error: accErr } = await fetchAllRows((rFrom, rTo) =>
@@ -87,7 +91,7 @@ export async function runDailyStatutoryCron(supabase: SupabaseClient, asOfIso?: 
         const totalPrincipal = rows.reduce((s, r) => s + Number(r.principal_amount || 0), 0);
         const maxRoi = rows.reduce((m, r) => Math.max(m, Number(r.roi_percent || 0)), 0);
 
-        await supabase.from('ka_statutory_filing_snapshots').insert({
+        const { error: snapInsErr } = await supabase.from('ka_statutory_filing_snapshots').insert({
           branch_code: b.branch_code,
           period_type: 'QUARTERLY',
           period_label: prevQ,
@@ -98,7 +102,11 @@ export async function runDailyStatutoryCron(supabase: SupabaseClient, asOfIso?: 
           export_csv_hash: hash,
           status: 'PENDING_FILING'
         });
-        snapshotsCompiled++;
+        if (!snapInsErr) {
+          snapshotsCompiled++;
+        } else if (snapInsErr.code !== '23505') {
+          throw new Error(`Statutory cron failed saving snapshot for ${b.branch_code}: ${snapInsErr.message}`);
+        }
       }
 
       if (!existingSnap?.dc_acknowledgment_no) {
@@ -126,6 +134,7 @@ export async function runDailyStatutoryCron(supabase: SupabaseClient, asOfIso?: 
 
   for (const p of pledges || []) {
     const pawnDt = new Date(`${String(p.date_of_pawn).slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(pawnDt.getTime())) continue;
     const daysElapsed = Math.floor((todayDt.getTime() - pawnDt.getTime()) / 86400000);
     if (daysElapsed >= 380 && !p.notice_sent_date) {
       alerts.push({

@@ -38,25 +38,32 @@ export async function postBalancedGlBatch(
   }
 ): Promise<{ ok: boolean; batchRef?: string; error?: string }> {
   try {
-    const totalDebit = input.legs.filter((l) => l.entryType === 'DEBIT').reduce((s, l) => s + l.amount, 0);
-    const totalCredit = input.legs.filter((l) => l.entryType === 'CREDIT').reduce((s, l) => s + l.amount, 0);
-    if (input.legs.length < 2 || Math.abs(totalDebit - totalCredit) >= 0.01) {
+    if (input.legs.length < 2 || input.legs.some((l) => !Number.isFinite(l.amount) || l.amount <= 0)) {
+      return { ok: false, error: 'All GL batch legs must have positive finite amounts' };
+    }
+    const roundedLegs = input.legs.map((l) => ({ ...l, roundedAmount: Number(l.amount.toFixed(2)) }));
+    const totalDebit = roundedLegs.filter((l) => l.entryType === 'DEBIT').reduce((s, l) => s + l.roundedAmount, 0);
+    const totalCredit = roundedLegs.filter((l) => l.entryType === 'CREDIT').reduce((s, l) => s + l.roundedAmount, 0);
+    if (Math.abs(totalDebit - totalCredit) >= 0.01) {
       return { ok: false, error: 'Unbalanced GL batch' };
     }
 
-    const codes = Array.from(new Set(input.legs.map((l) => l.glCode)));
-    let { data: glRows } = await supabase.from('gl_accounts').select('id, gl_code').in('gl_code', codes);
+    const codes = Array.from(new Set(roundedLegs.map((l) => l.glCode)));
+    let { data: glRows, error: glSelectErr } = await supabase.from('gl_accounts').select('id, gl_code').in('gl_code', codes);
+    if (glSelectErr) return { ok: false, error: glSelectErr.message };
     let codeToId = new Map<string, string>((glRows || []).map((r: any) => [r.gl_code, r.id]));
 
     const missingCodes = codes.filter((c) => !codeToId.has(c) && STANDARD_COA_DEFAULTS[c]);
     if (missingCodes.length > 0) {
-      await supabase
+      const { error: upsertErr } = await supabase
         .from('gl_accounts')
         .upsert(
           missingCodes.map((c) => ({ gl_code: c, ...STANDARD_COA_DEFAULTS[c] })),
           { onConflict: 'gl_code' }
         );
+      if (upsertErr) return { ok: false, error: upsertErr.message };
       const refetch = await supabase.from('gl_accounts').select('id, gl_code').in('gl_code', codes);
+      if (refetch.error) return { ok: false, error: refetch.error.message };
       glRows = refetch.data;
       codeToId = new Map<string, string>((glRows || []).map((r: any) => [r.gl_code, r.id]));
     }
@@ -80,18 +87,19 @@ export async function postBalancedGlBatch(
       .single();
     if (bErr || !batch) return { ok: false, error: bErr?.message || 'GL batch insert failed' };
 
-    const linesPayload = input.legs.map((l) => ({
+    const linesPayload = roundedLegs.map((l) => ({
       batch_id: batch.id,
       gl_account_id: codeToId.get(l.glCode)!,
       gl_code: l.glCode,
       entry_type: l.entryType,
-      amount: Number(l.amount.toFixed(2)),
+      amount: l.roundedAmount,
       fee_component: l.feeComponent || null,
       narration: l.narration || input.narration
     }));
     const { error: lErr } = await supabase.from('gl_journal_lines').insert(linesPayload);
     if (lErr) {
-      await supabase.from('gl_journal_batches').delete().eq('id', batch.id);
+      const { error: rbErr } = await supabase.from('gl_journal_batches').delete().eq('id', batch.id);
+      if (rbErr) console.error('[gl-poster] Batch rollback delete failed:', rbErr.message);
       return { ok: false, error: lErr.message };
     }
 

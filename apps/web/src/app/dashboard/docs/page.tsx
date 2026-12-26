@@ -93,6 +93,8 @@ export default function TechnicalDocsPage() {
     if (activeTab !== 'docs' || !selectedDocId) return;
     const item = catalog.find((c) => c.id === selectedDocId);
     if (item?.isBinary) {
+      setErrorMsg(null);
+      setLoadingDoc(false);
       setDocTitle(item.title);
       setDocFilename(item.filename);
       setDocContent('Binary PDF document — click "Download File" above to view or save the full Account Lifecycle DFD & Usability Plan PDF.');
@@ -116,7 +118,7 @@ export default function TechnicalDocsPage() {
       .catch((e) => {
         if (e?.name !== 'AbortError') setErrorMsg(e?.message || 'Network error loading document');
       })
-      .finally(() => setLoadingDoc(false));
+      .finally(() => { if (!ctrl.signal.aborted) setLoadingDoc(false); });
     return () => ctrl.abort();
   }, [activeTab, selectedDocId, catalog]);
 

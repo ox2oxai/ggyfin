@@ -268,15 +268,19 @@ export default function MutualFundsPage() {
 
   // Hydrate Data on Mount
   useEffect(() => {
+    let mounted = true;
     getMutualFundsAsync()
       .then((data) => {
+        if (!mounted) return;
         setDataset(data);
         setIsLoading(false);
       })
       .catch(() => {
+        if (!mounted) return;
         setDataset(getMutualFundsSync());
         setIsLoading(false);
       });
+    return () => { mounted = false; };
   }, []);
 
   const categories = ['All', 'Equity', 'Hybrid', 'Debt', 'Index Funds', 'ELSS'];
@@ -335,30 +339,36 @@ export default function MutualFundsPage() {
   // Inquiry Submission Handler
   const handleInquirySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingLead) return;
     setLeadErrorMsg('');
     setLeadSuccessMsg('');
     setIsSubmittingLead(true);
 
-    const res = await submitMutualFundInquiry({
-      fullName: leadName,
-      phone: leadPhone,
-      email: leadEmail || undefined,
-      schemeName: leadScheme || undefined,
-      message: leadMessage || undefined,
-      consentGranted: leadConsent,
-      sourcePage: '/mutual-funds'
-    });
+    try {
+      const res = await submitMutualFundInquiry({
+        fullName: leadName,
+        phone: leadPhone,
+        email: leadEmail || undefined,
+        schemeName: leadScheme || undefined,
+        message: leadMessage || undefined,
+        consentGranted: leadConsent,
+        sourcePage: '/mutual-funds'
+      });
 
-    setIsSubmittingLead(false);
-    if (res.success) {
-      setLeadSuccessMsg(res.message);
-      setLeadName('');
-      setLeadPhone('');
-      setLeadEmail('');
-      setLeadScheme('');
-      setLeadMessage('');
-    } else {
-      setLeadErrorMsg(res.message);
+      if (res.success) {
+        setLeadSuccessMsg(res.message);
+        setLeadName('');
+        setLeadPhone('');
+        setLeadEmail('');
+        setLeadScheme('');
+        setLeadMessage('');
+      } else {
+        setLeadErrorMsg(res.message);
+      }
+    } catch {
+      setLeadErrorMsg('Network error submitting inquiry. Please retry.');
+    } finally {
+      setIsSubmittingLead(false);
     }
   };
 
