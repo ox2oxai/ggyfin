@@ -19,4 +19,5 @@ export * from './pagination.js';
 export * from './compliance.js';
 export * from './karnataka-registers.js';
 export * from './payment-rails.js';
+export * from './underwriting.js';
 
