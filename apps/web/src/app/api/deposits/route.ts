@@ -3,6 +3,7 @@ import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { parsePaginationParams, buildPaginationMeta } from '../../../lib/pagination';
 import { writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
+import { getProductPermissions, checkProductPermission } from '../../../lib/product-permissions';
 import {
   CreateFixedDepositSchema,
   CreateRecurringDepositSchema,
@@ -177,12 +178,24 @@ export async function POST(request: Request) {
     const supabase = getSupabaseAdminClient();
 
     if (action === 'CREATE_FD') {
+      const perms = await getProductPermissions(supabase);
+      const permCheck = checkProductPermission('FD', perms);
+      if (!permCheck.allowed) {
+        return NextResponse.json({ success: false, message: permCheck.message }, { status: 403 });
+      }
       const parsed = CreateFixedDepositSchema.safeParse(body.payload);
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
         return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400 });
       }
       const p = parsed.data;
+      if (p.tenureMonths < 12 || p.tenureMonths > 60) {
+        return NextResponse.json({ success: false, message: 'RBI NBFC-D Cap: Fixed Deposit tenure must be between 12 and 60 months.' }, { status: 422 });
+      }
+      const effectiveRoiCheck = p.isSeniorCitizen ? p.roiPercent + 0.5 : p.roiPercent;
+      if (effectiveRoiCheck > 12.5) {
+        return NextResponse.json({ success: false, message: 'RBI NBFC-D Cap: Deposit interest rate (including senior citizen bonus) cannot exceed 12.5% p.a.' }, { status: 422 });
+      }
       const { data: targetAcc, error: accErr } = await supabase.from('accounts').select('id, status, account_number').eq('id', p.accountId).maybeSingle();
       if (accErr || !targetAcc) return NextResponse.json({ success: false, message: 'Target member account not found.' }, { status: 404 });
       if (targetAcc.status !== 'ACTIVE') return NextResponse.json({ success: false, message: `Account is ${targetAcc.status}; FD requires an ACTIVE account.` }, { status: 409 });
@@ -324,12 +337,23 @@ export async function POST(request: Request) {
     }
 
     if (action === 'CREATE_RD') {
+      const perms = await getProductPermissions(supabase);
+      const permCheck = checkProductPermission('RD', perms);
+      if (!permCheck.allowed) {
+        return NextResponse.json({ success: false, message: permCheck.message }, { status: 403 });
+      }
       const parsed = CreateRecurringDepositSchema.safeParse(body.payload);
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
         return NextResponse.json({ success: false, message: `${issue?.path?.join('.')}: ${issue?.message}` }, { status: 400 });
       }
       const p = parsed.data;
+      if (p.tenureMonths < 12 || p.tenureMonths > 60) {
+        return NextResponse.json({ success: false, message: 'RBI NBFC-D Cap: Recurring Deposit tenure must be between 12 and 60 months.' }, { status: 422 });
+      }
+      if (p.roiPercent > 12.5) {
+        return NextResponse.json({ success: false, message: 'RBI NBFC-D Cap: Deposit interest rate cannot exceed 12.5% p.a.' }, { status: 422 });
+      }
       const { data: rdAcc, error: rdAccErr } = await supabase.from('accounts').select('id, status, account_number').eq('id', p.accountId).maybeSingle();
       if (rdAccErr || !rdAcc) return NextResponse.json({ success: false, message: 'Target member account not found.' }, { status: 404 });
       if (rdAcc.status !== 'ACTIVE') return NextResponse.json({ success: false, message: `Account is ${rdAcc.status}; RD requires an ACTIVE account.` }, { status: 409 });

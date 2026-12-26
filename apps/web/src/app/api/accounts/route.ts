@@ -12,6 +12,7 @@ import {
 } from '@nbfc/shared';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 import { writeServerAuditLog, sanitizeDbError, fetchAllRows } from '../../../lib/api-utils';
+import { getProductPermissions, checkProductPermission } from '../../../lib/product-permissions';
 import { isValidKycDataUrl } from '../../../lib/kyc-capture';
 
 export const dynamic = 'force-dynamic';
@@ -302,6 +303,11 @@ export async function POST(request: Request) {
       }
 
       const data = parsed.data;
+      const productPerms = await getProductPermissions(supabase);
+      const permCheck = checkProductPermission(data.accountType, productPerms);
+      if (!permCheck.allowed) {
+        return NextResponse.json({ success: false, message: permCheck.message }, { status: 403 });
+      }
       const firstName = normalizeTitleCase(data.firstName);
       const middleName = data.middleName ? normalizeTitleCase(data.middleName) : null;
       const lastName = data.lastName ? normalizeTitleCase(data.lastName) : null;

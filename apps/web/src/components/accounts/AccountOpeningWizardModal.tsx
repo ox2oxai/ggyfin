@@ -63,8 +63,8 @@ const getInitialWizardForm = () => ({
   pepDeclared: false,
   dpdpConsent: true,
   branchCode: '2020',
-  accountType: 'SAVINGS' as (typeof AccountTypeValues)[number],
-  schemeCode: 'SAVINGS_STD',
+  accountType: 'LOAN' as (typeof AccountTypeValues)[number],
+  schemeCode: 'LOAN_STD',
   modeOfOperation: 'SELF' as (typeof ModeOfOperationValues)[number],
   openingDate: new Date().toISOString().slice(0, 10),
   legacyAccountNumber: '',
@@ -84,6 +84,27 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
   const [existingCif, setExistingCif] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [draftRestored, setDraftRestored] = useState(false);
+  const [productPerms, setProductPerms] = useState({
+    enableSavingsAccounts: false,
+    enableFixedDeposits: false,
+    enableRecurringDeposits: false
+  });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetch('/api/config', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.config) {
+          setProductPerms({
+            enableSavingsAccounts: d.config.enableSavingsAccounts === true,
+            enableFixedDeposits: d.config.enableFixedDeposits === true,
+            enableRecurringDeposits: d.config.enableRecurringDeposits === true
+          });
+        }
+      })
+      .catch(() => {});
+  }, [isOpen]);
 
   const [form, setForm] = useState(getInitialWizardForm);
 
@@ -682,10 +703,21 @@ export default function AccountOpeningWizardModal({ isOpen, onClose, onSuccess }
                   onChange={(e) => setForm({ ...form, accountType: e.target.value as any })}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 >
-                  {AccountTypeValues.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
+                  {AccountTypeValues.map((t) => {
+                    const isBlocked =
+                      (t === 'SAVINGS' && !productPerms.enableSavingsAccounts) ||
+                      (t === 'FD' && !productPerms.enableFixedDeposits) ||
+                      (t === 'RD' && !productPerms.enableRecurringDeposits);
+                    return (
+                      <option key={t} value={t} disabled={isBlocked}>
+                        {t}{isBlocked ? ' (Disabled — Money Lending / NBFC-ND Mode)' : ''}
+                      </option>
+                    );
+                  })}
                 </select>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Savings, FD &amp; RD are disabled by default under RBI Act Sec 45S / BUDS Act 2019 until enabled in IT Admin.
+                </p>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700">Scheme Code*</label>

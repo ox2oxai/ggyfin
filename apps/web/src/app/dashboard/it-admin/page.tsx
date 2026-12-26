@@ -2038,6 +2038,69 @@ export default function SuperAdminItDashboard() {
                 </div>
               </div>
 
+              {/* Regulatory Mode & Deposit Product Permissions (RBI / Money Lending Act) */}
+              <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-rose-50/60 via-amber-50/50 to-slate-50 border border-rose-200/80 space-y-4">
+                <div className="border-b border-rose-200/60 pb-3">
+                  <h4 className="text-xs sm:text-sm font-bold text-slate-900">
+                    Regulatory Mode &amp; Deposit Product Permissions (RBI Act Sec 45S / BUDS Act 2019)
+                  </h4>
+                  <p className="text-[11px] text-slate-700 mt-0.5">
+                    Money Lending entities and Non-Deposit NBFCs (NBFC-ND) are legally prohibited from accepting public deposits. Keep Savings, FD, and RD disabled unless the entity holds a valid RBI NBFC-D / Banking license.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={instConfig.enableSavingsAccounts === true}
+                      onChange={(e) => setInstConfig({ ...instConfig, enableSavingsAccounts: e.target.checked })}
+                      className="mt-0.5 w-4 h-4 accent-emerald-700 rounded cursor-pointer"
+                    />
+                    <div>
+                      <span className="font-bold text-slate-900 block">Enable Savings Accounts</span>
+                      <span className="text-[11px] text-slate-600">Default OFF. Restricted to licensed Banks / Co-ops (prohibited for Money Lenders &amp; NBFCs).</span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={instConfig.enableFixedDeposits === true}
+                      onChange={(e) => setInstConfig({ ...instConfig, enableFixedDeposits: e.target.checked })}
+                      className="mt-0.5 w-4 h-4 accent-emerald-700 rounded cursor-pointer"
+                    />
+                    <div>
+                      <span className="font-bold text-slate-900 block">Enable Fixed Deposits (FD)</span>
+                      <span className="text-[11px] text-slate-600">Default OFF. Requires RBI NBFC-D license (12–60 mo, ≤12.5% p.a.).</span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={instConfig.enableRecurringDeposits === true}
+                      onChange={(e) => setInstConfig({ ...instConfig, enableRecurringDeposits: e.target.checked })}
+                      className="mt-0.5 w-4 h-4 accent-emerald-700 rounded cursor-pointer"
+                    />
+                    <div>
+                      <span className="font-bold text-slate-900 block">Enable Recurring Deposits (RD)</span>
+                      <span className="text-[11px] text-slate-600">Default OFF. Requires RBI NBFC-D license (12–60 mo, ≤12.5% p.a.).</span>
+                    </div>
+                  </label>
+                </div>
+
+                <div className="rounded-xl bg-white border border-slate-200 p-3 text-[11px] text-slate-700 space-y-1">
+                  <div className="font-bold text-slate-900">Enforced Statutory Caps (Money Lending &amp; Future NBFC):</div>
+                  <div className="flex flex-wrap gap-x-5 gap-y-1">
+                    <span>• Loan Sanction: <strong>₹10,000 – ₹2,00,000</strong></span>
+                    <span>• Cash Cap (IT Act Sec 269ST): <strong>₹2,00,000/day</strong> (Sec 269SS/269T: ₹20,000)</span>
+                    <span>• UPI Cap: <strong>₹1,00,000/txn</strong></span>
+                    <span>• NBFC-D Deposits (when enabled): <strong>12–60 months, ≤12.5% p.a.</strong></span>
+                  </div>
+                </div>
+              </div>
+
               {/* NPCI UPI & Doorstep Collection QR Publishing Hub */}
               <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-br from-emerald-50/70 via-slate-50 to-amber-50/40 border border-emerald-200/80 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-emerald-200/60">

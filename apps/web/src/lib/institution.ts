@@ -21,6 +21,10 @@ export interface InstitutionConfig {
   cbsBankCode?: string;
   cbsSeedAccountSerial?: number;
   cbsSeedCifSerial?: number;
+  // Regulatory Mode & Deposit Product Permissions (default false for Money Lending / NBFC-ND)
+  enableSavingsAccounts?: boolean;
+  enableFixedDeposits?: boolean;
+  enableRecurringDeposits?: boolean;
 }
 
 export interface CreditScheme {
@@ -63,6 +67,9 @@ export const DEFAULT_INSTITUTION_CONFIG: InstitutionConfig = {
   nodalOfficerContact: 'grievance@ggyfinance.in • 080-28491001',
   headOfficeAddress: 'Dhavaleshwar, Bagalakote Karnataka 587312',
   registeredOfficeAddress: 'Dhavaleshwar, Bagalakote Karnataka 587312',
+  enableSavingsAccounts: false,
+  enableFixedDeposits: false,
+  enableRecurringDeposits: false,
   logoUrl: '',
   upiVpa: 'ggycollect@icici',
   upiPayeeName: 'GGY Finance Ltd',

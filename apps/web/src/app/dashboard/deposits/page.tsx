@@ -25,6 +25,7 @@ export default function DepositsPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState('');
+  const [productPerms, setProductPerms] = useState({ enableFixedDeposits: false, enableRecurringDeposits: false });
   const [accountsList, setAccountsList] = useState<any[]>([]);
   const [newDeposit, setNewDeposit] = useState({
     kind: 'FD' as 'FD' | 'RD',
@@ -46,6 +47,17 @@ export default function DepositsPage() {
   const modalMaturityPreview = newDeposit.kind === 'FD' ? calculateFdMaturity(Number(newDeposit.amount || 0), Number(newDeposit.roiPercent || 0) + (newDeposit.isSeniorCitizen ? 0.5 : 0), Number(newDeposit.tenureMonths || 12), 'QUARTERLY').totalPayable : calculateRdMaturity(Number(newDeposit.amount || 0), Number(newDeposit.roiPercent || 0), Number(newDeposit.tenureMonths || 12)).maturityValue;
 
   useEffect(() => {
+    fetch('/api/config', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.config) {
+          setProductPerms({
+            enableFixedDeposits: d.config.enableFixedDeposits === true,
+            enableRecurringDeposits: d.config.enableRecurringDeposits === true
+          });
+        }
+      })
+      .catch(() => {});
     const sp = new URLSearchParams(window.location.search);
     const acc = sp.get('account');
     fetch('/api/accounts?page=1&pageSize=50').then((r) => r.json()).then((d) => {
@@ -212,7 +224,19 @@ export default function DepositsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => { setCreateError(''); setNewDeposit((p) => ({ ...p, kind: tab })); setShowCreateModal(true); }} className="rounded-xl bg-terracotta-500 px-4 py-2 text-xs font-bold text-white hover:bg-terracotta-600">+ Open FD / RD</button>
+          <button
+            type="button"
+            disabled={!productPerms.enableFixedDeposits && !productPerms.enableRecurringDeposits}
+            onClick={() => {
+              setCreateError('');
+              const defaultKind = productPerms.enableFixedDeposits ? 'FD' : 'RD';
+              setNewDeposit((p) => ({ ...p, kind: tab === 'RD' && productPerms.enableRecurringDeposits ? 'RD' : defaultKind }));
+              setShowCreateModal(true);
+            }}
+            className="rounded-xl bg-terracotta-500 px-4 py-2 text-xs font-bold text-white hover:bg-terracotta-600 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            + Open FD / RD
+          </button>
           <button onClick={() => setTab('FD')} className={`rounded-xl px-4 py-2 text-xs font-bold ${tab === 'FD' ? 'bg-forest-800 text-white' : 'border border-clay bg-white text-forest-900'}`}>
             Fixed Deposits ({fdPagination?.totalCount ?? fds.length})
           </button>
@@ -221,6 +245,13 @@ export default function DepositsPage() {
           </button>
         </div>
       </div>
+
+      {/* Regulatory Mode Notice when FD & RD are disabled */}
+      {!productPerms.enableFixedDeposits && !productPerms.enableRecurringDeposits && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900">
+          <strong>Regulatory Mode (Money Lending / NBFC-ND):</strong> Fixed Deposits (FD) and Recurring Deposits (RD) are currently disabled under RBI Act Sec 45S &amp; BUDS Act 2019. An IT / System Admin can enable them in <strong>IT Admin → Institution &amp; Branding</strong> once licensed (RBI NBFC-D caps: 12–60 months, ≤12.5% p.a.).
+        </div>
+      )}
 
       {/* Live Maturity Simulator */}
       <div className="rounded-3xl border border-clay bg-white p-5 shadow-xs">
@@ -370,8 +401,8 @@ export default function DepositsPage() {
             <DraftBanner hasRestoredDraft={hasDepDraft} lastSavedAt={depSavedAt} onClear={() => { setNewDeposit(defaultNewDeposit); clearDepDraft(); }} />
             {createError && <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{createError}</div>}
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setNewDeposit({ ...newDeposit, kind: 'FD' })} className={`rounded-xl py-2 text-xs font-bold ${newDeposit.kind === 'FD' ? 'bg-forest-800 text-white' : 'border border-clay bg-sandstone-50'}`}>Fixed Deposit (FD)</button>
-              <button type="button" onClick={() => setNewDeposit({ ...newDeposit, kind: 'RD' })} className={`rounded-xl py-2 text-xs font-bold ${newDeposit.kind === 'RD' ? 'bg-forest-800 text-white' : 'border border-clay bg-sandstone-50'}`}>Recurring Deposit (RD)</button>
+              <button type="button" disabled={!productPerms.enableFixedDeposits} onClick={() => setNewDeposit({ ...newDeposit, kind: 'FD' })} className={`rounded-xl py-2 text-xs font-bold disabled:opacity-40 ${newDeposit.kind === 'FD' ? 'bg-forest-800 text-white' : 'border border-clay bg-sandstone-50'}`}>Fixed Deposit (FD)</button>
+              <button type="button" disabled={!productPerms.enableRecurringDeposits} onClick={() => setNewDeposit({ ...newDeposit, kind: 'RD' })} className={`rounded-xl py-2 text-xs font-bold disabled:opacity-40 ${newDeposit.kind === 'RD' ? 'bg-forest-800 text-white' : 'border border-clay bg-sandstone-50'}`}>Recurring Deposit (RD)</button>
             </div>
             <div><label className="block text-xs font-bold mb-1">Member Account</label><select required value={newDeposit.accountId} onChange={(e) => setNewDeposit({ ...newDeposit, accountId: e.target.value })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs"><option value="">-- Select Account --</option>{accountsList.map((a) => (<option key={a.id} value={a.id}>{a.accountNumber} — {a.borrowerName}</option>))}</select></div>
             <div className="grid grid-cols-2 gap-3"><div><label className="block text-xs font-bold mb-1">{newDeposit.kind === 'FD' ? 'Principal (₹)' : 'Monthly Inst. (₹)'}</label><input type="number" min={100} required value={newDeposit.amount} onChange={(e) => setNewDeposit({ ...newDeposit, amount: Number(e.target.value) })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs font-mono" /></div><div><label className="block text-xs font-bold mb-1">Start Date</label><input type="date" required value={newDeposit.depositDate} onChange={(e) => setNewDeposit({ ...newDeposit, depositDate: e.target.value })} className="w-full rounded-xl border border-clay px-3 py-2 text-xs" /></div></div>
