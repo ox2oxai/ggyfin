@@ -227,6 +227,20 @@ export default function SuperAdminItDashboard() {
   const [isLoadingBorrowers, setIsLoadingBorrowers] = useState(false);
   const [staffPage, setStaffPage] = useState(1);
   const [staffPagination, setStaffPagination] = useState<PaginationMeta | null>(null);
+  const [expandedStaffId, setExpandedStaffId] = useState<string | null>(null);
+  const [openStaffMenuId, setOpenStaffMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openStaffMenuId) return;
+    const close = () => setOpenStaffMenuId(null);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openStaffMenuId]);
   const [borrowersPage, setBorrowersPage] = useState(1);
   const [borrowersPagination, setBorrowersPagination] = useState<PaginationMeta | null>(null);
   const [auditPage, setAuditPage] = useState(1);
@@ -1708,9 +1722,15 @@ export default function SuperAdminItDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
-                  {filteredStaff.map((user) => (
-                    <tr key={user.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4">
+                  {filteredStaff.map((user) => {
+                    const isExpanded = expandedStaffId === user.id;
+                    return (
+                    <React.Fragment key={user.id}>
+                    <tr
+                      onClick={() => setExpandedStaffId(isExpanded ? null : user.id)}
+                      className="hover:bg-slate-50/70 transition-colors cursor-pointer"
+                    >
+                      <td className="py-3 px-4 whitespace-nowrap">
                         <span className="font-mono font-bold text-orange-950 bg-orange-100/70 px-2 py-1 rounded-md text-[11px] border border-orange-200">
                           {user.staffNumber || '202010'}
                         </span>
@@ -1718,37 +1738,36 @@ export default function SuperAdminItDashboard() {
 
                       <td className="py-3 px-4">
                         <div className="space-y-0.5">
-                          <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                            {user.fullName}
+                          <div className="font-bold text-slate-900 flex items-center gap-1.5 whitespace-nowrap">
+                            <span>{user.fullName}</span>
                             {user.username === 'it_superadmin' && (
-                              <span className="text-[11px] bg-orange-100 text-orange-800 font-bold px-1.5 rounded-sm">
+                              <span className="text-[10px] bg-orange-100 text-orange-800 font-bold px-1.5 py-0.5 rounded-sm whitespace-nowrap">
                                 ROOT IT
                               </span>
                             )}
                             {user.username === activeSession?.username && (
-                              <span className="text-[11px] bg-amber-100 text-amber-900 font-bold px-1.5 rounded-sm">
+                              <span className="text-[10px] bg-amber-100 text-amber-900 font-bold px-1.5 py-0.5 rounded-sm whitespace-nowrap">
                                 YOU
                               </span>
                             )}
-                          </p>
+                          </div>
                           <p className="text-[11px] text-slate-500 font-mono">@{user.username}</p>
-                          <p className="text-[11px] text-slate-500">{user.email} • {user.phone}</p>
                         </div>
                       </td>
 
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 whitespace-nowrap">
                         <span className="font-mono font-bold text-slate-800 bg-slate-100 px-2 py-1 rounded-md text-[11px]">
                           {user.branchCode}
                         </span>
                       </td>
 
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 whitespace-nowrap">
                         <span className={`inline-block px-2.5 py-1 rounded-full text-[11px] border ${getRoleBadgeClass(user.role)}`}>
                           {user.role}
                         </span>
                       </td>
 
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 whitespace-nowrap">
                         {user.isActive ? (
                           <span className="inline-flex items-center gap-1 text-emerald-700 font-bold text-[11px]">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -1762,7 +1781,7 @@ export default function SuperAdminItDashboard() {
                         )}
                       </td>
 
-                      <td className="py-3 px-4 text-center">
+                      <td className="py-3 px-4 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         {user.username === 'it_superadmin' ? (
                           <span className="text-[11px] text-slate-600 italic">Locked (Root IT)</span>
                         ) : (
@@ -1780,49 +1799,99 @@ export default function SuperAdminItDashboard() {
                         )}
                       </td>
 
-                      <td className="py-3 px-4 text-right space-x-1.5">
-                        <button
-                          onClick={() => handleEditStaff(user)}
-                          className="py-1 px-2.5 rounded-lg text-[11px] font-bold border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-                          title="Edit staff details"
-                        >
-                          {user.username === 'it_superadmin' ? 'Edit Profile' : 'Edit Details'}
-                        </button>
+                      <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center justify-end gap-1.5 relative">
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            onClick={() => setExpandedStaffId(isExpanded ? null : user.id)}
+                            className="px-2 py-1 text-[11px] font-bold text-orange-700 hover:underline cursor-pointer"
+                          >
+                            {isExpanded ? 'Hide ▲' : 'Details ▼'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => { setOpenStaffMenuId(null); handleEditStaff(user); }}
+                            className="py-1 px-2.5 rounded-lg text-[11px] font-bold border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                          >
+                            {user.username === 'it_superadmin' ? 'Edit Profile' : 'Edit'}
+                          </button>
 
-                        {user.username !== 'it_superadmin' && (
-                          <>
-                            <button
-                              onClick={() => handleResetUserPassword(user.id)}
-                              disabled={resettingUserId === user.id}
-                              className="py-1 px-2.5 rounded-lg text-[11px] font-bold border border-orange-300 bg-orange-50 text-orange-800 hover:bg-orange-100 transition-colors cursor-pointer disabled:opacity-50"
-                              title="Reissue temporary password with forced first-login reset"
-                            >
-                              {resettingUserId === user.id ? 'Resetting...' : 'Reset Password'}
-                            </button>
-
-                            <button
-                              onClick={() => handleToggleStatus(user.id)}
-                              className={`py-1 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                                user.isActive
-                                  ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
-                                  : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
-                              }`}
-                            >
-                              {user.isActive ? 'Suspend' : 'Activate'}
-                            </button>
-
-                            <button
-                              onClick={() => handleDeleteStaff(user.id)}
-                              className="py-1 px-2 bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 rounded-lg transition-colors cursor-pointer"
-                              title="Deprovision user"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        )}
+                          {user.username !== 'it_superadmin' && (
+                            <>
+                              <button
+                                type="button"
+                                aria-haspopup="menu"
+                                aria-expanded={openStaffMenuId === user.id}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenStaffMenuId(openStaffMenuId === user.id ? null : user.id);
+                                }}
+                                className="py-1 px-2.5 rounded-lg text-[11px] font-bold border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
+                              >
+                                More ▾
+                              </button>
+                              {openStaffMenuId === user.id && (
+                                <div
+                                  role="menu"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="absolute right-0 top-full mt-1.5 z-30 w-44 rounded-xl border border-slate-200 bg-white py-1 shadow-xl text-left"
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={resettingUserId === user.id}
+                                    onClick={() => { setOpenStaffMenuId(null); handleResetUserPassword(user.id); }}
+                                    className="w-full px-3 py-2 text-[11px] font-semibold text-orange-800 hover:bg-orange-50 text-left cursor-pointer disabled:opacity-50"
+                                  >
+                                    {resettingUserId === user.id ? 'Resetting...' : 'Reset Password'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => { setOpenStaffMenuId(null); handleToggleStatus(user.id); }}
+                                    className="w-full px-3 py-2 text-[11px] font-semibold text-amber-900 hover:bg-amber-50 text-left cursor-pointer"
+                                  >
+                                    {user.isActive ? 'Suspend Access' : 'Activate Access'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => { setOpenStaffMenuId(null); handleDeleteStaff(user.id); }}
+                                    className="w-full px-3 py-2 text-[11px] font-semibold text-red-700 hover:bg-red-50 text-left cursor-pointer border-t border-slate-100"
+                                  >
+                                    Deprovision Staff
+                                  </button>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
-                  ))}
+                    {isExpanded && (
+                      <tr className="bg-slate-50/80">
+                        <td colSpan={7} className="px-4 py-3 text-xs border-t border-slate-100">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                              <div className="text-[11px] font-bold text-slate-500">Institutional Email</div>
+                              <div className="text-[11px] text-slate-900 font-mono">{user.email}</div>
+                            </div>
+                            <div>
+                              <div className="text-[11px] font-bold text-slate-500">Mobile Number</div>
+                              <div className="text-[11px] text-slate-900 font-mono">{user.phone}</div>
+                            </div>
+                            <div>
+                              <div className="text-[11px] font-bold text-slate-500">Role &amp; Branch</div>
+                              <div className="text-[11px] text-slate-900">{user.role} • SOL {user.branchCode}</div>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

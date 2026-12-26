@@ -74,6 +74,19 @@ export default function AccountsPage() {
   const [statusCounts, setStatusCounts] = useState<{ all: number; active: number; pendingApproval: number; closed: number } | null>(null);
   const [accountsError, setAccountsError] = useState('');
   const [expandedAccId, setExpandedAccId] = useState<string | null>(null);
+  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!openActionMenuId) return;
+    const close = () => setOpenActionMenuId(null);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openActionMenuId]);
   const cursorStackRef = React.useRef<string[]>([]);
   const nextCursorRef = React.useRef<string | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
@@ -659,7 +672,7 @@ export default function AccountsPage() {
               <tr>
                 <th className="py-3.5 px-4">{t.colAcc}</th>
                 <th className="py-3.5 px-4">{t.colBorrower}</th>
-                <th className="py-3.5 px-4">{t.colProduct}</th>
+                <th className="py-3.5 px-4">Product</th>
                 <th className="py-3.5 px-4">{t.colBalance}</th>
                 <th className="py-3.5 px-4">{t.colStatus}</th>
                 <th className="py-3.5 px-4 text-right">{t.colActions}</th>
@@ -721,8 +734,8 @@ export default function AccountsPage() {
                     </span>
                   </td>
 
-                  <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                  <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                    <div className="inline-flex items-center justify-end gap-1.5 relative">
                       <button
                         type="button"
                         aria-expanded={isExpanded}
@@ -734,6 +747,7 @@ export default function AccountsPage() {
                       <button
                         type="button"
                         onClick={() => {
+                          setOpenActionMenuId(null);
                           setAccount360(acc);
                           setCopied360Acc(false);
                         }}
@@ -743,77 +757,107 @@ export default function AccountsPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setSelectedAccount(acc);
-                          setShowGuarantorModal(true);
+                        aria-haspopup="menu"
+                        aria-expanded={openActionMenuId === acc.id}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenActionMenuId(openActionMenuId === acc.id ? null : acc.id);
                         }}
-                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-lg text-[11px] font-bold transition-all"
+                        className="px-2.5 py-1 bg-white hover:bg-sandstone-100 text-forest-900 border border-clay rounded-lg text-[11px] font-bold transition-all cursor-pointer"
                       >
-                        Guarantors
+                        Actions ▾
                       </button>
-                      {acc.status === 'ACTIVE' && (
-                        <button
-                          type="button"
-                          disabled={isUpdatingStatus}
-                          onClick={() => {
-                            setSelectedAccount(acc);
-                            setSuspensionReason('');
-                            setShowSuspendModal(true);
-                          }}
-                          className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-[11px] font-bold transition-all disabled:opacity-50"
-                        >
-                          {t.suspendAction}
-                        </button>
-                      )}
 
-                      {acc.status === 'SUSPENDED' && (
-                        <button
-                          type="button"
-                          disabled={isUpdatingStatus}
-                          onClick={() => handleReactivate(acc)}
-                          className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-[11px] font-bold transition-all disabled:opacity-50"
+                      {openActionMenuId === acc.id && (
+                        <div
+                          role="menu"
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-0 top-full mt-1.5 z-30 w-44 rounded-xl border border-clay bg-white py-1 shadow-xl text-left"
                         >
-                          {t.reactivateAction}
-                        </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenActionMenuId(null);
+                              setSelectedAccount(acc);
+                              setShowGuarantorModal(true);
+                            }}
+                            className="w-full px-3 py-2 text-[11px] font-semibold text-slate-800 hover:bg-sandstone-50 text-left cursor-pointer"
+                          >
+                            Guarantors
+                          </button>
+                          {acc.status === 'ACTIVE' && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={isUpdatingStatus}
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                setSelectedAccount(acc);
+                                setSuspensionReason('');
+                                setShowSuspendModal(true);
+                              }}
+                              className="w-full px-3 py-2 text-[11px] font-semibold text-amber-800 hover:bg-amber-50 text-left cursor-pointer disabled:opacity-50"
+                            >
+                              {t.suspendAction}
+                            </button>
+                          )}
+                          {acc.status === 'SUSPENDED' && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={isUpdatingStatus}
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                handleReactivate(acc);
+                              }}
+                              className="w-full px-3 py-2 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50 text-left cursor-pointer disabled:opacity-50"
+                            >
+                              {t.reactivateAction}
+                            </button>
+                          )}
+                          {acc.status !== 'CLOSED' && acc.status !== 'PENDING_APPROVAL' && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={isUpdatingStatus}
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                handleCloseAttempt(acc);
+                              }}
+                              className="w-full px-3 py-2 text-[11px] font-semibold text-forest-900 hover:bg-sandstone-50 text-left cursor-pointer disabled:opacity-50"
+                            >
+                              {!/^(SAVINGS|FIXED|RECURRING)/i.test(acc.product) ? t.closeAction : 'Close Account'}
+                            </button>
+                          )}
+                          {acc.status === 'CLOSED' && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                setSelectedAccount(acc);
+                                setShowNocModal(true);
+                              }}
+                              className="w-full px-3 py-2 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50 text-left cursor-pointer"
+                            >
+                              View NOC
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenActionMenuId(null);
+                              setSelectedAccount(acc);
+                              setShowDeleteModal(true);
+                            }}
+                            className="w-full px-3 py-2 text-[11px] font-semibold text-slate-600 hover:bg-red-50 hover:text-red-700 text-left cursor-pointer border-t border-clay/30"
+                          >
+                            Retention / Delete Policy
+                          </button>
+                        </div>
                       )}
-
-                      {acc.status !== 'CLOSED' && acc.status !== 'PENDING_APPROVAL' && (
-                        <button
-                          type="button"
-                          disabled={isUpdatingStatus}
-                          onClick={() => handleCloseAttempt(acc)}
-                          className="px-2.5 py-1 bg-forest-800 hover:bg-forest-900 text-white rounded-lg text-[11px] font-bold transition-all disabled:opacity-50"
-                        >
-                          {t.closeAction}
-                        </button>
-                      )}
-
-                      {acc.status === 'CLOSED' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedAccount(acc);
-                            setShowNocModal(true);
-                          }}
-                          className="px-2.5 py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded-lg text-[11px] font-bold transition-all inline-flex items-center gap-1"
-                        >
-                          <FileCheck2 className="w-3.5 h-3.5" />
-                          <span>View NOC</span>
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedAccount(acc);
-                          setShowDeleteModal(true);
-                        }}
-                        className="px-2 py-1 text-forest-900/80 hover:text-red-600 rounded-lg text-[11px] transition-all"
-                        title="Delete / Retention Policy"
-                        aria-label="Delete or view retention policy"
-                      >
-                        <Info className="w-3.5 h-3.5" />
-                      </button>
                     </div>
                   </td>
                 </tr>
