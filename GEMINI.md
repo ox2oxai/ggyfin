@@ -33,4 +33,7 @@
      - Principal Sanction: Positive number between ₹10,000 and ₹2,00,000.
      - Cash Collection: Positive number between ₹1 and ₹2,00,000 (Statutory Income Tax Act Sec 269ST cap).
      - UPI Repayment: Positive number between ₹1 and ₹1,00,000 with 12-digit UTR.
+10. **Pre-Commit Clean Build & SQL Migration Safety Guarantee**:
+    - **Never Commit Without a Clean Build**: Every `git commit` MUST be preceded by `npm test` AND `npm run build` exiting with code `0` after the final edit. Never commit or push unverified changes.
+    - **SQL Migration Constraint Verification**: Vercel builds execute `apps/web/scripts/apply-migrations.mjs` against PostgreSQL. Before committing any `.sql` migration, verify all `CHECK` constraints, `UNIQUE` constraints, and foreign keys against existing schema definitions (e.g., `compliance_rule_registry.regime` MUST strictly be `'PHASE_1_KA'`, `'COMMON'`, or `'PHASE_2_RBI'` — never `'PHASE1_KA'` or `'PHASE2_RBI'`).
 

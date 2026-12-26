@@ -69,6 +69,9 @@ export default function ComplianceDashboardPage() {
         setRateCaps(cData.rateCaps || []);
         setReadiness(cData.readinessSummary || []);
         setStaging(cData.stagingOutbox || []);
+        if (typeof cData.viewerRole === 'string' && cData.viewerRole) {
+          setStaffRole(cData.viewerRole);
+        }
       }
       if (!sRes.ok || !sData.success) {
         setErrorMsg((prev) => prev || sData.message || `Failed to load statutory registers (HTTP ${sRes.status}).`);
@@ -86,7 +89,7 @@ export default function ComplianceDashboardPage() {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem('nbfc_user');
+      const raw = localStorage.getItem('nbfc_staff_session') || localStorage.getItem('nbfc_user');
       if (raw) setStaffRole(String(JSON.parse(raw)?.role || ''));
     } catch {}
     loadAll();

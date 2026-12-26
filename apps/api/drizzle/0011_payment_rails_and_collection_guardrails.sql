@@ -147,7 +147,7 @@ ON CONFLICT (gl_code) DO NOTHING;
 INSERT INTO compliance_rule_registry (rule_code, regime, execution_mode, description, rule_params)
 VALUES (
   'KA_2025_COLLECTIONS_GUARD',
-  'PHASE1_KA',
+  'PHASE_1_KA',
   'ENFORCE',
   'Karnataka 2025 Microloan Act & Fair Practices Collection Guardrails (8 AM-7 PM IST, pre-visit SMS, 3 calls/day, 1 visit/week, <20k cash, 25k/24h freeze)',
   '{"startHourIst":8,"endHourIst":19,"maxCallsPerDay":3,"maxVisitsPerWeek":1,"maxCashPerTxnInr":19999.99,"maxUnremittedCashInr":25000,"maxUnremittedHours":24}'::jsonb

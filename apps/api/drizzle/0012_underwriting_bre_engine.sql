@@ -102,21 +102,21 @@ INSERT INTO compliance_rule_registry (rule_code, regime, execution_mode, descrip
 VALUES
   (
     'BRE_HOUSEHOLD_FOIR_50',
-    'PHASE1_KA',
+    'PHASE_1_KA',
     'ENFORCE',
     'Karnataka 2025 Microloan & Household Debt Guard: 50% max FOIR across existing + proposed monthly debt obligations',
     '{"maxFoirPercent":50}'::jsonb
   ),
   (
     'RBI_GOLD_250K_INCOME_TRIGGER',
-    'PHASE2_RBI',
+    'PHASE_2_RBI',
     'SHADOW',
     'RBI Gold Collateral Directions: route borrowers with > Rs 2.50L aggregate active gold exposure to mandatory income verification',
     '{"exposureThresholdInr":250000}'::jsonb
   ),
   (
     'RBI_MICROFINANCE_3L_TAG',
-    'PHASE2_RBI',
+    'PHASE_2_RBI',
     'SHADOW',
     'RBI Microfinance Directions: tag households with <= Rs 3.00L annual income as QUALIFYING_MICROFINANCE_ELIGIBLE',
     '{"annualIncomeCeilingInr":300000}'::jsonb

@@ -129,6 +129,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
+      viewerRole: auth.session.role,
       rules: rules || [],
       rateCaps: rateCaps || [],
       readinessSummary: Array.from(readinessMap.values()).map((r) => ({
