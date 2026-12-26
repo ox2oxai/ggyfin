@@ -345,6 +345,7 @@ export default function ChequesPage() {
                     <div className="flex flex-wrap justify-end items-center gap-1.5">
                       <button
                         type="button"
+                        aria-expanded={isExpanded}
                         onClick={() => setExpandedChequeId(isExpanded ? null : c.id)}
                         className="px-2 py-1 text-[11px] font-bold text-terracotta-700 hover:underline cursor-pointer"
                       >

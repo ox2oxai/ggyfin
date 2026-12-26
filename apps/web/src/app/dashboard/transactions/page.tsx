@@ -691,7 +691,7 @@ export default function TransactionsPage() {
                             <td className="py-3 px-4">
                               <div className="font-bold text-forest-900">{item.borrowerName}</div>
                               <div className="text-[11px] font-mono text-forest-800/80">
-                                A/C ••{String(item.accountNumber || '').slice(-4)}
+                                {item.accountNumber ? `A/C ••${String(item.accountNumber).slice(-4)}` : 'A/C —'}
                               </div>
                             </td>
 
@@ -712,8 +712,8 @@ export default function TransactionsPage() {
                             </td>
 
                             <td className="py-3 px-4 text-right font-mono whitespace-nowrap">
-                              <div className={`font-bold ${item.debit > 0 ? 'text-terracotta-600' : 'text-emerald-700'}`}>
-                                {item.debit > 0 ? `-₹${item.debit.toLocaleString('en-IN')}` : `+₹${item.credit.toLocaleString('en-IN')}`}
+                              <div className={`font-bold ${item.debit > 0 ? 'text-terracotta-600' : item.credit > 0 ? 'text-emerald-700' : 'text-forest-900'}`}>
+                                {item.debit > 0 ? `-₹${item.debit.toLocaleString('en-IN')}` : item.credit > 0 ? `+₹${item.credit.toLocaleString('en-IN')}` : '₹0'}
                               </div>
                               <div className="text-[11px] text-forest-800/80">
                                 Bal: ₹{item.balanceAfter.toLocaleString('en-IN')}
@@ -739,6 +739,7 @@ export default function TransactionsPage() {
                                 )}
                                 <button
                                   type="button"
+                                  aria-expanded={isExpanded}
                                   onClick={(e) => { e.stopPropagation(); setExpandedTxnId(isExpanded ? null : item.id); }}
                                   className="text-[11px] font-bold text-terracotta-700 hover:underline cursor-pointer"
                                 >

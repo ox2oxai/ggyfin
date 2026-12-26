@@ -734,6 +734,7 @@ export default function AccountsPage() {
                     <div className="flex items-center justify-end gap-1.5 flex-wrap">
                       <button
                         type="button"
+                        aria-expanded={isExpanded}
                         onClick={() => setExpandedAccId(isExpanded ? null : acc.id)}
                         className="px-2 py-1 text-[11px] font-bold text-terracotta-700 hover:underline cursor-pointer"
                       >
