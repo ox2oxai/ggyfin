@@ -2,10 +2,9 @@ import { NextResponse } from 'next/server';
 import { purgeTestData } from '../../../../lib/test-isolation';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
+import { writeServerAuditLog } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
-
-function extractClientIp(req: Request): string { return req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip')?.trim() || '127.0.0.1'; }
 
 const NO_CACHE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
@@ -27,45 +26,24 @@ export async function POST(request: Request) {
     const { testRunId } = body;
     const summary = await purgeTestData(testRunId);
 
-    // Disable Pigmy mock visibility before exiting maintenance window
-    try {
-      const supabase = getSupabaseAdminClient();
-      await supabase.from('audit_logs').insert({
-        category: 'INTENDED_ADMIN_UPDATE',
-        action: 'PIGMY_MOCK_MODE_UPDATED',
-        entity_type: 'TEST_SUITE_ENGINE',
-        entity_id: 'PIGMY_MOCK_MODE',
-        ip_address: extractClientIp(request),
-        payload_after: {
-          enabled: false,
-          actorStaffNumber: '202010',
-          actorUsername: 'it_superadmin',
-          actorRole: 'SUPER_ADMIN_IT',
-          details: 'Auto-disabled Pigmy mock visibility after maintenance purge'
-        }
-      });
-    } catch {}
+    const supabase = getSupabaseAdminClient();
+    await writeServerAuditLog(supabase, auth.session, request, {
+      category: 'INTENDED_ADMIN_UPDATE',
+      action: 'PIGMY_MOCK_MODE_UPDATED',
+      entityType: 'TEST_SUITE_ENGINE',
+      entityId: 'PIGMY_MOCK_MODE',
+      payloadAfter: { enabled: false },
+      details: 'Auto-disabled Pigmy mock visibility after maintenance purge'
+    });
 
-    // Record immutable audit event of test purge
-    try {
-      const supabase = getSupabaseAdminClient();
-      await supabase.from('audit_logs').insert({
-        category: 'INTENDED_ADMIN_UPDATE',
-        action: 'TEST_DATA_PURGED',
-        entity_type: 'TEST_SUITE_ENGINE',
-        entity_id: testRunId || 'ALL_TEST_DATA',
-        ip_address: extractClientIp(request),
-        payload_after: {
-          ...summary,
-          actorStaffNumber: '202010',
-          actorUsername: 'it_superadmin',
-          actorRole: 'SUPER_ADMIN_IT',
-          details: 'Tech Admin triggered test residue purge: ' + summary.message
-        }
-      });
-    } catch (auditErr) {
-      console.warn('[API /api/test-suite/purge] Audit log insert warning:', auditErr);
-    }
+    await writeServerAuditLog(supabase, auth.session, request, {
+      category: 'INTENDED_ADMIN_UPDATE',
+      action: 'TEST_DATA_PURGED',
+      entityType: 'TEST_SUITE_ENGINE',
+      entityId: testRunId || 'ALL_TEST_DATA',
+      payloadAfter: summary,
+      details: 'Tech Admin triggered test residue purge: ' + summary.message
+    });
 
     return NextResponse.json(
       {

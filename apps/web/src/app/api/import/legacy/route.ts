@@ -8,6 +8,8 @@ import {
   normalizeTitleCase,
   sanitizeDigits
 } from '@nbfc/shared';
+import { writeServerAuditLog, sanitizeDbError } from '../../../../lib/api-utils';
+import { getCbsSeedConfig, getNextCbsAccountSerial, getNextCbsCifSerial } from '../../../../lib/cbs-numbering';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,12 +60,11 @@ export async function POST(request: Request) {
 
     const supabase = getSupabaseAdminClient();
 
-    // Check existing legacy account numbers to prevent duplicate imports
-    const legacyNos = rows.map((r) => String(r.accountNo || '').trim()).filter(Boolean);
-    const { data: existingLegacy } = await supabase
-      .from('accounts')
-      .select('legacy_account_number')
-      .in('legacy_account_number', legacyNos);
+    // Check existing legacy account numbers to prevent duplicate imports (using normalized digits)
+    const legacyNos = rows.map((r) => sanitizeDigits(String(r.accountNo || ''), 16)).filter(Boolean);
+    const { data: existingLegacy } = legacyNos.length > 0
+      ? await supabase.from('accounts').select('legacy_account_number').in('legacy_account_number', legacyNos)
+      : { data: [] };
 
     const existingSet = new Set((existingLegacy || []).map((e: any) => e.legacy_account_number));
     const seenInBatch = new Set<string>();
@@ -123,18 +124,18 @@ export async function POST(request: Request) {
       );
     }
 
-    // Commit valid rows with collision-resistant CIF & 16-digit CBS Account Number generation
-    const usedSeqs = new Set<number>();
+    // Commit valid rows with monotonic CBS CIF & 16-digit CBS Account Number generation
+    const seedCfg = await getCbsSeedConfig(supabase);
+    let nextCifSeq = await getNextCbsCifSerial(supabase, seedCfg.seedCifSerial);
+    let nextAccSeq = await getNextCbsAccountSerial(supabase, seedCfg.seedAccountSerial);
     const prepared = validRows.map((r) => {
-      let seq = Math.floor(100000 + Math.random() * 899999);
-      while (usedSeqs.has(seq)) {
-        seq = Math.floor(100000 + Math.random() * 899999);
-      }
-      usedSeqs.add(seq);
+      const cifSeq = nextCifSeq++;
+      const accSeq = nextAccSeq++;
+      const schemeNum = r.accountType === 'PIGMY' ? '301' : r.accountType === 'LOAN' ? '701' : '501';
       return {
         row: r,
-        cifNumber: generateCustomerId('1084', seq),
-        cbsAccountNumber: generateCBSAccountNumber('1084', branchCode, '501', seq, false)
+        cifNumber: generateCustomerId(seedCfg.bankCode, cifSeq),
+        cbsAccountNumber: generateCBSAccountNumber(seedCfg.bankCode, branchCode, schemeNum, accSeq, false)
       };
     });
 
@@ -184,7 +185,7 @@ export async function POST(request: Request) {
     if (accBatchErr) {
       await supabase.from('customers').delete().in('id', insertedCusts.map((c) => c.id));
       return NextResponse.json(
-        { success: false, message: 'Batch account insert failed: ' + accBatchErr.message },
+        { success: false, message: sanitizeDbError(accBatchErr, 'Batch account insert failed') },
         { status: 500 }
       );
     }
@@ -196,13 +197,13 @@ export async function POST(request: Request) {
       fullName: r.fullName
     }));
 
-    await supabase.from('audit_logs').insert({
+    await writeServerAuditLog(supabase, auth.session, request, {
       category: 'LEGACY_DATA_MIGRATION',
       action: 'BULK_LEGACY_ACCOUNTS_IMPORTED',
-      entity_type: 'ACCOUNTS_BATCH',
-      entity_id: `BATCH_${Date.now()}`,
-      ip_address: '127.0.0.1',
-      payload_after: { count: imported.length, sample: imported.slice(0, 5) }
+      entityType: 'ACCOUNTS_BATCH',
+      entityId: `BATCH_${Date.now()}`,
+      payloadAfter: { count: imported.length, sample: imported.slice(0, 5) },
+      details: `Imported ${imported.length} legacy accounts into CBS`
     });
 
     return NextResponse.json({

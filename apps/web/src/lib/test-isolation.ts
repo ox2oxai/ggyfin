@@ -77,7 +77,7 @@ export async function purgeTestData(testRunId?: string): Promise<PurgeSummary> {
     if (testRunId) {
       custQuery = custQuery.like('cif_number', `%${testRunId}%`);
     } else {
-      custQuery = custQuery.or(`cif_number.like.${TEST_IDENTIFIER_PREFIX}%,full_name.like.%${TEST_NAME_MARKER}%,phone.like.${TEST_PHONE_RANGE_PREFIX}%`);
+      custQuery = custQuery.or(`cif_number.like.${TEST_IDENTIFIER_PREFIX}%,full_name.like.%${TEST_NAME_MARKER}%`);
     }
 
     const { data: testCusts, error: custFetchErr } = await custQuery;
@@ -120,8 +120,14 @@ export async function purgeTestData(testRunId?: string): Promise<PurgeSummary> {
       .select('id');
     summary.purgedCounts.transactions += delOrphanTxns?.length || 0;
 
-    // 4. Delete Loan Details for test accounts
+    // 4. Delete Dependent Account Children for test accounts
     if (testAccIds.length > 0) {
+      await supabase.from('loan_repayment_schedule').delete().in('loan_account_id', testAccIds);
+      await supabase.from('loan_guarantors').delete().in('loan_account_id', testAccIds);
+      await supabase.from('account_nominees').delete().in('account_id', testAccIds);
+      await supabase.from('issued_cheques').delete().in('account_id', testAccIds);
+      await supabase.from('fixed_deposits').delete().in('account_id', testAccIds);
+      await supabase.from('recurring_deposits').delete().in('account_id', testAccIds);
       await supabase.from('loan_details').delete().in('account_id', testAccIds);
     }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession, escapePostgrestLike } from '../../../lib/server-auth';
+import { sanitizeDbError } from '../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
       .from('customers')
       .select('village_taluk, address_line')
       .order('created_at', { ascending: false })
-      .limit(50);
+      .limit(200);
 
     if (safeLike) {
       custQuery = custQuery.or(`village_taluk.ilike.%${safeLike}%,address_line.ilike.%${safeLike}%`);
@@ -37,11 +38,13 @@ export async function GET(request: Request) {
 
     const [{ data: custRows, error: custErr }, { data: branchRows, error: branchErr }] = await Promise.all([
       custQuery,
-      supabase.from('branches').select('name, address').eq('is_active', true).limit(20)
+      supabase.from('branches').select('name, address').eq('is_active', true).limit(50)
     ]);
 
-    if (custErr) console.error('[API /api/places GET] Customers query error:', custErr);
-    if (branchErr) console.error('[API /api/places GET] Branches query error:', branchErr);
+    if (custErr || branchErr) {
+      console.error('[API /api/places GET] Query error:', custErr || branchErr);
+      return NextResponse.json({ success: false, message: sanitizeDbError(custErr || branchErr, 'Failed to load places') }, { status: 500, headers: NO_CACHE_HEADERS });
+    }
 
     const placeSet = new Set<string>();
     for (const row of custRows || []) {
@@ -62,6 +65,6 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: true, places }, { headers: NO_CACHE_HEADERS });
   } catch (err) {
     console.error('[API /api/places GET] Error:', err);
-    return NextResponse.json({ success: true, places: [] }, { headers: NO_CACHE_HEADERS });
+    return NextResponse.json({ success: false, message: 'Failed to load places' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }

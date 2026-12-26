@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
 import { LoanGuarantorSchema, normalizeTitleCase, sanitizeDigits } from '@nbfc/shared';
+import { NO_CACHE_HEADERS, writeServerAuditLog, sanitizeDbError } from '../../../../lib/api-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,9 +27,9 @@ export async function GET(request: Request) {
     if (loanAccountId) query = query.eq('loan_account_id', loanAccountId);
     if (mobile) query = query.eq('mobile_number', mobile);
 
-    const { data, error } = await query.order('created_at', { ascending: false });
+    const { data, error } = await query.order('created_at', { ascending: false }).limit(100);
     if (error) {
-      return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to load guarantors') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
     // Compute exposure counts for each guarantor mobile
@@ -39,7 +40,8 @@ export async function GET(request: Request) {
         .from('loan_guarantors')
         .select('mobile_number')
         .in('mobile_number', mobiles)
-        .eq('is_active', true);
+        .eq('is_active', true)
+        .limit(500);
       for (const row of allMatches || []) {
         exposureMap[row.mobile_number] = (exposureMap[row.mobile_number] || 0) + 1;
       }
@@ -74,18 +76,21 @@ export async function POST(request: Request) {
     const supabase = getSupabaseAdminClient();
     const p = parsed.data;
 
-    // Verify loan account exists, is not closed, and prevent borrower self-guarantee
+    // Verify loan account exists, is a LOAN, is not closed, and prevent borrower self-guarantee
     const { data: loanAcc, error: loanErr } = await supabase
       .from('accounts')
-      .select('id, status, customers ( id, phone )')
+      .select('id, account_type, status, customer_id, customers ( id, phone )')
       .eq('id', p.loanAccountId)
       .single();
 
     if (loanErr || !loanAcc) {
-      return NextResponse.json({ success: false, message: 'Loan account not found.' }, { status: 404 });
+      return NextResponse.json({ success: false, message: 'Loan account not found.' }, { status: 404, headers: NO_CACHE_HEADERS });
+    }
+    if (loanAcc.account_type !== 'LOAN') {
+      return NextResponse.json({ success: false, message: `Guarantors can only be attached to LOAN accounts (not ${loanAcc.account_type}).` }, { status: 400, headers: NO_CACHE_HEADERS });
     }
     if (loanAcc.status === 'CLOSED') {
-      return NextResponse.json({ success: false, message: 'Cannot attach guarantor to a CLOSED account.' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Cannot attach guarantor to a CLOSED account.' }, { status: 400, headers: NO_CACHE_HEADERS });
     }
     const borrowerCust = Array.isArray((loanAcc as any).customers) ? (loanAcc as any).customers[0] : (loanAcc as any).customers;
     if (borrowerCust?.phone === p.mobileNumber) {
@@ -120,11 +125,20 @@ export async function POST(request: Request) {
       .limit(1)
       .maybeSingle();
 
+    let verifiedGuarantorCustId: string | null = existingCust?.id || null;
+    if (!verifiedGuarantorCustId && p.guarantorCustomerId) {
+      if (p.guarantorCustomerId === loanAcc.customer_id) {
+        return NextResponse.json({ success: false, message: 'Borrower cannot act as their own guarantor.' }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
+      const { data: gCust } = await supabase.from('customers').select('id').eq('id', p.guarantorCustomerId).maybeSingle();
+      verifiedGuarantorCustId = gCust?.id || null;
+    }
+
     const { data: created, error } = await supabase
       .from('loan_guarantors')
       .insert({
         loan_account_id: p.loanAccountId,
-        guarantor_customer_id: existingCust?.id || p.guarantorCustomerId || null,
+        guarantor_customer_id: verifiedGuarantorCustId,
         full_name: normalizeTitleCase(p.fullName),
         mobile_number: p.mobileNumber,
         relationship: p.relationship,
@@ -136,20 +150,20 @@ export async function POST(request: Request) {
       .single();
 
     if (error) {
-      return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      return NextResponse.json({ success: false, message: sanitizeDbError(error, 'Failed to attach guarantor') }, { status: error.code === '23505' ? 409 : 500, headers: NO_CACHE_HEADERS });
     }
 
-    await supabase.from('audit_logs').insert({
+    await writeServerAuditLog(supabase, auth.session, request, {
       category: 'LOAN_GUARANTOR',
       action: 'GUARANTOR_ATTACHED',
-      entity_type: 'LOAN_ACCOUNT',
-      entity_id: p.loanAccountId,
-      ip_address: '127.0.0.1',
-      payload_after: {
+      entityType: 'LOAN_ACCOUNT',
+      entityId: p.loanAccountId,
+      payloadAfter: {
         guarantorName: created.full_name,
         mobile: p.mobileNumber,
         linkedCif: existingCust?.cif_number || null
-      }
+      },
+      details: `Guarantor ${created.full_name} attached to loan ${p.loanAccountId}`
     });
 
     return NextResponse.json({

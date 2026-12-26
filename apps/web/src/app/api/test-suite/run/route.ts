@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
 import { requireStaffSession } from '../../../../lib/server-auth';
+import { getSupabaseAdminClient } from '../../../../lib/supabase';
+import { writeServerAuditLog } from '../../../../lib/api-utils';
 import {
   REGRESSION_SUITES,
   runFullRegressionSuite
 } from '../../../../lib/regression-suite/registry';
 
 export const dynamic = 'force-dynamic';
+
+let isRegressionRunning = false;
 
 const NO_CACHE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
@@ -46,6 +50,13 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (isRegressionRunning) {
+    return NextResponse.json(
+      { success: false, message: 'A regression suite run is already in progress. Please wait for it to finish.' },
+      { status: 409, headers: NO_CACHE_HEADERS }
+    );
+  }
+  isRegressionRunning = true;
   try {
     const auth = requireStaffSession(request, ['SUPER_ADMIN_IT']);
     if (auth.errorResponse) return auth.errorResponse;
@@ -57,9 +68,25 @@ export async function POST(request: Request) {
     }
 
     const { suiteId, autoPurge } = body;
+    if (suiteId && !REGRESSION_SUITES.some((s) => s.id === suiteId)) {
+      return NextResponse.json(
+        { success: false, message: `Unknown regression suite: ${suiteId}` },
+        { status: 404, headers: NO_CACHE_HEADERS }
+      );
+    }
+
     const result = await runFullRegressionSuite({
       suiteId,
       autoPurge: autoPurge !== false
+    });
+
+    await writeServerAuditLog(getSupabaseAdminClient(), auth.session, request, {
+      category: 'INTENDED_ADMIN_UPDATE',
+      action: 'REGRESSION_SUITE_EXECUTED',
+      entityType: 'TEST_SUITE_ENGINE',
+      entityId: suiteId || 'ALL_SUITES',
+      payloadAfter: { suiteId: suiteId || 'ALL', autoPurge: autoPurge !== false },
+      details: `Executed regression suite ${suiteId || 'ALL'}`
     });
 
     return NextResponse.json(
@@ -75,5 +102,7 @@ export async function POST(request: Request) {
       { success: false, message: `Regression runner error: ${err?.message || err}` },
       { status: 500, headers: NO_CACHE_HEADERS }
     );
+  } finally {
+    isRegressionRunning = false;
   }
 }

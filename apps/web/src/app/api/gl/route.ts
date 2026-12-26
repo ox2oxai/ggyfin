@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     if (auth.errorResponse) return auth.errorResponse;
     const supabase = getSupabaseAdminClient();
     const { page, pageSize, from, to } = parsePaginationParams(request);
-    const [{ data: accounts, error: aErr }, { data: entries, count: entryCount, error: eErr }, sumsResult] =
+    const [{ data: accounts, error: aErr }, { data: entries, count: entryCount, error: eErr }, sumsResult, { data: batches }, batchLinesSums] =
       await Promise.all([
         supabase.from('gl_accounts').select('*').order('gl_code', { ascending: true }),
         supabase
@@ -35,14 +35,16 @@ export async function GET(request: Request) {
           .select('*, gl_accounts(gl_code, gl_name)', { count: 'exact' })
           .order('posted_at', { ascending: false })
           .range(from, to),
-        fetchAllRows((rFrom, rTo) => supabase.from('gl_journal_entries').select('entry_type, amount').order('id', { ascending: true }).range(rFrom, rTo))
+        fetchAllRows((rFrom, rTo) => supabase.from('gl_journal_entries').select('entry_type, amount').order('id', { ascending: true }).range(rFrom, rTo)),
+        supabase.from('gl_journal_batches').select('*, gl_journal_lines(id, gl_code, entry_type, amount, fee_component, narration)').order('posted_at', { ascending: false }).limit(25),
+        fetchAllRows((rFrom, rTo) => supabase.from('gl_journal_lines').select('entry_type, amount').order('id', { ascending: true }).range(rFrom, rTo))
       ]);
 
     const allLedgerSums = sumsResult.data;
     const sErr = sumsResult.error;
     if (aErr || eErr || sErr) {
       return NextResponse.json(
-        { success: false, message: aErr?.message || eErr?.message || sErr?.message },
+        { success: false, message: sanitizeDbError(aErr || eErr || sErr, 'Failed to load General Ledger') },
         { status: 500 }
       );
     }
@@ -54,16 +56,30 @@ export async function GET(request: Request) {
       if (e.entry_type === 'CREDIT') totalCredits = roundInr(totalCredits + Number(e.amount || 0));
     }
 
+    let batchDebits = 0;
+    let batchCredits = 0;
+    for (const b of batchLinesSums.data || []) {
+      if (b.entry_type === 'DEBIT') batchDebits = roundInr(batchDebits + Number(b.amount || 0));
+      if (b.entry_type === 'CREDIT') batchCredits = roundInr(batchCredits + Number(b.amount || 0));
+    }
+
     return NextResponse.json({
       success: true,
       glAccounts: accounts || [],
       journalEntries: entries || [],
+      glBatches: batches || [],
       pagination: buildPaginationMeta(page, pageSize, entryCount ?? (entries || []).length),
       trialBalance: {
         totalDebits,
         totalCredits,
         isBalanced: Math.abs(totalDebits - totalCredits) < 0.01,
         truncated: Boolean(sumsResult.truncated)
+      },
+      subLedgerTrialBalance: {
+        totalDebits: batchDebits,
+        totalCredits: batchCredits,
+        isBalanced: Math.abs(batchDebits - batchCredits) < 0.01,
+        truncated: Boolean(batchLinesSums.truncated)
       }
     });
   } catch (err: any) {
@@ -83,6 +99,14 @@ export async function POST(request: Request) {
     if (action === 'SEED_DEFAULT_COA') {
       const { error } = await supabase.from('gl_accounts').upsert(DEFAULT_COA, { onConflict: 'gl_code' });
       if (error) return NextResponse.json({ success: false, message: sanitizeDbError(error, 'GL operation failed') }, { status: 500 });
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'GL_COA_SEEDED',
+        entityType: 'GL_ACCOUNT',
+        entityId: 'DEFAULT_COA',
+        payloadAfter: { count: DEFAULT_COA.length },
+        details: `Seeded ${DEFAULT_COA.length} default NBFC Chart of Accounts codes`
+      });
       return NextResponse.json({ success: true, message: 'Default NBFC Chart of Accounts seeded.' });
     }
 
@@ -144,9 +168,17 @@ export async function POST(request: Request) {
       const appliedAdjustments: Array<{ glAccountId: string; delta: number }> = [];
       const rollbackEntriesAndBalances = async () => {
         for (const adj of appliedAdjustments) {
-          const { data: curGl } = await supabase.from('gl_accounts').select('current_balance').eq('id', adj.glAccountId).single();
-          if (curGl) {
-            await supabase.from('gl_accounts').update({ current_balance: roundInr(Number(curGl.current_balance || 0) - adj.delta) }).eq('id', adj.glAccountId);
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const { data: curGl } = await supabase.from('gl_accounts').select('current_balance').eq('id', adj.glAccountId).single();
+            if (!curGl) break;
+            const { data: reverted } = await supabase
+              .from('gl_accounts')
+              .update({ current_balance: roundInr(Number(curGl.current_balance || 0) - adj.delta) })
+              .eq('id', adj.glAccountId)
+              .eq('current_balance', curGl.current_balance)
+              .select('id')
+              .maybeSingle();
+            if (reverted) break;
           }
         }
         const insertedIds = (data || []).map((r: any) => r.id).filter(Boolean);

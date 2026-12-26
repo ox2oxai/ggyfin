@@ -5,11 +5,13 @@ import { parsePaginationParams, buildPaginationMeta } from '../../../lib/paginat
 import {
   AccountOpeningSchema,
   AadhaarMaskRegex,
-  generateCBSAccountNumber, calculateEMI, parseCBSAccountSerial, parseCustomerCifSerial,
+  generateAmortizationSchedule,
+  generateCBSAccountNumber, calculateEMI,
   generateCustomerId,
   normalizeTitleCase,
   NotificationEventType
 } from '@nbfc/shared';
+import { getCbsSeedConfig, getNextCbsAccountSerial, getNextCbsCifSerial } from '../../../lib/cbs-numbering';
 import { dispatchBorrowerNotification } from '../../../lib/notifications';
 import { writeServerAuditLog, sanitizeDbError, fetchAllRows } from '../../../lib/api-utils';
 import { ComplianceEvaluator } from '../../../lib/compliance-evaluator';
@@ -46,49 +48,6 @@ async function getAccountStatusCounts(supabase: ReturnType<typeof getSupabaseAdm
   };
   cachedStatusCounts = { value, expiresAt: Date.now() + STATUS_COUNTS_TTL_MS };
   return value;
-}
-
-async function getCbsSeedConfig(supabase: any): Promise<{ bankCode: string; seedAccountSerial: number; seedCifSerial: number }> {
-  try {
-    const { data } = await supabase
-      .from('audit_logs')
-      .select('payload_after')
-      .eq('action', 'CBS_NUMBERING_SEED_UPDATED')
-      .order('created_at', { ascending: false })
-      .limit(1);
-    const p = (data?.[0]?.payload_after && typeof data[0].payload_after === 'object' ? data[0].payload_after : {}) as any;
-    return {
-      bankCode: typeof p.cbsBankCode === 'string' && /^\d{4}$/.test(p.cbsBankCode) ? p.cbsBankCode : '1084',
-      seedAccountSerial: Number.isFinite(Number(p.cbsSeedAccountSerial)) && Number(p.cbsSeedAccountSerial) >= 1 ? Math.floor(Number(p.cbsSeedAccountSerial)) : 1001,
-      seedCifSerial: Number.isFinite(Number(p.cbsSeedCifSerial)) && Number(p.cbsSeedCifSerial) >= 1 ? Math.floor(Number(p.cbsSeedCifSerial)) : 100001
-    };
-  } catch {
-    return { bankCode: '1084', seedAccountSerial: 1001, seedCifSerial: 100001 };
-  }
-}
-
-async function getNextCbsAccountSerial(supabase: any, seedAccountSerial: number): Promise<number> {
-  const { data: rpcSeq, error: rpcErr } = await supabase.rpc('next_cbs_account_serial');
-  let maxSerial = seedAccountSerial - 1;
-  const { data: recent } = await supabase.from('accounts').select('account_number').order('created_at', { ascending: false }).limit(200);
-  for (const r of recent || []) {
-    const parsed = parseCBSAccountSerial(r.account_number);
-    if (parsed !== null && parsed > maxSerial) maxSerial = parsed;
-  }
-  const rpcVal = !rpcErr && typeof rpcSeq === 'number' && rpcSeq > 0 ? rpcSeq : 0;
-  return Math.max(seedAccountSerial, maxSerial + 1, rpcVal);
-}
-
-async function getNextCbsCifSerial(supabase: any, seedCifSerial: number): Promise<number> {
-  const { data: rpcSeq, error: rpcErr } = await supabase.rpc('next_cbs_cif_serial');
-  let maxSerial = seedCifSerial - 1;
-  const { data: recent } = await supabase.from('customers').select('cif_number').order('created_at', { ascending: false }).limit(200);
-  for (const r of recent || []) {
-    const parsed = parseCustomerCifSerial(r.cif_number);
-    if (parsed !== null && parsed > maxSerial) maxSerial = parsed;
-  }
-  const rpcVal = !rpcErr && typeof rpcSeq === 'number' && rpcSeq > 0 ? rpcSeq : 0;
-  return Math.max(seedCifSerial, maxSerial + 1, rpcVal);
 }
 
 export async function GET(request: Request) {
@@ -601,13 +560,16 @@ export async function POST(request: Request) {
         if (isUuid) {
           creatorUuid = makerId;
         } else {
-          const { data: u } = await supabase
-            .from('users')
-            .select('id')
-            .or(`staff_number.eq.${makerId},username.ilike.${makerId}`)
-            .limit(1)
-            .maybeSingle();
-          if (u) creatorUuid = u.id;
+          const cleanMaker = String(makerId).trim().replace(/[^a-zA-Z0-9_-]/g, '');
+          if (cleanMaker) {
+            const { data: u } = await supabase
+              .from('users')
+              .select('id')
+              .or(`staff_number.eq.${cleanMaker},username.ilike.${cleanMaker}`)
+              .limit(1)
+              .maybeSingle();
+            if (u) creatorUuid = u.id;
+          }
         }
       }
 
@@ -832,6 +794,22 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: loanErr?.message || 'Loan details creation failed' }, { status: 500 });
       }
 
+      cachedStatusCounts = null;
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: 'LOAN_APPLICATION_SUBMITTED',
+        entityType: 'ACCOUNT',
+        entityId: newAcc.account_number,
+        payloadAfter: {
+          accountNumber: newAcc.account_number,
+          cifNumber: targetCust.cif_number,
+          principal,
+          interestRate,
+          tenureMonths
+        },
+        details: `Loan application ${newAcc.account_number} submitted for Checker approval (₹${principal})`
+      });
+
       return NextResponse.json({
         success: true,
         message: 'Loan application submitted for Checker approval',
@@ -850,8 +828,8 @@ export async function POST(request: Request) {
     // -----------------------------------------------------------------
     if (action === 'DECIDE_APPROVAL') {
       const { accountId, decision, checkerId, remarks } = body;
-      if (!accountId || !decision) {
-        return NextResponse.json({ success: false, message: 'Missing accountId or decision' }, { status: 400 });
+      if (!accountId || !['APPROVED', 'REJECTED'].includes(String(decision))) {
+        return NextResponse.json({ success: false, message: 'Missing accountId or valid decision (APPROVED / REJECTED)' }, { status: 400 });
       }
 
       // Fetch target account and applicant creator
@@ -1035,6 +1013,34 @@ export async function POST(request: Request) {
           }
         }
 
+        // Generate Reducing Balance Repayment Schedule in loan_repayment_schedule
+        const schedEntries = generateAmortizationSchedule(
+          Number(sanctionAmt),
+          Number(validatedLoan.interest_rate_percent || 14),
+          Number(validatedLoan.tenure_months || 12),
+          new Date(nowIso)
+        );
+        if (schedEntries.length > 0) {
+          const schedRows = schedEntries.map((s) => ({
+            loan_account_id: accountId,
+            installment_number: s.installmentNumber,
+            due_date: s.dueDate,
+            opening_principal: s.openingBalance,
+            emi_amount: s.emiAmount,
+            principal_component: s.principalComponent,
+            interest_component: s.interestComponent,
+            closing_principal: s.closingBalance,
+            status: 'PENDING'
+          }));
+          const { error: schedErr } = await supabase
+            .from('loan_repayment_schedule')
+            .upsert(schedRows, { onConflict: 'loan_account_id,installment_number' });
+          if (schedErr) {
+            console.error('[API /api/accounts] Repayment schedule generation error:', schedErr.message);
+          }
+        }
+        cachedStatusCounts = null;
+
         // Trigger Statutory TRAI DLT & WhatsApp Alert
         try {
           const targetCustId = custObj?.id;
@@ -1092,8 +1098,8 @@ export async function POST(request: Request) {
     // -----------------------------------------------------------------
     if (action === 'UPDATE_STATUS') {
       const { accountId, status, reason } = body;
-      if (!accountId || !status) {
-        return NextResponse.json({ success: false, message: 'Missing accountId or status' }, { status: 400 });
+      if (!accountId || !['ACTIVE', 'SUSPENDED', 'CLOSED'].includes(String(status))) {
+        return NextResponse.json({ success: false, message: 'Missing accountId or valid status (ACTIVE / SUSPENDED / CLOSED)' }, { status: 400 });
       }
 
       // Fetch account first to inspect current balance
@@ -1124,10 +1130,10 @@ export async function POST(request: Request) {
       // Statutory Zero-Balance Rule Enforcement
       if (status === 'CLOSED') {
         const outstanding = Number(currentAcc.current_balance || 0);
-        if (outstanding > 0) {
+        if (Math.abs(outstanding) > 0.01) {
           return NextResponse.json({
             success: false,
-            message: `Zero-Balance Rule Violation: Cannot close loan account with an outstanding balance of ₹${outstanding.toLocaleString('en-IN')}. Full repayment or write-off settlement is required before closure.`
+            message: `Zero-Balance Rule Violation: Cannot close loan account with a non-zero balance of ₹${outstanding.toLocaleString('en-IN')}.`
           }, { status: 400 });
         }
       }
@@ -1151,11 +1157,15 @@ export async function POST(request: Request) {
             full_name
           )
         `)
-        .single();
+        .maybeSingle();
 
       if (updErr) {
-        return NextResponse.json({ success: false, message: updErr.message }, { status: 500 });
+        return NextResponse.json({ success: false, message: sanitizeDbError(updErr, 'Failed to update account status') }, { status: 500 });
       }
+      if (!updated) {
+        return NextResponse.json({ success: false, message: 'Concurrent account update detected; please retry.' }, { status: 409 });
+      }
+      cachedStatusCounts = null;
 
       // Trigger Notification for Account Closure / Suspension
       try {
@@ -1304,15 +1314,19 @@ export async function POST(request: Request) {
       if (!['SUPER_ADMIN_IT', 'SYSTEM_ADMIN'].includes(auth.session.role)) {
         return NextResponse.json({ success: false, message: 'Forbidden: Only System Admin or Super IT Admin can clear legacy mock data.' }, { status: 403 });
       }
-      const { data: legacyAccs, error: accReadErr } = await fetchAllRows((rFrom, rTo) => supabase.from('accounts').select('id, account_number, customer_id').order('id', { ascending: true }).range(rFrom, rTo));
+      const { data: legacyAccs, error: accReadErr } = await fetchAllRows((rFrom, rTo) => supabase.from('accounts').select('id, account_number, customer_id, status, current_balance').order('id', { ascending: true }).range(rFrom, rTo));
       if (accReadErr) return NextResponse.json({ success: false, message: sanitizeDbError(accReadErr, 'Failed to scan accounts') }, { status: 500 });
 
+      const isLegacyMockTarget = (a: any) =>
+        !/^\d{16}$/.test(String(a.account_number || '')) &&
+        !(a.status === 'ACTIVE' && Number(a.current_balance || 0) > 0);
       const retainedCustIds = new Set(
         (legacyAccs || [])
-          .filter((a: any) => /^\d{16}$/.test(String(a.account_number || '')))
+          .filter((a: any) => !isLegacyMockTarget(a))
           .map((a: any) => a.customer_id)
       );
-      const targetAccIds = (legacyAccs || []).filter((a: any) => !/^\d{16}$/.test(String(a.account_number || ''))).map((a: any) => a.id);
+      const targetAccIds = (legacyAccs || []).filter(isLegacyMockTarget).map((a: any) => a.id);
+      cachedStatusCounts = null;
       if (targetAccIds.length > 0) {
         const { data: formERows } = await supabase.from('ka_pawn_form_e_register').select('id').in('account_id', targetAccIds);
         const formEIds = (formERows || []).map((r: any) => r.id);
