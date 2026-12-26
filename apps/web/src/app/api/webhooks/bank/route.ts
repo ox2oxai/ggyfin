@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
@@ -45,7 +44,7 @@ export async function GET(request: Request) {
 /**
  * POST /api/webhooks/bank
  * Actions:
- *  - INBOUND_CREDIT (default): Idempotent UTR processor -> VA auto-match -> regulatory waterfall GL posting or 1090 suspense
+ *  - INBOUND_CREDIT (default): Atomic UTR claim -> VA auto-match -> regulatory waterfall GL posting or 1090 suspense
  *  - RESOLVE_SUSPENSE: 24h SLA manual match to loan account or refund to remitter
  */
 export async function POST(request: Request) {
@@ -78,6 +77,18 @@ export async function POST(request: Request) {
 
       const amt = Number(wh.amount_inr || 0);
       if (resolution === 'REFUND_TO_REMITTER') {
+        const { data: claimedRefund } = await supabase
+          .from('inbound_bank_webhooks')
+          .update({ reconciliation_status: 'REFUNDED', resolved_at: new Date().toISOString() })
+          .eq('id', wh.id)
+          .eq('reconciliation_status', 'SUSPENSE_24H_SLA')
+          .select('id')
+          .maybeSingle();
+
+        if (!claimedRefund) {
+          return NextResponse.json({ success: false, message: 'Concurrent suspense resolution detected.' }, { status: 409, headers: NO_CACHE_HEADERS });
+        }
+
         const glRes = await postBalancedGlBatch(supabase, {
           sourceModule: 'WEBHOOK_SUSPENSE_REFUND',
           sourceEntityId: wh.utr_number,
@@ -89,12 +100,12 @@ export async function POST(request: Request) {
           ]
         });
         if (!glRes.ok) {
+          await supabase
+            .from('inbound_bank_webhooks')
+            .update({ reconciliation_status: 'SUSPENSE_24H_SLA', resolved_at: null })
+            .eq('id', wh.id);
           return NextResponse.json({ success: false, message: glRes.error || 'Suspense refund GL posting failed' }, { status: 500, headers: NO_CACHE_HEADERS });
         }
-        await supabase
-          .from('inbound_bank_webhooks')
-          .update({ reconciliation_status: 'REFUNDED', resolved_at: new Date().toISOString() })
-          .eq('id', wh.id);
 
         await writeServerAuditLog(supabase, auth.session, request, {
           category: 'OPERATIONAL_BANKING_EVENT',
@@ -119,6 +130,22 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: 'Target loan account not found or not ACTIVE.' }, { status: 404, headers: NO_CACHE_HEADERS });
       }
 
+      const { data: claimedMatch } = await supabase
+        .from('inbound_bank_webhooks')
+        .update({
+          account_id: acc.id,
+          reconciliation_status: 'MANUALLY_MATCHED',
+          resolved_at: new Date().toISOString()
+        })
+        .eq('id', wh.id)
+        .eq('reconciliation_status', 'SUSPENSE_24H_SLA')
+        .select('id')
+        .maybeSingle();
+
+      if (!claimedMatch) {
+        return NextResponse.json({ success: false, message: 'Concurrent suspense resolution detected.' }, { status: 409, headers: NO_CACHE_HEADERS });
+      }
+
       const bal = Number(acc.current_balance || 0);
       const wf = allocateRepaymentWaterfall({
         paymentAmountInr: amt,
@@ -140,6 +167,22 @@ export async function POST(request: Request) {
         legs.push({ glCode: '1090', entryType: 'CREDIT', amount: wf.excessSuspenseInr, narration: 'Excess retained in 1090 Suspense' });
       }
 
+      const { data: balUpd } = await supabase
+        .from('accounts')
+        .update({ current_balance: String(newBal) })
+        .eq('id', acc.id)
+        .eq('current_balance', acc.current_balance)
+        .select('id')
+        .maybeSingle();
+
+      if (!balUpd) {
+        await supabase
+          .from('inbound_bank_webhooks')
+          .update({ account_id: null, reconciliation_status: 'SUSPENSE_24H_SLA', resolved_at: null })
+          .eq('id', wh.id);
+        return NextResponse.json({ success: false, message: 'Concurrent account balance update detected; retry match.' }, { status: 409, headers: NO_CACHE_HEADERS });
+      }
+
       const glRes = await postBalancedGlBatch(supabase, {
         sourceModule: 'WEBHOOK_SUSPENSE_MATCH',
         sourceEntityId: acc.id,
@@ -148,18 +191,17 @@ export async function POST(request: Request) {
         legs
       });
       if (!glRes.ok) {
+        await supabase.from('accounts').update({ current_balance: acc.current_balance }).eq('id', acc.id);
+        await supabase
+          .from('inbound_bank_webhooks')
+          .update({ account_id: null, reconciliation_status: 'SUSPENSE_24H_SLA', resolved_at: null })
+          .eq('id', wh.id);
         return NextResponse.json({ success: false, message: glRes.error || 'GL match posting failed' }, { status: 500, headers: NO_CACHE_HEADERS });
       }
 
-      await supabase.from('accounts').update({ current_balance: String(newBal) }).eq('id', acc.id);
       await supabase
         .from('inbound_bank_webhooks')
-        .update({
-          account_id: acc.id,
-          reconciliation_status: 'MANUALLY_MATCHED',
-          waterfall_breakdown: wf,
-          resolved_at: new Date().toISOString()
-        })
+        .update({ waterfall_breakdown: wf })
         .eq('id', wh.id);
 
       return NextResponse.json({ success: true, status: 'MANUALLY_MATCHED', waterfall: wf, balanceAfter: newBal }, { headers: NO_CACHE_HEADERS });
@@ -184,20 +226,38 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: 'Valid utrNumber, paymentRail (IMPS/NEFT/UPI/E_NACH/UPI_AUTOPAY), and positive amountInr required.' }, { status: 400, headers: NO_CACHE_HEADERS });
     }
 
-    // Idempotent UTR Replay Check
-    const { data: existingWh } = await supabase
+    // Atomic Idempotent Claim: insert RECEIVED row first to prevent concurrent double-posting
+    const { data: claimedWh, error: claimErr } = await supabase
       .from('inbound_bank_webhooks')
-      .select('*')
-      .eq('utr_number', utrNumber)
-      .maybeSingle();
+      .insert({
+        utr_number: utrNumber,
+        virtual_account_no: virtualAccountNo,
+        remitter_account_no: body.remitterAccountNo || null,
+        remitter_ifsc: body.remitterIfsc || null,
+        remitter_name: body.remitterName || null,
+        payment_rail: paymentRail,
+        amount_inr: amountInr,
+        reconciliation_status: 'RECEIVED',
+        raw_payload: body
+      })
+      .select()
+      .single();
 
-    if (existingWh) {
-      return NextResponse.json({
-        success: true,
-        duplicate: true,
-        message: `Idempotent replay: UTR ${utrNumber} already processed (${existingWh.reconciliation_status}).`,
-        webhook: existingWh
-      }, { headers: NO_CACHE_HEADERS });
+    if (claimErr) {
+      if (claimErr.code === '23505') {
+        const { data: existingWh } = await supabase
+          .from('inbound_bank_webhooks')
+          .select('*')
+          .eq('utr_number', utrNumber)
+          .maybeSingle();
+        return NextResponse.json({
+          success: true,
+          duplicate: true,
+          message: `Idempotent replay: UTR ${utrNumber} already processed (${existingWh?.reconciliation_status || 'RECEIVED'}).`,
+          webhook: existingWh
+        }, { headers: NO_CACHE_HEADERS });
+      }
+      return NextResponse.json({ success: false, message: sanitizeDbError(claimErr, 'Failed to claim inbound bank webhook') }, { status: 500, headers: NO_CACHE_HEADERS });
     }
 
     // Deterministic Virtual Account Lookup
@@ -227,32 +287,21 @@ export async function POST(request: Request) {
         ]
       });
 
-      const { data: insertedSusp, error: suspErr } = await supabase
+      const { data: updatedSusp } = await supabase
         .from('inbound_bank_webhooks')
-        .insert({
-          utr_number: utrNumber,
-          virtual_account_no: virtualAccountNo,
-          remitter_account_no: body.remitterAccountNo || null,
-          remitter_ifsc: body.remitterIfsc || null,
-          remitter_name: body.remitterName || null,
-          payment_rail: paymentRail,
-          amount_inr: amountInr,
+        .update({
           reconciliation_status: 'SUSPENSE_24H_SLA',
-          waterfall_breakdown: { excessSuspenseInr: amountInr },
-          raw_payload: body
+          waterfall_breakdown: { excessSuspenseInr: amountInr }
         })
+        .eq('id', claimedWh.id)
         .select()
         .single();
-
-      if (suspErr) {
-        return NextResponse.json({ success: false, message: sanitizeDbError(suspErr, 'Failed to record suspense webhook') }, { status: 500, headers: NO_CACHE_HEADERS });
-      }
 
       return NextResponse.json({
         success: true,
         reconciliationStatus: 'SUSPENSE_24H_SLA',
         glPosted: glSusp.ok,
-        webhook: insertedSusp
+        webhook: updatedSusp || claimedWh
       }, { headers: NO_CACHE_HEADERS });
     }
 
@@ -289,6 +338,20 @@ export async function POST(request: Request) {
       legs.push({ glCode: '1090', entryType: 'CREDIT', amount: wf.excessSuspenseInr, narration: 'Excess overpayment routed to 1090 Suspense' });
     }
 
+    const newBalance = Math.max(0, Number((currentBal - totalPrincipalCredit).toFixed(2)));
+    const { data: balUpd } = await supabase
+      .from('accounts')
+      .update({ current_balance: String(newBalance) })
+      .eq('id', matchedAcc.id)
+      .eq('current_balance', matchedAcc.current_balance)
+      .select('id')
+      .maybeSingle();
+
+    if (!balUpd) {
+      await supabase.from('inbound_bank_webhooks').delete().eq('id', claimedWh.id);
+      return NextResponse.json({ success: false, message: 'Concurrent account balance update detected; retry webhook.' }, { status: 409, headers: NO_CACHE_HEADERS });
+    }
+
     const glRes = await postBalancedGlBatch(supabase, {
       sourceModule: 'VA_AUTO_RECONCILIATION',
       sourceEntityId: matchedAcc.id,
@@ -296,11 +359,10 @@ export async function POST(request: Request) {
       legs
     });
     if (!glRes.ok) {
+      await supabase.from('accounts').update({ current_balance: matchedAcc.current_balance }).eq('id', matchedAcc.id);
+      await supabase.from('inbound_bank_webhooks').delete().eq('id', claimedWh.id);
       return NextResponse.json({ success: false, message: glRes.error || 'Waterfall GL posting failed' }, { status: 500, headers: NO_CACHE_HEADERS });
     }
-
-    const newBalance = Math.max(0, Number((currentBal - totalPrincipalCredit).toFixed(2)));
-    await supabase.from('accounts').update({ current_balance: String(newBalance) }).eq('id', matchedAcc.id);
 
     await supabase.from('transactions').insert({
       account_id: matchedAcc.id,
@@ -312,28 +374,17 @@ export async function POST(request: Request) {
       notes: `VA Auto-Reconciled (${virtualAccountNo}) | Waterfall Principal ₹${totalPrincipalCredit}, Interest ₹${wf.allocatedOverdueInterestInr}, Penal ₹${wf.allocatedFlatPenalInr}`
     });
 
-    const { data: insertedWh, error: insErr } = await supabase
+    const { data: finalWh } = await supabase
       .from('inbound_bank_webhooks')
-      .insert({
-        utr_number: utrNumber,
-        virtual_account_no: virtualAccountNo,
+      .update({
         account_id: matchedAcc.id,
-        remitter_account_no: body.remitterAccountNo || null,
-        remitter_ifsc: body.remitterIfsc || null,
-        remitter_name: body.remitterName || null,
-        payment_rail: paymentRail,
-        amount_inr: amountInr,
         reconciliation_status: 'AUTO_MATCHED',
         waterfall_breakdown: wf,
-        resolved_at: new Date().toISOString(),
-        raw_payload: body
+        resolved_at: new Date().toISOString()
       })
+      .eq('id', claimedWh.id)
       .select()
       .single();
-
-    if (insErr) {
-      return NextResponse.json({ success: false, message: sanitizeDbError(insErr, 'Failed to save matched webhook') }, { status: 500, headers: NO_CACHE_HEADERS });
-    }
 
     return NextResponse.json({
       success: true,
@@ -341,7 +392,7 @@ export async function POST(request: Request) {
       accountNumber: matchedAcc.account_number,
       balanceAfter: newBalance,
       waterfall: wf,
-      webhook: insertedWh
+      webhook: finalWh || claimedWh
     }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/webhooks/bank POST] Error:', err);

@@ -40,7 +40,10 @@ export async function POST(request: Request) {
     const body = await request.json();
     const action = String(body.action || '').toUpperCase();
     const supabase = getSupabaseAdminClient();
-    const istHour = typeof body.overrideIstHour === 'number' ? body.overrideIstHour : isWithinRbiRecoveryHours().istHour;
+    const istHour =
+      process.env.NODE_ENV === 'test' && typeof body.overrideIstHour === 'number'
+        ? body.overrideIstHour
+        : isWithinRbiRecoveryHours().istHour;
     const istToday = getIstToday();
     const istWeekStart = getCurrentIstWeekStart();
 
@@ -52,12 +55,15 @@ export async function POST(request: Request) {
 
       const { data: acc, error: accErr } = await supabase
         .from('accounts')
-        .select('id, account_number, customer_id, customers(id, cif_number, full_name, phone)')
+        .select('id, account_number, branch_code, customer_id, customers(id, cif_number, full_name, phone)')
         .eq('id', accountId)
         .maybeSingle();
 
       if (accErr || !acc) {
         return NextResponse.json({ success: false, message: 'Loan account not found.' }, { status: 404, headers: NO_CACHE_HEADERS });
+      }
+      if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode && acc.branch_code && acc.branch_code !== auth.session.branchCode) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch collection assignment is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
       }
       const cust = Array.isArray(acc.customers) ? acc.customers[0] : acc.customers;
       const agentName = auth.session.username;
@@ -110,10 +116,15 @@ export async function POST(request: Request) {
       const agentEmpNo = auth.session.staffNumber || '202012';
       const { data: assignment } = await supabase
         .from('collection_assignments')
-        .select('*, customers(phone, full_name)')
+        .select('*, accounts(branch_code), customers(phone, full_name)')
         .eq('account_id', accountId)
         .eq('assigned_agent_emp_no', agentEmpNo)
         .maybeSingle();
+
+      const revealAcc = Array.isArray(assignment?.accounts) ? assignment.accounts[0] : assignment?.accounts;
+      if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode && revealAcc?.branch_code && revealAcc.branch_code !== auth.session.branchCode) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch phone reveal is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
+      }
 
       const guard = evaluateFieldContactGuardrails({
         actionType: 'REVEAL_PHONE',
@@ -169,7 +180,7 @@ export async function POST(request: Request) {
       const agentEmpNo = auth.session.staffNumber || '202012';
       const { data: assignment } = await supabase
         .from('collection_assignments')
-        .select('*, accounts(id, account_number, current_balance), customers(cif_number, full_name, phone)')
+        .select('*, accounts(id, account_number, branch_code, status, current_balance), customers(cif_number, full_name, phone)')
         .eq('account_id', accountId)
         .eq('assigned_agent_emp_no', agentEmpNo)
         .maybeSingle();
@@ -179,6 +190,10 @@ export async function POST(request: Request) {
           { success: false, message: 'Pre-Visit Notification Lock: No collection assignment found. Dispatch ASSIGN_AND_NOTIFY first.' },
           { status: 403, headers: NO_CACHE_HEADERS }
         );
+      }
+      const accCheck = Array.isArray(assignment.accounts) ? assignment.accounts[0] : assignment.accounts;
+      if (auth.session.role !== 'SYSTEM_ADMIN' && auth.session.branchCode && accCheck?.branch_code && accCheck.branch_code !== auth.session.branchCode) {
+        return NextResponse.json({ success: false, message: 'Forbidden: Cross-branch collection logging is not permitted.' }, { status: 403, headers: NO_CACHE_HEADERS });
       }
 
       const callsToday = assignment.calls_count_date === istToday ? Number(assignment.calls_today_count || 0) : 0;
@@ -221,8 +236,24 @@ export async function POST(request: Request) {
       const custObj = Array.isArray(assignment.customers) ? assignment.customers[0] : assignment.customers;
 
       if (cashAmt > 0 && accObj) {
+        if (accObj.status !== 'ACTIVE') {
+          return NextResponse.json({ success: false, message: `Account is ${accObj.status} and cannot accept cash repayments.` }, { status: 409, headers: NO_CACHE_HEADERS });
+        }
         const currentBal = Number(accObj.current_balance || 0);
+        if (cashAmt > currentBal) {
+          return NextResponse.json({ success: false, message: `Cash collection (₹${cashAmt}) exceeds outstanding loan balance (₹${currentBal}).` }, { status: 400, headers: NO_CACHE_HEADERS });
+        }
         const newBal = Math.max(0, Number((currentBal - cashAmt).toFixed(2)));
+        const { data: balUpd } = await supabase
+          .from('accounts')
+          .update({ current_balance: String(newBal) })
+          .eq('id', accObj.id)
+          .eq('current_balance', accObj.current_balance)
+          .select('id')
+          .maybeSingle();
+        if (!balUpd) {
+          return NextResponse.json({ success: false, message: 'Concurrent account balance update detected; retry cash collection.' }, { status: 409, headers: NO_CACHE_HEADERS });
+        }
         const glRes = await postBalancedGlBatch(supabase, {
           sourceModule: 'FIELD_CASH_COLLECTION',
           sourceEntityId: accObj.id,
@@ -234,9 +265,9 @@ export async function POST(request: Request) {
           ]
         });
         if (!glRes.ok) {
+          await supabase.from('accounts').update({ current_balance: accObj.current_balance }).eq('id', accObj.id);
           return NextResponse.json({ success: false, message: glRes.error || 'GL posting failed for field cash receipt' }, { status: 500, headers: NO_CACHE_HEADERS });
         }
-        await supabase.from('accounts').update({ current_balance: String(newBal) }).eq('id', accObj.id);
         await supabase.from('transactions').insert({
           account_id: accObj.id,
           txn_ref_number: receiptNo,

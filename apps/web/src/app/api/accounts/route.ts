@@ -1095,7 +1095,7 @@ export async function POST(request: Request) {
           virtualAccountNo: vaNo,
           accountNumber: targetAcc.account_number
         });
-        await supabase.from('loan_virtual_accounts').upsert(
+        const { error: vaErr } = await supabase.from('loan_virtual_accounts').upsert(
           {
             account_id: accountId,
             branch_code: branchCode,
@@ -1107,6 +1107,9 @@ export async function POST(request: Request) {
           },
           { onConflict: 'account_id' }
         );
+        if (vaErr) {
+          console.warn('[Accounts API] Virtual account provisioning failed:', vaErr.message);
+        }
 
         // Trigger Statutory TRAI DLT & WhatsApp Alert
         try {
@@ -1158,6 +1161,52 @@ export async function POST(request: Request) {
         message: `Application ${decision.toLowerCase()} successfully`,
         account: updated
       });
+    }
+
+    // -----------------------------------------------------------------
+    // ACTION: VERIFY_PENNY_DROP (RBI Digital Lending 2025 Bank Gate)
+    // -----------------------------------------------------------------
+    if (action === 'VERIFY_PENNY_DROP') {
+      const { customerId, bankAccountNo, bankIfsc, pennyDropConfidence, pennyDropStatus } = body;
+      const cleanAcc = String(bankAccountNo || '').trim();
+      const cleanIfsc = String(bankIfsc || '').trim().toUpperCase();
+      const conf = Number(pennyDropConfidence ?? 0);
+      const status = String(pennyDropStatus || (conf >= 85 ? 'VERIFIED_ACTIVE' : 'NAME_MISMATCH')).toUpperCase();
+
+      if (!customerId || !/^\d{9,18}$/.test(cleanAcc) || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+        return NextResponse.json({ success: false, message: 'Valid customerId, 9-18 digit bankAccountNo, and bankIfsc are required.' }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
+      if (!['UNVERIFIED', 'VERIFIED_ACTIVE', 'NAME_MISMATCH', 'INACTIVE_ACCOUNT', 'FAILED'].includes(status)) {
+        return NextResponse.json({ success: false, message: 'Invalid pennyDropStatus.' }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
+
+      const { data: custUpd, error: custErr } = await supabase
+        .from('customers')
+        .update({
+          bank_account_no: cleanAcc,
+          bank_ifsc: cleanIfsc,
+          penny_drop_confidence: Math.max(0, Math.min(100, conf)),
+          penny_drop_status: status,
+          penny_drop_verified_at: new Date().toISOString()
+        })
+        .eq('id', customerId)
+        .select('id, cif_number, bank_account_no, bank_ifsc, penny_drop_status, penny_drop_confidence')
+        .single();
+
+      if (custErr) {
+        return NextResponse.json({ success: false, message: sanitizeDbError(custErr, 'Failed to update penny-drop verification') }, { status: 500, headers: NO_CACHE_HEADERS });
+      }
+
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'OPERATIONAL_BANKING_EVENT',
+        action: 'PENNY_DROP_VERIFIED',
+        entityType: 'CUSTOMER',
+        entityId: custUpd.cif_number || customerId,
+        payloadAfter: { bankIfsc: cleanIfsc, pennyDropStatus: status, pennyDropConfidence: conf },
+        details: `Penny-drop verification recorded (${status}, ${conf}% confidence)`
+      });
+
+      return NextResponse.json({ success: true, customer: custUpd }, { headers: NO_CACHE_HEADERS });
     }
 
     // -----------------------------------------------------------------

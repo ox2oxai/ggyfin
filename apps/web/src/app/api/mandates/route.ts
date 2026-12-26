@@ -550,9 +550,10 @@ export async function POST(request: Request) {
     // -----------------------------------------------------------------
     if (action === 'SEND_T3_PREDEBIT_REMINDERS') {
       const targetDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const dedupeCutoffIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const { data: dueMandates, error: mErr } = await supabase
         .from('payment_mandates')
-        .select('id, umrn, max_ceiling_inr, next_debit_date, accounts(account_number, loan_details(emi_amount)), customers(cif_number, full_name, phone)')
+        .select('id, umrn, max_ceiling_inr, next_debit_date, last_pre_debit_notified_at, accounts(account_number, loan_details(emi_amount)), customers(cif_number, full_name, phone)')
         .eq('status', 'ACTIVE')
         .lte('next_debit_date', targetDate);
 
@@ -562,6 +563,7 @@ export async function POST(request: Request) {
 
       let notifiedCount = 0;
       for (const m of dueMandates || []) {
+        if (m.last_pre_debit_notified_at && m.last_pre_debit_notified_at >= dedupeCutoffIso) continue;
         const acc = Array.isArray(m.accounts) ? m.accounts[0] : m.accounts;
         const cust = Array.isArray(m.customers) ? m.customers[0] : m.customers;
         const loanDet = acc?.loan_details ? (Array.isArray(acc.loan_details) ? acc.loan_details[0] : acc.loan_details) : null;
