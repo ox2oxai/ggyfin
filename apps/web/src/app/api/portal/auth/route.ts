@@ -7,7 +7,12 @@ import { checkRateLimit, extractClientIp, NO_CACHE_HEADERS } from '../../../../l
 export const dynamic = 'force-dynamic';
 
 function signPortalToken(cifNumber: string): string {
-  const secret = process.env.PORTAL_SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || 'ggy-portal-fallback-key';
+  const secret =
+    process.env.PORTAL_SESSION_SECRET ||
+    process.env.SESSION_SECRET ||
+    process.env.GGYF_SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    'ggy-portal-fallback-key';
   const payload = Buffer.from(JSON.stringify({ cif: cifNumber, iat: Date.now() })).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
   return `${payload}.${sig}`;

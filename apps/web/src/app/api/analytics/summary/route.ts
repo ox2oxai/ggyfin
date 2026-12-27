@@ -25,9 +25,11 @@ export async function GET(request: Request) {
       fetchAllRows((rFrom, rTo) =>
         supabase.from('transactions').select('id, account_id, txn_ref_number, amount, txn_type, mode, balance_after, notes, created_at').order('created_at', { ascending: false }).order('id', { ascending: false }).range(rFrom, rTo)
       ),
-      fetchAllRows((rFrom, rTo) =>
-        supabase.from('customers').select('id, cif_number, full_name, gender').order('id', { ascending: true }).range(rFrom, rTo)
-      )
+      fetchAllRows((rFrom, rTo) => {
+        let q = supabase.from('customers').select('id, cif_number, full_name, gender, branch_code').order('id', { ascending: true }).range(rFrom, rTo);
+        if (isScopedBranch) q = q.eq('branch_code', auth.session.branchCode);
+        return q;
+      })
     ]);
     const { data: accounts, error: accErr } = accRes;
     const { data: txns, error: txnErr } = txnRes;
