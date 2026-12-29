@@ -40,7 +40,7 @@ export async function GET(request: Request) {
 
     if (fdErr || rdErr) {
       return NextResponse.json(
-        { success: false, message: fdErr?.message || rdErr?.message || 'Failed to load deposits' },
+        { success: false, message: sanitizeDbError(fdErr || rdErr, 'Failed to load deposits') },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
@@ -165,7 +165,7 @@ export async function POST(request: Request) {
       if (error) {
         if (error.code === '23505') {
           return NextResponse.json(
-            { success: false, message: `Duplicate constraint on Fixed Deposit (${error.message || error.details || '23505'}).` },
+            { success: false, message: 'Duplicate Fixed Deposit receipt number or constraint conflict.' },
             { status: 409 }
           );
         }
@@ -368,7 +368,7 @@ export async function POST(request: Request) {
       if (error) {
         if (error.code === '23505') {
           return NextResponse.json(
-            { success: false, message: `Duplicate constraint on Recurring Deposit (${error.message || error.details || '23505'}).` },
+            { success: false, message: 'Duplicate Recurring Deposit certificate number or constraint conflict.' },
             { status: 409 }
           );
         }

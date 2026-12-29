@@ -11,13 +11,18 @@ export const dynamic = 'force-dynamic';
 const DEFAULT_COA = [
   { gl_code: '1001', gl_name: 'Cash in Hand (Branch Vault)', gl_category: 'ASSET' },
   { gl_code: '1002', gl_name: 'Bank Current Account (Operating)', gl_category: 'ASSET' },
+  { gl_code: '1090', gl_name: 'Unreconciled Bank Suspense (24h SLA)', gl_category: 'LIABILITY' },
   { gl_code: '1101', gl_name: 'Micro-Loan Portfolio Principal', gl_category: 'ASSET' },
   { gl_code: '1102', gl_name: 'Interest Receivable (Accrued)', gl_category: 'ASSET' },
   { gl_code: '2001', gl_name: 'Fixed Deposits (FD) Liability', gl_category: 'LIABILITY' },
   { gl_code: '2002', gl_name: 'Recurring Deposits (RD) Liability', gl_category: 'LIABILITY' },
   { gl_code: '2003', gl_name: 'Pigmy Daily Deposits Liability', gl_category: 'LIABILITY' },
+  { gl_code: '2101', gl_name: 'Passive Partner Capital & Unsecured Loan Liability', gl_category: 'LIABILITY' },
+  { gl_code: '3001', gl_name: 'Partner Equity Capital (NOF Eligible)', gl_category: 'EQUITY' },
   { gl_code: '4001', gl_name: 'Loan Interest & Processing Fee Income', gl_category: 'INCOME' },
+  { gl_code: '4002', gl_name: 'Flat Delayed Penal Charge Income (Non-Compounding)', gl_category: 'INCOME' },
   { gl_code: '5001', gl_name: 'Deposit Interest Expense (FD/RD/Pigmy)', gl_category: 'EXPENSE' },
+  { gl_code: '5002', gl_name: 'Partner Interest & Dividend Distribution Expense', gl_category: 'EXPENSE' },
   { gl_code: '5101', gl_name: 'Software & Cloud Operating Expense (NOF-Safe OPEX)', gl_category: 'EXPENSE' }
 ];
 
