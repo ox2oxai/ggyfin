@@ -23,6 +23,7 @@ export async function GET(request: Request) {
     const { page, pageSize, from, to } = parsePaginationParams(request);
     const statusFilter = searchParams.get('status');
 
+    const isScopedBranch = auth.session.role !== 'SYSTEM_ADMIN' && Boolean(auth.session.branchCode);
     let chequeQuery = supabase
       .from('issued_cheques')
       .select(`
@@ -33,18 +34,26 @@ export async function GET(request: Request) {
       .order('issued_date', { ascending: false })
       .range(from, to);
 
+    if (isScopedBranch) {
+      chequeQuery = chequeQuery.eq('branch_code', auth.session.branchCode);
+    }
     if (statusFilter && statusFilter !== 'ALL') {
       chequeQuery = chequeQuery.eq('status', statusFilter);
     }
 
+    let booksQuery = supabase.from('cheque_books').select('*').order('created_at', { ascending: false }).limit(50);
+    if (isScopedBranch) {
+      booksQuery = booksQuery.eq('branch_code', auth.session.branchCode);
+    }
+
     const [{ data: cheques, count, error: cErr }, { data: books, error: bErr }] = await Promise.all([
       chequeQuery,
-      supabase.from('cheque_books').select('*').order('created_at', { ascending: false }).limit(50)
+      booksQuery
     ]);
 
     if (cErr || bErr) {
       return NextResponse.json(
-        { success: false, message: cErr?.message || bErr?.message || 'Failed to load cheque register' },
+        { success: false, message: sanitizeDbError(cErr || bErr, 'Failed to load cheque register') },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }

@@ -140,7 +140,7 @@ export async function GET(request: Request) {
   } catch (err: any) {
     console.error('[API /api/audit] Supabase read error:', err);
     return NextResponse.json(
-      { success: false, message: err?.message || 'Unable to load immutable audit logs' },
+      { success: false, message: sanitizeDbError(err, 'Unable to load immutable audit logs') },
       { status: 500, headers: NO_CACHE_HEADERS }
     );
   }
