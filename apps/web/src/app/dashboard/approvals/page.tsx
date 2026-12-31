@@ -69,6 +69,7 @@ export default function ApprovalsPage() {
 
   const fetchAbortRef = React.useRef<AbortController | null>(null);
   const decisionLockRef = React.useRef(false);
+  const pennyLockRef = React.useRef(false);
   const fetchPending = async () => {
     fetchAbortRef.current?.abort();
     const ctrl = new AbortController();
@@ -134,11 +135,14 @@ export default function ApprovalsPage() {
   useEffect(() => {
     setBankAccInput(activeApp?.bankAccountNo || '');
     setBankIfscInput(activeApp?.bankIfsc || '');
-    setPennySuccessMsg('');
   }, [activeApp?.id, activeApp?.bankAccountNo, activeApp?.bankIfsc]);
 
+  useEffect(() => {
+    setPennySuccessMsg('');
+  }, [activeApp?.id]);
+
   const handleVerifyPennyDrop = async () => {
-    if (!activeApp?.customerUuid || isVerifyingPenny) return;
+    if (!activeApp?.customerUuid || pennyLockRef.current || isVerifyingPenny) return;
     const cleanAcc = bankAccInput.trim();
     const cleanIfsc = bankIfscInput.trim().toUpperCase();
     if (!/^\d{9,18}$/.test(cleanAcc)) {
@@ -149,6 +153,7 @@ export default function ApprovalsPage() {
       setErrorMessage('Enter a valid 11-character bank IFSC code (e.g. SBIN0002020).');
       return;
     }
+    pennyLockRef.current = true;
     setIsVerifyingPenny(true);
     setErrorMessage('');
     setPennySuccessMsg('');
@@ -175,6 +180,7 @@ export default function ApprovalsPage() {
     } catch {
       setErrorMessage('Network error during penny-drop verification.');
     } finally {
+      pennyLockRef.current = false;
       setIsVerifyingPenny(false);
     }
   };

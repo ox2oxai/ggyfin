@@ -81,6 +81,7 @@ export default function TransactionsPage() {
   const [matchAccMap, setMatchAccMap] = useState<Record<string, string>>({});
   const [isLoadingSuspense, setIsLoadingSuspense] = useState(false);
   const [resolvingSuspenseId, setResolvingSuspenseId] = useState<string | null>(null);
+  const suspenseLockRef = React.useRef(false);
 
   const loadSuspenseQueue = async () => {
     setIsLoadingSuspense(true);
@@ -100,12 +101,13 @@ export default function TransactionsPage() {
   };
 
   const handleResolveSuspense = async (webhookId: string, resolution: 'MATCH_TO_LOAN' | 'REFUND_TO_REMITTER') => {
-    if (resolvingSuspenseId) return;
+    if (suspenseLockRef.current || resolvingSuspenseId) return;
     const targetAcc = (matchAccMap[webhookId] || '').trim();
     if (resolution === 'MATCH_TO_LOAN' && !/^\d{10,18}$/.test(targetAcc)) {
       setToastMsg('Enter a valid 16-digit Loan Account Number before matching.');
       return;
     }
+    suspenseLockRef.current = true;
     setResolvingSuspenseId(webhookId);
     try {
       const res = await fetch('/api/webhooks/bank', {
@@ -128,6 +130,7 @@ export default function TransactionsPage() {
     } catch {
       setToastMsg('Network error resolving suspense.');
     } finally {
+      suspenseLockRef.current = false;
       setResolvingSuspenseId(null);
     }
   };
@@ -390,7 +393,7 @@ export default function TransactionsPage() {
 
   const handleSimulateUpi = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmittingTxn) return;
+    if (txnLockRef.current || isSubmittingTxn) return;
     if (!upiForm.accountNumber || !upiForm.borrowerName) {
       setToastMsg('');
       setErrorMsg('Please specify a valid borrower account and name.');
@@ -404,6 +407,7 @@ export default function TransactionsPage() {
       return;
     }
 
+    txnLockRef.current = true;
     setErrorMsg('');
     setIsSubmittingTxn(true);
     try {
@@ -466,6 +470,7 @@ export default function TransactionsPage() {
       return;
     }
 
+    txnLockRef.current = true;
     txnLockRef.current = true;
     setErrorMsg('');
     setIsSubmittingTxn(true);
