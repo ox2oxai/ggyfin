@@ -348,6 +348,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, message: 'Unknown action' }, { status: 400, headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/admin/borrowers POST] Internal error:', err);
-    return NextResponse.json({ success: false, message: err?.message || 'Server error' }, { status: 500, headers: NO_CACHE_HEADERS });
+    return NextResponse.json({ success: false, message: sanitizeDbError(err, 'Borrower admin operation failed') }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
