@@ -44,6 +44,7 @@ export async function GET(request: Request) {
 
     const investors = (data || []).map((inv: any) => ({
       ...inv,
+      pan_number: auth.session.role === 'SYSTEM_ADMIN' ? inv.pan_number : undefined,
       pan_masked: maskPanForDisplay(inv.pan_number || inv.pan_masked),
       investor_transactions: Array.isArray(inv.investor_transactions)
         ? [...inv.investor_transactions].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())

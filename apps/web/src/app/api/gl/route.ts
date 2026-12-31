@@ -18,6 +18,7 @@ const DEFAULT_COA = [
   { gl_code: '2002', gl_name: 'Recurring Deposits (RD) Liability', gl_category: 'LIABILITY' },
   { gl_code: '2003', gl_name: 'Pigmy Daily Deposits Liability', gl_category: 'LIABILITY' },
   { gl_code: '2101', gl_name: 'Passive Partner Capital & Unsecured Loan Liability', gl_category: 'LIABILITY' },
+  { gl_code: '2201', gl_name: 'TDS Payable (Sec 194A Interest / Sec 194 Dividend)', gl_category: 'LIABILITY' },
   { gl_code: '3001', gl_name: 'Partner Equity Capital (NOF Eligible)', gl_category: 'EQUITY' },
   { gl_code: '4001', gl_name: 'Loan Interest & Processing Fee Income', gl_category: 'INCOME' },
   { gl_code: '4002', gl_name: 'Flat Delayed Penal Charge Income (Non-Compounding)', gl_category: 'INCOME' },

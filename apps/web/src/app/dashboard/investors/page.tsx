@@ -192,6 +192,29 @@ export default function InvestorsPage() {
       } else {
         setSuccessMsg(`Passive partner ${data.investor?.partner_name} onboarded (${data.investor?.investor_code}) with full KYC.`);
         setShowOnboard(false);
+        setForm({
+          partnerName: '',
+          dob: '',
+          phone: '',
+          email: '',
+          addressLine: '',
+          pincode: '',
+          state: 'Karnataka',
+          panNumber: '',
+          maskedAadhaar: '',
+          nomineeName: '',
+          nomineeRelation: '',
+          dpdpConsentGranted: false,
+          bankAccountNo: '',
+          bankIfsc: '',
+          returnOption: 'FIXED_INTEREST',
+          payoutFrequency: 'QUARTERLY',
+          annualRatePercent: '12',
+          profitSharePercent: '0',
+          initialCapitalInr: '500000',
+          utrNumber: '',
+          paymentMode: 'NEFT_IMPS'
+        });
         await loadInvestors();
       }
     } catch {
@@ -203,6 +226,8 @@ export default function InvestorsPage() {
   };
 
   const openActionModal = (inv: InvestorAccount, action: 'TOP_UP' | 'PAY_RETURN' | 'REDEEM') => {
+    setErrorMsg('');
+    setSuccessMsg('');
     let defaultAmt = '';
     if (action === 'PAY_RETURN' && inv.return_option === 'FIXED_INTEREST') {
       defaultAmt = String(
@@ -223,6 +248,8 @@ export default function InvestorsPage() {
   };
 
   const openEditKycModal = (inv: InvestorAccount) => {
+    setErrorMsg('');
+    setSuccessMsg('');
     setEditForm({
       phone: inv.phone || '',
       email: inv.email || '',
@@ -350,7 +377,7 @@ export default function InvestorsPage() {
           </button>
           <button
             type="button"
-            onClick={() => setShowOnboard(true)}
+            onClick={() => { setErrorMsg(''); setSuccessMsg(''); setShowOnboard(true); }}
             className="px-4 py-2.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer"
           >
             <PlusCircle className="w-4 h-4 text-terracotta-400" />
