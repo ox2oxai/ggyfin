@@ -4,7 +4,14 @@ import { getSupabaseAdminClient } from '../../../lib/supabase';
 import { requireStaffSession } from '../../../lib/server-auth';
 import { NO_CACHE_HEADERS, writeServerAuditLog, sanitizeDbError } from '../../../lib/api-utils';
 import { postBalancedGlBatch } from '../../../lib/gl-poster';
-import { InvestorActionSchema, OnboardInvestorSchema } from '@nbfc/shared';
+import {
+  calculatePartnerReturnWithTds,
+  EditInvestorKycSchema,
+  InvestorActionSchema,
+  maskPanForDisplay,
+  OnboardInvestorSchema,
+  PanRegex
+} from '@nbfc/shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,12 +44,13 @@ export async function GET(request: Request) {
 
     const investors = (data || []).map((inv: any) => ({
       ...inv,
+      pan_masked: maskPanForDisplay(inv.pan_number || inv.pan_masked),
       investor_transactions: Array.isArray(inv.investor_transactions)
         ? [...inv.investor_transactions].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
         : []
     }));
 
-    return NextResponse.json({ success: true, investors }, { headers: NO_CACHE_HEADERS });
+    return NextResponse.json({ success: true, viewerRole: auth.session.role, investors }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/investors GET] Error:', err);
     return NextResponse.json({ success: false, message: sanitizeDbError(err, 'Failed to load investors') }, { status: 500, headers: NO_CACHE_HEADERS });
@@ -52,8 +60,9 @@ export async function GET(request: Request) {
 /**
  * POST /api/investors
  * Actions:
- *  - ONBOARD (default): Onboard passive partner & post initial capital contribution to GL
- *  - TOP_UP / PAY_RETURN / REDEEM: Execute capital top-up, interest/dividend payout/reinvestment, or capital redemption
+ *  - ONBOARD (default): Full KYC onboarding + DPDP consent + GL posting
+ *  - EDIT_PARTNER_KYC: Strictly SYSTEM_ADMIN only — updates mobile, email, address, bank, PAN, nominee with audit reason
+ *  - TOP_UP / PAY_RETURN / REDEEM: Capital top-up, return payout with Sec 194A/194 TDS GL split, or capital redemption
  */
 export async function POST(request: Request) {
   try {
@@ -80,7 +89,7 @@ export async function POST(request: Request) {
       const txnRef = p.utrNumber;
       const certHash = crypto
         .createHash('sha256')
-        .update(`${investorCode}:${p.partnerName}:${p.initialCapitalInr}:${txnRef}`)
+        .update(`${investorCode}:${p.partnerName}:${p.panNumber}:${p.initialCapitalInr}:${txnRef}`)
         .digest('hex');
 
       const capitalGl = p.returnOption === 'EQUITY_NOF' ? '3001' : '2101';
@@ -100,9 +109,18 @@ export async function POST(request: Request) {
           investor_code: investorCode,
           branch_code: branchCode,
           partner_name: p.partnerName,
+          dob: p.dob,
           phone: p.phone,
-          email: p.email || null,
-          pan_masked: p.panMasked || null,
+          email: p.email,
+          address_line: p.addressLine,
+          pincode: p.pincode,
+          state: p.state,
+          pan_number: p.panNumber,
+          pan_masked: maskPanForDisplay(p.panNumber),
+          masked_aadhaar: p.maskedAadhaar,
+          nominee_name: p.nomineeName,
+          nominee_relation: p.nomineeRelation,
+          dpdp_consent_granted: p.dpdpConsentGranted,
           bank_account_no: p.bankAccountNo,
           bank_ifsc: p.bankIfsc,
           return_option: p.returnOption,
@@ -144,9 +162,12 @@ export async function POST(request: Request) {
         payment_mode: p.paymentMode,
         utr_number: txnRef,
         amount_inr: p.initialCapitalInr,
+        gross_amount_inr: p.initialCapitalInr,
+        tds_deducted_inr: 0,
+        net_payout_inr: p.initialCapitalInr,
         capital_balance_after_inr: p.initialCapitalInr,
         period_label: 'INITIAL_CAPITAL',
-        notes: `Onboarded under ${p.returnOption} (${p.payoutFrequency})`,
+        notes: `Full KYC verified & onboarded under ${p.returnOption} (${p.payoutFrequency})`,
         recorded_by_user_id: auth.session.userId
       });
 
@@ -160,11 +181,88 @@ export async function POST(request: Request) {
         action: 'INVESTOR_ONBOARDED',
         entityType: 'INVESTOR_ACCOUNT',
         entityId: investorCode,
-        payloadAfter: { returnOption: p.returnOption, initialCapitalInr: p.initialCapitalInr, utrNumber: txnRef },
+        payloadAfter: { returnOption: p.returnOption, initialCapitalInr: p.initialCapitalInr, utrNumber: txnRef, panMasked: maskPanForDisplay(p.panNumber) },
         details: `Onboarded passive partner ${p.partnerName} (${investorCode}) with ₹${p.initialCapitalInr.toLocaleString('en-IN')}`
       });
 
       return NextResponse.json({ success: true, investor: inv }, { headers: NO_CACHE_HEADERS });
+    }
+
+    // -----------------------------------------------------------------
+    // EDIT_PARTNER_KYC (Strictly SYSTEM_ADMIN only)
+    // -----------------------------------------------------------------
+    if (action === 'EDIT_PARTNER_KYC') {
+      if (auth.session.role !== 'SYSTEM_ADMIN') {
+        return NextResponse.json(
+          { success: false, message: 'Forbidden: Only Super Admin (SYSTEM_ADMIN) can modify partner KYC, mobile, or bank details.' },
+          { status: 403, headers: NO_CACHE_HEADERS }
+        );
+      }
+
+      const parsedEdit = EditInvestorKycSchema.safeParse(body);
+      if (!parsedEdit.success) {
+        return NextResponse.json({ success: false, message: parsedEdit.error.issues[0]?.message || 'Invalid KYC edit payload.' }, { status: 400, headers: NO_CACHE_HEADERS });
+      }
+      const ed = parsedEdit.data;
+
+      const { data: existing, error: exErr } = await supabase
+        .from('investor_accounts')
+        .select('*')
+        .eq('id', ed.investorAccountId)
+        .maybeSingle();
+
+      if (exErr || !existing) {
+        return NextResponse.json({ success: false, message: 'Investor account not found.' }, { status: 404, headers: NO_CACHE_HEADERS });
+      }
+
+      const { data: updatedInv, error: updKycErr } = await supabase
+        .from('investor_accounts')
+        .update({
+          phone: ed.phone,
+          email: ed.email,
+          address_line: ed.addressLine,
+          pincode: ed.pincode,
+          state: ed.state,
+          pan_number: ed.panNumber,
+          pan_masked: maskPanForDisplay(ed.panNumber),
+          bank_account_no: ed.bankAccountNo,
+          bank_ifsc: ed.bankIfsc,
+          nominee_name: ed.nomineeName,
+          nominee_relation: ed.nomineeRelation,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', existing.id)
+        .select()
+        .single();
+
+      if (updKycErr) {
+        return NextResponse.json({ success: false, message: sanitizeDbError(updKycErr, 'Failed to update partner KYC/bank profile') }, { status: 500, headers: NO_CACHE_HEADERS });
+      }
+
+      await writeServerAuditLog(supabase, auth.session, request, {
+        category: 'INTENDED_ADMIN_UPDATE',
+        action: 'INVESTOR_KYC_BANK_EDITED',
+        entityType: 'INVESTOR_ACCOUNT',
+        entityId: existing.investor_code,
+        payloadBefore: {
+          phone: existing.phone,
+          email: existing.email,
+          bankAccountNo: existing.bank_account_no,
+          bankIfsc: existing.bank_ifsc,
+          panMasked: existing.pan_masked
+        },
+        payloadAfter: {
+          phone: ed.phone,
+          email: ed.email,
+          bankAccountNo: ed.bankAccountNo,
+          bankIfsc: ed.bankIfsc,
+          panMasked: maskPanForDisplay(ed.panNumber),
+          editReason: ed.editReason
+        },
+        details: `Super Admin updated KYC/Bank for ${existing.investor_code}: ${ed.editReason}`
+      });
+
+      return NextResponse.json({ success: true, investor: updatedInv }, { headers: NO_CACHE_HEADERS });
     }
 
     // -----------------------------------------------------------------
@@ -202,6 +300,7 @@ export async function POST(request: Request) {
     const curCap = Number(inv.invested_capital_inr || 0);
     const curPaid = Number(inv.total_returns_paid_inr || 0);
     const curReinv = Number(inv.total_reinvested_inr || 0);
+    const curTds = Number(inv.tds_deducted_ytd_inr || 0);
     const capitalGl = inv.return_option === 'EQUITY_NOF' ? '3001' : '2101';
     const txnRef = act.utrNumber || `INVTX-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
@@ -217,8 +316,11 @@ export async function POST(request: Request) {
     let nextCap = curCap;
     let nextPaid = curPaid;
     let nextReinv = curReinv;
+    let nextTds = curTds;
     let nextStatus = inv.status;
     let txnType: string = 'TOP_UP';
+    let tdsDeductedInr = 0;
+    let netPayoutInr = act.amountInr;
     let glLegs: Array<{ glCode: string; entryType: 'DEBIT' | 'CREDIT'; amount: number; narration: string }> = [];
 
     if (act.action === 'TOP_UP') {
@@ -240,23 +342,40 @@ export async function POST(request: Request) {
         { glCode: '1002', entryType: 'CREDIT', amount: act.amountInr, narration: `Bank payout ${txnRef}` }
       ];
     } else {
-      // PAY_RETURN (Interest, Dividend, or Reinvestment)
+      const hasValidPan = PanRegex.test(String(inv.pan_number || '').toUpperCase());
+      const annualizedEst =
+        inv.return_option === 'FIXED_INTEREST'
+          ? Number(((curCap * Number(inv.annual_rate_percent || 0)) / 100).toFixed(2))
+          : act.amountInr;
+      const tdsCalc = calculatePartnerReturnWithTds({
+        returnOption: inv.return_option,
+        grossAmountInr: act.amountInr,
+        hasValidPan,
+        annualizedReturnInr: Math.max(annualizedEst, act.amountInr)
+      });
+      tdsDeductedInr = tdsCalc.tdsDeductedInr;
+      netPayoutInr = tdsCalc.netPayableInr;
+      nextTds = Number((curTds + tdsDeductedInr).toFixed(2));
+
       const isReinvest = inv.payout_frequency === 'REINVEST' || act.paymentMode === 'INTERNAL_REINVEST';
       if (isReinvest) {
-        nextCap = Number((curCap + act.amountInr).toFixed(2));
-        nextReinv = Number((curReinv + act.amountInr).toFixed(2));
+        nextCap = Number((curCap + netPayoutInr).toFixed(2));
+        nextReinv = Number((curReinv + netPayoutInr).toFixed(2));
         txnType = 'REINVESTMENT';
         glLegs = [
           { glCode: '5002', entryType: 'DEBIT', amount: act.amountInr, narration: `Partner return reinvested ${inv.investor_code}` },
-          { glCode: capitalGl, entryType: 'CREDIT', amount: act.amountInr, narration: `Capitalized return ${inv.investor_code}` }
+          { glCode: capitalGl, entryType: 'CREDIT', amount: netPayoutInr, narration: `Capitalized net return ${inv.investor_code}` }
         ];
       } else {
-        nextPaid = Number((curPaid + act.amountInr).toFixed(2));
+        nextPaid = Number((curPaid + netPayoutInr).toFixed(2));
         txnType = inv.return_option === 'FIXED_INTEREST' ? 'INTEREST_PAYOUT' : 'DIVIDEND_PAYOUT';
         glLegs = [
-          { glCode: '5002', entryType: 'DEBIT', amount: act.amountInr, narration: `${txnType} ${inv.investor_code}` },
-          { glCode: '1002', entryType: 'CREDIT', amount: act.amountInr, narration: `Bank payout ${txnRef}` }
+          { glCode: '5002', entryType: 'DEBIT', amount: act.amountInr, narration: `${txnType} gross ${inv.investor_code}` },
+          { glCode: '1002', entryType: 'CREDIT', amount: netPayoutInr, narration: `Net bank payout ${txnRef}` }
         ];
+      }
+      if (tdsDeductedInr > 0) {
+        glLegs.push({ glCode: '2201', entryType: 'CREDIT', amount: tdsDeductedInr, narration: `TDS u/s 194A/194 (${inv.investor_code})` });
       }
     }
 
@@ -266,6 +385,7 @@ export async function POST(request: Request) {
         invested_capital_inr: nextCap,
         total_returns_paid_inr: nextPaid,
         total_reinvested_inr: nextReinv,
+        tds_deducted_ytd_inr: nextTds,
         status: nextStatus,
         last_payout_at: act.action === 'PAY_RETURN' ? new Date().toISOString() : inv.last_payout_at,
         updated_at: new Date().toISOString()
@@ -296,6 +416,7 @@ export async function POST(request: Request) {
           invested_capital_inr: curCap,
           total_returns_paid_inr: curPaid,
           total_reinvested_inr: curReinv,
+          tds_deducted_ytd_inr: curTds,
           status: inv.status
         })
         .eq('id', inv.id);
@@ -308,12 +429,16 @@ export async function POST(request: Request) {
       txn_type: txnType,
       payment_mode: act.paymentMode,
       utr_number: txnRef,
-      amount_inr: act.amountInr,
+      amount_inr: netPayoutInr,
+      gross_amount_inr: act.amountInr,
+      tds_deducted_inr: tdsDeductedInr,
+      net_payout_inr: netPayoutInr,
       capital_balance_after_inr: nextCap,
       period_label: act.periodLabel || null,
       notes: act.notes || null,
       recorded_by_user_id: auth.session.userId
     });
+
     if (actTxnErr) {
       await supabase
         .from('investor_accounts')
@@ -321,6 +446,7 @@ export async function POST(request: Request) {
           invested_capital_inr: curCap,
           total_returns_paid_inr: curPaid,
           total_reinvested_inr: curReinv,
+          tds_deducted_ytd_inr: curTds,
           status: inv.status
         })
         .eq('id', inv.id);
@@ -332,11 +458,11 @@ export async function POST(request: Request) {
       action: `INVESTOR_${txnType}`,
       entityType: 'INVESTOR_ACCOUNT',
       entityId: inv.investor_code,
-      payloadAfter: { amountInr: act.amountInr, capitalBalanceAfterInr: nextCap, txnRef },
-      details: `${txnType} of ₹${act.amountInr.toLocaleString('en-IN')} for ${inv.partner_name} (${inv.investor_code})`
+      payloadAfter: { grossAmountInr: act.amountInr, tdsDeductedInr, netPayoutInr, capitalBalanceAfterInr: nextCap, txnRef },
+      details: `${txnType} Gross ₹${act.amountInr.toLocaleString('en-IN')} (TDS ₹${tdsDeductedInr}, Net ₹${netPayoutInr}) for ${inv.partner_name} (${inv.investor_code})`
     });
 
-    return NextResponse.json({ success: true, investor: updInv, txnRef }, { headers: NO_CACHE_HEADERS });
+    return NextResponse.json({ success: true, investor: updInv, txnRef, tdsDeductedInr, netPayoutInr }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     console.error('[API /api/investors POST] Error:', err);
     return NextResponse.json({ success: false, message: sanitizeDbError(err, 'Investor operation failed') }, { status: 500, headers: NO_CACHE_HEADERS });
