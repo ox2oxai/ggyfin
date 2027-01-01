@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '../../../../lib/supabase';
 import { requireStaffSession } from '../../../../lib/server-auth';
-import { writeServerAuditLog, NO_CACHE_HEADERS } from '../../../../lib/api-utils';
+import { writeServerAuditLog, NO_CACHE_HEADERS, sanitizeDbError, isSafeExternalWebhookUrl } from '../../../../lib/api-utils';
 import { DEFAULT_GATEWAY_CONFIG, GatewayConfig, invalidateServerGatewayCache } from '../../../../lib/gateway-config';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     if (error) {
       console.error('[API /api/config/gateways] Database read error:', error);
       return NextResponse.json(
-        { success: false, message: `Database error loading gateways: ${error.message}` },
+        { success: false, message: sanitizeDbError(error, 'Database error loading gateways') },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
   } catch (err: any) {
     console.error('[API /api/config/gateways] Failed to load config from database:', err);
     return NextResponse.json(
-      { success: false, message: `Failed to load gateway config: ${err?.message || 'Unknown error'}` },
+      { success: false, message: sanitizeDbError(err, 'Failed to load gateway config') },
       { status: 500, headers: NO_CACHE_HEADERS }
     );
   }
@@ -66,6 +66,16 @@ export async function POST(request: Request) {
     if (!config || typeof config !== 'object' || Array.isArray(config)) {
       return NextResponse.json(
         { success: false, message: 'Invalid gateway configuration payload' },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    const candidateUrls = [config?.webhooks?.loanEventsUrl, config?.webhooks?.repaymentEventsUrl].filter(
+      (u): u is string => typeof u === 'string' && u.trim().length > 0
+    );
+    if (candidateUrls.some((u) => !isSafeExternalWebhookUrl(u))) {
+      return NextResponse.json(
+        { success: false, message: 'Unsafe webhook URL rejected: must be public HTTPS (private/loopback/metadata hosts blocked).' },
         { status: 400, headers: NO_CACHE_HEADERS }
       );
     }
@@ -102,7 +112,7 @@ export async function POST(request: Request) {
 
     if (!auditRes.ok) {
       return NextResponse.json(
-        { success: false, message: `Database error persisting gateways: ${auditRes.error}` },
+        { success: false, message: sanitizeDbError(auditRes.error, 'Database error persisting gateways') },
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
@@ -116,7 +126,7 @@ export async function POST(request: Request) {
   } catch (err: any) {
     console.error('[API /api/config/gateways] Unexpected error:', err);
     return NextResponse.json(
-      { success: false, message: err.message || 'Internal server error saving gateways' },
+      { success: false, message: sanitizeDbError(err, 'Internal server error saving gateways') },
       { status: 500, headers: NO_CACHE_HEADERS }
     );
   }

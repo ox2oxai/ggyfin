@@ -7,6 +7,7 @@ import {
   TraiDltTemplateConfig
 } from '@nbfc/shared';
 import { getSupabaseAdminClient } from './supabase';
+import { isSafeExternalWebhookUrl } from './api-utils';
 import {
   getServerGatewayConfig,
   isSmsConfigured,
@@ -93,6 +94,9 @@ export async function dispatchCoreBankingWebhook(
 
   if (!targetUrl || targetUrl.trim() === '') {
     return { attempted: false, success: false, error: 'Target webhook URL is empty' };
+  }
+  if (!isSafeExternalWebhookUrl(targetUrl)) {
+    return { attempted: false, success: false, error: 'Blocked unsafe or private webhook target URL (SSRF protection)' };
   }
 
   const bodyString = JSON.stringify({
